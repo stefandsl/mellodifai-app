@@ -39,6 +39,13 @@ export function initGuideNavigation() {
     let index = 0;
     while (index + 1 < offsets.length && offsets[index + 1] <= position)
       index++;
+    // A fragment can scroll before the island loads, or after hashchange
+    // measured fallback fonts. Check the destination at its live position.
+    const next = headings[index + 1];
+    if (next && location.hash === `#${next.id}`) {
+      offsets[index + 1] = next.getBoundingClientRect().top + window.scrollY;
+      if (offsets[index + 1] <= position) index++;
+    }
     if (window.scrollY > 0 && window.scrollY >= end - 1)
       index = headings.length - 1;
     markCurrent(index);

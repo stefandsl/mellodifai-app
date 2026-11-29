@@ -55,3 +55,32 @@ it("tracks headings from cached geometry, remeasures on resize and disconnects o
     document.body.replaceChildren();
   }
 });
+
+it("recognizes a fragment that lands after the heading geometry was cached", () => {
+  document.body.innerHTML =
+    '<a data-docs-heading-link="two"></a><h2 id="one" style="scroll-margin-top:92px" data-docs-heading></h2><h2 id="two" style="scroll-margin-top:92px" data-docs-heading></h2>';
+  const second = document.getElementById("two") as HTMLElement;
+  history.replaceState(null, "", "#two");
+  vi.spyOn(document.documentElement, "scrollHeight", "get").mockReturnValue(
+    3000,
+  );
+  const bounds = vi.spyOn(second, "getBoundingClientRect");
+  bounds.mockReturnValue({ top: 1398 } as DOMRect);
+  const stop = initGuideNavigation();
+  try {
+    window.dispatchEvent(new Event("hashchange"));
+    // WebKit delivers the scroll after font metrics have changed the offset.
+    vi.stubGlobal("scrollY", 1302);
+    bounds.mockReturnValue({ top: 92.34375 } as DOMRect);
+    window.dispatchEvent(new Event("scroll"));
+    expect(document.querySelector("a")?.getAttribute("aria-current")).toBe(
+      "location",
+    );
+  } finally {
+    stop();
+    history.replaceState(null, "", location.pathname);
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    document.body.replaceChildren();
+  }
+});
