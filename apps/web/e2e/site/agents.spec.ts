@@ -269,9 +269,9 @@ test("[timing] sliding thumb moves and arrives within 400 ms under a paused page
   await expect(
     page.locator('[data-agent-switch="hero"] [data-agent-thumb="true"]'),
   ).toHaveAttribute("data-animating", "false");
-  const { x: endX, t: endTime } = await sampleThumb();
+  const { x: endX, targetX: endTargetX, t: endTime } = await sampleThumb();
   expect(endTime - startTime).toBe(400);
-  expect(Math.abs(endX - targetX)).toBeLessThanOrEqual(2);
+  expect(Math.abs(endX - endTargetX)).toBeLessThanOrEqual(2);
 });
 
 test("keyboard navigation uses replaceState (never floods Back history) and copy buttons announce to screen readers", async ({
