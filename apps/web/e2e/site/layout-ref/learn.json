@@ -1,0 +1,379 @@
+{
+  "slug": "learn",
+  "route": "/learn",
+  "sections": [
+    "Guide navigation",
+    "Guide header",
+    "Introduction",
+    "Featured guide",
+    "Studio workflows",
+    "Production guides",
+    "Explore"
+  ],
+  "widths": {
+    "390": {
+      "pageHeight": 3643,
+      "sections": [
+        {
+          "name": "Guide navigation",
+          "present": true,
+          "y": 0,
+          "h": 68,
+          "blocks": 1,
+          "contentLeft": 0,
+          "contentRight": 0,
+          "topInset": 0,
+          "bottomInset": 0,
+          "grid": null
+        },
+        {
+          "name": "Guide header",
+          "present": true,
+          "y": 68,
+          "h": 68,
+          "blocks": 1,
+          "contentLeft": 16,
+          "contentRight": 16,
+          "topInset": 0,
+          "bottomInset": 0,
+          "grid": null
+        },
+        {
+          "name": "Introduction",
+          "present": true,
+          "y": 176,
+          "h": 210,
+          "blocks": 1,
+          "contentLeft": 16,
+          "contentRight": 16,
+          "topInset": 0,
+          "bottomInset": 0,
+          "grid": null
+        },
+        {
+          "name": "Featured guide",
+          "present": true,
+          "y": 450,
+          "h": 474,
+          "blocks": 1,
+          "contentLeft": 41,
+          "contentRight": 59,
+          "topInset": 0,
+          "bottomInset": 0,
+          "grid": {
+            "items": 2,
+            "perRow": 1,
+            "colGap": 24,
+            "rowGap": 24,
+            "itemW": 358,
+            "x": 16,
+            "w": 358
+          }
+        },
+        {
+          "name": "Studio workflows",
+          "present": true,
+          "y": 988,
+          "h": 646,
+          "blocks": 1,
+          "contentLeft": 16,
+          "contentRight": 16,
+          "topInset": 0,
+          "bottomInset": 0,
+          "grid": {
+            "items": 3,
+            "perRow": 1,
+            "colGap": 16,
+            "rowGap": 16,
+            "itemW": 358,
+            "x": 16,
+            "w": 358
+          }
+        },
+        {
+          "name": "Production guides",
+          "present": true,
+          "y": 1698,
+          "h": 937,
+          "blocks": 1,
+          "contentLeft": 16,
+          "contentRight": 16,
+          "topInset": 0,
+          "bottomInset": 0,
+          "grid": {
+            "items": 5,
+            "perRow": 1,
+            "colGap": 16,
+            "rowGap": 16,
+            "itemW": 358,
+            "x": 16,
+            "w": 358
+          }
+        },
+        {
+          "name": "Explore",
+          "present": true,
+          "y": 2698,
+          "h": 849,
+          "blocks": 1,
+          "contentLeft": 16,
+          "contentRight": 16,
+          "topInset": 0,
+          "bottomInset": 0,
+          "grid": {
+            "items": 4,
+            "perRow": 1,
+            "colGap": 16,
+            "rowGap": 16,
+            "itemW": 358,
+            "x": 16,
+            "w": 358
+          }
+        }
+      ]
+    },
+    "1024": {
+      "pageHeight": 3549,
+      "sections": [
+        {
+          "name": "Guide navigation",
+          "present": true,
+          "y": 0,
+          "h": 3549,
+          "blocks": 1,
+          "contentLeft": 0,
+          "contentRight": 715,
+          "topInset": 0,
+          "bottomInset": 0,
+          "grid": null
+        },
+        {
+          "name": "Guide header",
+          "present": true,
+          "y": 0,
+          "h": 68,
+          "blocks": 1,
+          "contentLeft": 341,
+          "contentRight": 24,
+          "topInset": 0,
+          "bottomInset": 0,
+          "grid": null
+        },
+        {
+          "name": "Introduction",
+          "present": true,
+          "y": 132,
+          "h": 201,
+          "blocks": 1,
+          "contentLeft": 389,
+          "contentRight": 64,
+          "topInset": 0,
+          "bottomInset": 0,
+          "grid": null
+        },
+        {
+          "name": "Featured guide",
+          "present": true,
+          "y": 397,
+          "h": 594,
+          "blocks": 1,
+          "contentLeft": 414,
+          "contentRight": 233,
+          "topInset": 0,
+          "bottomInset": 0,
+          "grid": {
+            "items": 2,
+            "perRow": 1,
+            "colGap": 24,
+            "rowGap": 24,
+            "itemW": 571,
+            "x": 389,
+            "w": 571
+          }
+        },
+        {
+          "name": "Studio workflows",
+          "present": true,
+          "y": 1054,
+          "h": 577,
+          "blocks": 1,
+          "contentLeft": 389,
+          "contentRight": 64,
+          "topInset": 0,
+          "bottomInset": 0,
+          "grid": {
+            "items": 3,
+            "perRow": 1,
+            "colGap": 16,
+            "rowGap": 16,
+            "itemW": 571,
+            "x": 389,
+            "w": 571
+          }
+        },
+        {
+          "name": "Production guides",
+          "present": true,
+          "y": 1695,
+          "h": 937,
+          "blocks": 1,
+          "contentLeft": 389,
+          "contentRight": 64,
+          "topInset": 0,
+          "bottomInset": 0,
+          "grid": {
+            "items": 5,
+            "perRow": 1,
+            "colGap": 16,
+            "rowGap": 16,
+            "itemW": 571,
+            "x": 389,
+            "w": 571
+          }
+        },
+        {
+          "name": "Explore",
+          "present": true,
+          "y": 2696,
+          "h": 757,
+          "blocks": 1,
+          "contentLeft": 389,
+          "contentRight": 64,
+          "topInset": 0,
+          "bottomInset": 0,
+          "grid": {
+            "items": 4,
+            "perRow": 1,
+            "colGap": 16,
+            "rowGap": 16,
+            "itemW": 571,
+            "x": 389,
+            "w": 571
+          }
+        }
+      ]
+    },
+    "1440": {
+      "pageHeight": 2053,
+      "sections": [
+        {
+          "name": "Guide navigation",
+          "present": true,
+          "y": 0,
+          "h": 2053,
+          "blocks": 1,
+          "contentLeft": 0,
+          "contentRight": 1131,
+          "topInset": 0,
+          "bottomInset": 0,
+          "grid": null
+        },
+        {
+          "name": "Guide header",
+          "present": true,
+          "y": 0,
+          "h": 68,
+          "blocks": 1,
+          "contentLeft": 341,
+          "contentRight": 24,
+          "topInset": 0,
+          "bottomInset": 0,
+          "grid": null
+        },
+        {
+          "name": "Introduction",
+          "present": true,
+          "y": 132,
+          "h": 121,
+          "blocks": 1,
+          "contentLeft": 389,
+          "contentRight": 64,
+          "topInset": 0,
+          "bottomInset": 0,
+          "grid": null
+        },
+        {
+          "name": "Featured guide",
+          "present": true,
+          "y": 317,
+          "h": 323,
+          "blocks": 1,
+          "contentLeft": 880,
+          "contentRight": 183,
+          "topInset": 0,
+          "bottomInset": 0,
+          "grid": {
+            "items": 2,
+            "perRow": 2,
+            "colGap": 0,
+            "rowGap": 0,
+            "itemW": 440,
+            "x": 389,
+            "w": 987
+          }
+        },
+        {
+          "name": "Studio workflows",
+          "present": true,
+          "y": 704,
+          "h": 240,
+          "blocks": 1,
+          "contentLeft": 389,
+          "contentRight": 64,
+          "topInset": 0,
+          "bottomInset": 0,
+          "grid": {
+            "items": 3,
+            "perRow": 3,
+            "colGap": 16,
+            "rowGap": 16,
+            "itemW": 318,
+            "x": 389,
+            "w": 987
+          }
+        },
+        {
+          "name": "Production guides",
+          "present": true,
+          "y": 1007,
+          "h": 443,
+          "blocks": 1,
+          "contentLeft": 389,
+          "contentRight": 64,
+          "topInset": 0,
+          "bottomInset": 0,
+          "grid": {
+            "items": 5,
+            "perRow": 3,
+            "colGap": 16,
+            "rowGap": 16,
+            "itemW": 318,
+            "x": 389,
+            "w": 987
+          }
+        },
+        {
+          "name": "Explore",
+          "present": true,
+          "y": 1514,
+          "h": 443,
+          "blocks": 1,
+          "contentLeft": 389,
+          "contentRight": 64,
+          "topInset": 0,
+          "bottomInset": 0,
+          "grid": {
+            "items": 4,
+            "perRow": 3,
+            "colGap": 16,
+            "rowGap": 16,
+            "itemW": 318,
+            "x": 389,
+            "w": 987
+          }
+        }
+      ]
+    }
+  },
+  "repairs": []
+}

@@ -1,0 +1,54 @@
+/* Shared copyable block styles (C08 pattern reused by C12 Guides).
+   Every colour, size and spacing value reads a mesh theme token. */
+
+.site-copy-box {
+  width: 100%;
+  min-width: 0;
+  padding: var(--spacing-3);
+  border-radius: var(--radius-container);
+  border: var(--border-width) solid var(--color-border);
+  background: var(--color-background-card);
+}
+
+.site-copy-box[hidden] {
+  display: none;
+}
+
+.site-copy-box__head {
+  width: 100%;
+}
+
+.site-copy-box__caption {
+  letter-spacing: var(--type-eyebrow-tracking);
+  text-transform: uppercase;
+}
+
+.site-copy-box__code-wrap {
+  width: 100%;
+  min-width: 0;
+  padding: var(--spacing-2) var(--spacing-3);
+  border-radius: var(--radius-inner);
+  border: var(--border-width) solid var(--color-border);
+  background: var(--color-background-body);
+}
+
+.site-copy-box__pre {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  overflow-x: auto;
+}
+
+.site-copy-box__code {
+  display: block;
+  font-family: var(--font-family-code);
+  font-size: var(--text-code-size);
+  line-height: var(--text-code-leading);
+  color: var(--color-text-primary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.site-copy-box__btn {
+  align-self: flex-start;
+}

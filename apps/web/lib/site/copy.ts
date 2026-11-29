@@ -17,6 +17,37 @@ type Question = { q: string; a: string };
 type Kind = { name: string; line: string };
 
 export type SiteCopy = {
+  learn: {
+    meta: { title: string; description: string };
+    groups: { fundamentals: string; production: string; explore: string };
+    exploreItems: {
+      title: string;
+      summary: string;
+      href: string;
+      icon: "spark" | "sliders" | "book";
+    }[];
+    sectionName: string;
+    sidebarLabel: string;
+    tocLabel: string;
+    breadcrumbLabel: string;
+    menuOpenLabel: string;
+    menuCloseLabel: string;
+    openStudio: string;
+    title: string;
+    line: string;
+    featuredHeading: string;
+    featuredAction: string;
+    englishBodyNote: string;
+    copyButton: string;
+    copiedButton: string;
+    copyStatus: string;
+    copyFailed: string;
+    pagerLabel: string;
+    previousLabel: string;
+    nextLabel: string;
+    nextAction: string;
+    allGuides: string;
+  };
   meta: { title: string; description: string };
   skip: string;
   brandHome: string;
@@ -1189,6 +1220,62 @@ const en: SiteCopy = {
       },
     ],
   },
+  learn: {
+    meta: {
+      title: "Studio guides - MellodifAI",
+      description:
+        "Step-by-step MellodifAI walkthroughs for YouTube remakes, section rewrites, voice and stems, lyric video renders, YouTube publishing, and AI agents.",
+    },
+    sectionName: "Guides",
+    sidebarLabel: "Guide chapters",
+    tocLabel: "Sections on this page",
+    breadcrumbLabel: "Guide path",
+    menuOpenLabel: "Open guide navigation",
+    menuCloseLabel: "Close guide navigation",
+    openStudio: "Open studio",
+    title: "Learn the MellodifAI studio",
+    line: "Practical walkthroughs built from the real studio flows: remake a song, rewrite any line, split stems, render lyric video, publish with approvals, or wire an agent.",
+    featuredHeading: "Recommended first guide",
+    featuredAction: "Read walkthrough",
+    groups: {
+      fundamentals: "Core studio workflows",
+      production: "Video, publishing, and agents",
+      explore: "Explore the studio",
+    },
+    exploreItems: [
+      {
+        title: "Browse song recipes",
+        summary:
+          "Preview ready remix, cover, pantomime, and satire structures before starting a draft.",
+        href: "/recipes",
+        icon: "spark" as const,
+      },
+      {
+        title: "Desktop local mode",
+        summary:
+          "Check Windows installer build steps and keep songs, stems, and local workers on disk.",
+        href: "/desktop",
+        icon: "sliders" as const,
+      },
+      {
+        title: "Tagged release notes",
+        summary:
+          "Read every studio milestone generated straight from repository git tags.",
+        href: "/changelog",
+        icon: "book" as const,
+      },
+    ],
+    englishBodyNote: "Guide text",
+    copyButton: "Copy block",
+    copiedButton: "Copied",
+    copyStatus: "Copied {label} to clipboard.",
+    copyFailed: "Clipboard write was blocked by the browser.",
+    pagerLabel: "Guide sequence",
+    previousLabel: "Previous guide",
+    nextLabel: "Next guide",
+    nextAction: "Continue",
+    allGuides: "All studio guides",
+  },
   footer: {
     tagline: "Every song is a draft.",
     heads: { make: "Make", learn: "Learn", legal: "Fine print" },
@@ -2092,6 +2179,62 @@ const it: SiteCopy = {
         a: "Ogni scheda in questa pagina viene generata al build direttamente da TOKEN_OPS nel registro reale del server MCP del repository.",
       },
     ],
+  },
+  learn: {
+    meta: {
+      title: "Guide dello studio - MellodifAI",
+      description:
+        "Percorsi pratici su MellodifAI: rifacimento da YouTube, riscrittura dei versi, voce e stem, video del testo, pubblicazione YouTube e agenti AI.",
+    },
+    sectionName: "Guide",
+    sidebarLabel: "Capitoli delle guide",
+    tocLabel: "Sezioni di questa pagina",
+    breadcrumbLabel: "Percorso guida",
+    menuOpenLabel: "Apri navigazione guide",
+    menuCloseLabel: "Chiudi navigazione guide",
+    openStudio: "Apri lo studio",
+    title: "Impara lo studio MellodifAI",
+    line: "Percorsi operativi scritti sui flussi reali dello studio: rifai un brano, riscrivi un verso, separa gli stem, crea il video del testo, pubblica o collega un agente.",
+    featuredHeading: "Prima guida consigliata",
+    featuredAction: "Apri il percorso",
+    groups: {
+      fundamentals: "Flussi principali dello studio",
+      production: "Video, pubblicazione e agenti",
+      explore: "Esplora lo studio",
+    },
+    exploreItems: [
+      {
+        title: "Sfoglia il canzoniere",
+        summary:
+          "Ascolta esempi di remix, cover, pantomima e satira prima di iniziare la tua bozza.",
+        href: "/recipes",
+        icon: "spark" as const,
+      },
+      {
+        title: "Modalità desktop locale",
+        summary:
+          "Verifica come compilare l'installer Windows e tenere brani, stem e worker sul disco.",
+        href: "/desktop",
+        icon: "sliders" as const,
+      },
+      {
+        title: "Note di rilascio",
+        summary:
+          "Leggi ogni traguardo dello studio generato direttamente dai tag git del repository.",
+        href: "/changelog",
+        icon: "book" as const,
+      },
+    ],
+    englishBodyNote: "Testo guida in inglese",
+    copyButton: "Copia blocco",
+    copiedButton: "Copiato",
+    copyStatus: "Copiato {label} negli appunti.",
+    copyFailed: "Scrittura negli appunti bloccata dal browser.",
+    pagerLabel: "Sequenza delle guide",
+    previousLabel: "Guida precedente",
+    nextLabel: "Guida successiva",
+    nextAction: "Continua",
+    allGuides: "Tutte le guide dello studio",
   },
   footer: {
     tagline: "Ogni canzone è una bozza.",

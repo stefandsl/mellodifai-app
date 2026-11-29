@@ -2270,10 +2270,13 @@ const en: Record<StudioKey, string> = {
   "stage.analysing": "Remake from YouTube running",
 };
 
-const DICT: Record<"it" | "en", Record<StudioKey, string>> = { it, en };
+export const studioCopy: Record<"it" | "en", Record<StudioKey, string>> = {
+  it,
+  en,
+};
 
 export function st(lang: "it" | "en", key: StudioKey): string {
-  return DICT[lang][key];
+  return studioCopy[lang][key];
 }
 
 // A string with {name} placeholders filled in.

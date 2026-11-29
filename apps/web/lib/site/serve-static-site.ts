@@ -38,6 +38,7 @@ export const SITE_STATIC_SOURCES = [
   "content/changelog",
   "content/legal",
   "content/recipes",
+  "content/learn",
   "ops/lib/auth-origins.ts",
   // The whole package, not only recipes/: the prerender bundles its index barrel.
   "packages/shared/src",
@@ -300,9 +301,10 @@ type RecipeLookupResult =
   | { kind: "not-found"; response: NextResponse }
   | { kind: "error"; response: NextResponse };
 
-async function lookupStaticRecipePage(
+async function lookupStaticDetailPage(
   request: NextRequest,
   slug: string,
+  prefix: "recipe" | "guide" = "recipe",
 ): Promise<RecipeLookupResult> {
   const lang = getRequestLocale(request);
   const htmlOpts = {
@@ -327,7 +329,7 @@ async function lookupStaticRecipePage(
     };
   }
 
-  const pageFile = `recipe-${slug}-${lang}.html`;
+  const pageFile = `${prefix}-${slug}-${lang}.html`;
   const staticDir = getStaticDir();
   const isProd = process.env.NODE_ENV === "production";
   const manifest = isProd
@@ -368,11 +370,12 @@ async function lookupStaticRecipePage(
   return { kind: "ok", pageFile };
 }
 
-export async function serveStaticRecipeDetail(
+export async function serveStaticDetail(
   request: NextRequest,
   slug: string,
+  prefix: "recipe" | "guide" = "recipe",
 ): Promise<NextResponse> {
-  const lookup = await lookupStaticRecipePage(request, slug);
+  const lookup = await lookupStaticDetailPage(request, slug, prefix);
   if (lookup.kind !== "ok") return lookup.response;
 
   return serveStaticAsset(
@@ -387,6 +390,8 @@ export async function serveStaticRecipeDetail(
   );
 }
 
+export const serveStaticRecipeDetail = serveStaticDetail;
+
 // Temporary bridge until C15 (#46) lands the anonymous recipe trial studio:
 // redirect known slugs (307) to the existing /create?recipe=<slug> entry and
 // return the static site 404 for unknown or malformed slugs.
@@ -394,7 +399,7 @@ export async function serveStaticRecipeTry(
   request: NextRequest,
   slug: string,
 ): Promise<NextResponse> {
-  const lookup = await lookupStaticRecipePage(request, slug);
+  const lookup = await lookupStaticDetailPage(request, slug);
   if (lookup.kind !== "ok") return lookup.response;
 
   return new NextResponse(null, {
