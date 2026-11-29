@@ -1,4 +1,5 @@
 import { type APIRequestContext, expect, test } from "@playwright/test";
+import { probeSiteSwitch } from "../../../../ops/lib/site-switch-probe";
 import { edgeTest } from "./edge-fixture";
 
 const vary =
@@ -15,7 +16,7 @@ const discovery = ["/robots.txt", "/sitemap.xml", "/llms.txt"];
 
 edgeTest(
   "disabling the production edge restores the main allowlist",
-  async ({ request, baseURL }) => {
+  async ({ request, baseURL }, testInfo) => {
     const sitemap = await request.get("/sitemap.xml");
     expect(sitemap.status()).toBe(200);
     const pages = [
@@ -23,7 +24,26 @@ edgeTest(
     ].map(([, url]) => new URL(url).pathname);
     const previous = process.env.MDF_PUBLIC_SITE;
     try {
+      const webOrigin = testInfo.project.use.baseURL;
+      if (!webOrigin || !baseURL) throw new Error("Missing site test origin");
+      expect(await probeSiteSwitch(webOrigin, baseURL)).toEqual({
+        web: "on",
+        edge: "on",
+        ok: true,
+      });
       process.env.MDF_PUBLIC_SITE = "0";
+      expect(await probeSiteSwitch(webOrigin, baseURL)).toEqual({
+        web: "on",
+        edge: "off",
+        ok: false,
+      });
+      if (process.env.SITE_ROLLBACK_PORT)
+        expect(
+          await probeSiteSwitch(
+            `http://127.0.0.1:${process.env.SITE_ROLLBACK_PORT}`,
+            baseURL,
+          ),
+        ).toEqual({ web: "off", edge: "off", ok: true });
       for (const path of [
         ...pages,
         ...discovery,
@@ -89,6 +109,19 @@ test("rollback preserves the main HTTP contract for every published route", asyn
     "Requires the paired production webServer",
   );
   const off = `http://127.0.0.1:${process.env.SITE_ROLLBACK_PORT}`;
+  const document = await request.get("/site/not-found", {
+    headers: { "accept-language": "en" },
+  });
+  expect(document.status()).toBe(404);
+  const publicHtml = await document.text();
+  expect(publicHtml).toContain("site-not-found");
+  for (const path of ["/api/v1/unknown", "/.well-known/unknown"]) {
+    const skipped = await request.get(new URL(path, off).href, {
+      headers: { "x-mdf-public-document": "1", "accept-language": "en" },
+    });
+    expect(skipped.status(), path).toBe(404);
+    expect(await skipped.text(), path).not.toBe(publicHtml);
+  }
   const sitemap = await request.get("/sitemap.xml");
   expect(sitemap.status()).toBe(200);
   const pages = [

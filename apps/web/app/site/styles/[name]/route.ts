@@ -3,14 +3,14 @@ import { serveStaticAsset } from "@/lib/site/serve-static-site";
 
 export const runtime = "nodejs";
 
-const FONTS_PATTERN = /^fonts\.[0-9a-f]{12}\.css$/u;
+import { siteStyleName } from "../../../../../../ops/lib/site-routes";
 
 export async function GET(
   request: NextRequest,
   context: { params: Promise<{ name: string }> },
 ) {
   const { name } = await context.params;
-  if (!FONTS_PATTERN.test(name)) {
+  if (!siteStyleName.test(name)) {
     return new NextResponse("Not Found", { status: 404 });
   }
   return serveStaticAsset(request, name, "text/css; charset=utf-8", {

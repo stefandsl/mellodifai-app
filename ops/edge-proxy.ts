@@ -9,27 +9,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { publicSiteEnabled } from "./lib/public-site.js";
-import { publicPageRoutes, ROUTES } from "./lib/site-routes.js";
-
-const publicPages = new Set<string>([
-  ...publicPageRoutes,
-  "/recipes.md",
-  "/robots.txt",
-  "/llms.txt",
-  "/sitemap.xml",
-  "/brand/mellodifai-logo.png",
-]);
-
-function publicSiteRead(method: string | undefined, path: string): boolean {
-  return (
-    (method === "GET" || method === "HEAD") &&
-    publicSiteEnabled() &&
-    (publicPages.has(path) ||
-      /^\/recipes\/[a-z0-9]+(?:-[a-z0-9]+)*(?:\/try)?$/u.test(path) ||
-      /^\/learn\/[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(path) ||
-      path.startsWith("/site/"))
-  );
-}
+import { isPublicSitePath, ROUTES } from "./lib/site-routes.js";
 
 const nextPaths = new Set([
   "/api/mcp",
@@ -116,12 +96,9 @@ export function createEdgeProxy(opts: {
       res.writeHead(403).end();
       return;
     }
-    if (
-      opts.mode === "prod" &&
-      publicSiteEnabled() &&
-      path === ROUTES.start.route &&
-      (req.method === "GET" || req.method === "HEAD")
-    ) {
+    const siteRead =
+      (req.method === "GET" || req.method === "HEAD") && publicSiteEnabled();
+    if (opts.mode === "prod" && siteRead && path === ROUTES.start.route) {
       res
         .writeHead(307, {
           location: ROUTES.signIn.route,
@@ -140,17 +117,14 @@ export function createEdgeProxy(opts: {
               /^\/site\/(?:islands\/auth\.[0-9a-f]{12}\.js|styles\/fonts\.[0-9a-f]{12}\.css|fonts\/[a-z0-9-]+\.woff2|brand-mark\.png)$/u.test(
                 path,
               )) ||
-            publicSiteRead(req.method, path) ||
+            (siteRead && isPublicSitePath(path)) ||
             path.startsWith("/api/v1/") ||
             path.startsWith("/_next/static/")
           ? next
           : undefined;
     // Only the public error document is sent upstream for a denied browser navigation.
     const showNotFound =
-      !upstream &&
-      publicSiteEnabled() &&
-      (req.method === "GET" || req.method === "HEAD") &&
-      req.headers.accept?.includes("text/html");
+      !upstream && siteRead && req.headers.accept?.includes("text/html");
     if (!upstream && !showNotFound) {
       res.writeHead(404).end();
       return;

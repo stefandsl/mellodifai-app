@@ -317,6 +317,10 @@ export async function launchHostedService(opts: {
     JSON.stringify({
       root,
       account: SERVICE_ACCOUNTS[service],
+      publicSiteFile:
+        service === "web" || service === "edge"
+          ? join(root, "deploy/public-site.flag")
+          : undefined,
       command: cmd,
       arguments: args.map(quote).join(" "),
       cwd,

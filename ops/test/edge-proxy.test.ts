@@ -255,6 +255,24 @@ it("Next-Action on /api/v1 is refused", async () => {
   }
 });
 
+it("denies unlisted site paths with the public switch on", async () => {
+  vi.stubEnv("MDF_PUBLIC_SITE", "1");
+  try {
+    for (const path of [
+      "/site/future",
+      "/site/islands/future.0123456789ab.js",
+      "/site/recipes/song/private.json",
+    ]) {
+      expect((await send(path)).status, path).toBe(404);
+      expect(
+        JSON.parse((await send(path, { accept: "text/html" })).body).url,
+      ).toBe("/site/not-found");
+    }
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
 it("only forwards public site reads while the site is enabled", async () => {
   try {
     for (const enabled of ["1", "0", undefined]) {

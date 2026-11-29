@@ -17,11 +17,7 @@ try {
     if ($credential.UserName -ine $expected) { throw 'Service credential identity mismatch' }
 
   }
-  # Do not give a less privileged process the owner's provider or database environment.
-  $keep = @('SystemRoot','WINDIR','PATH','PATHEXT','COMSPEC','COMPUTERNAME','TEMP','TMP','TMPDIR','MELLODIFAI_ROOT','HOST','npm_config_cache','npm_config_store_dir')
-  if ($config.account) {
-    Get-ChildItem Env: | Where-Object { $keep -notcontains $_.Name } | ForEach-Object { Remove-Item -LiteralPath ('Env:' + $_.Name) }
-  }
+  & (Join-Path $PSScriptRoot 'native-service-env.ps1') $config
   $executable = (Get-Command -Name $config.command -CommandType Application -ErrorAction Stop).Source
   $user = $null; $domain = $null; $password = $null
   if ($credential) { $user = $config.account; $domain = $env:COMPUTERNAME; $password = $credential.Password }

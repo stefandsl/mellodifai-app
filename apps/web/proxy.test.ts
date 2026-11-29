@@ -1,4 +1,9 @@
 // @vitest-environment node
+import { once } from "node:events";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -8,7 +13,71 @@ vi.mock("@supabase/ssr", () => ({
   createServerClient: () => ({ auth: { getUser } }),
 }));
 
+import { createEdgeProxy } from "../../ops/edge-proxy";
+import { GET as publicNotFound } from "./app/site/not-found/route";
 import { config, proxy } from "./proxy";
+
+it("switches the running edge and web proxy together from one native file", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "site-switch-"));
+  const file = join(dir, "public-site.flag");
+  vi.stubEnv("MDF_PUBLIC_SITE_FILE", file);
+  const edge = createEdgeProxy({
+    mode: "prod",
+    listen: 0,
+    next: "http://127.0.0.1:1",
+    auth: "http://127.0.0.1:1",
+  });
+  try {
+    await once(edge, "listening");
+    const port = (edge.address() as AddressInfo).port;
+    for (const state of [undefined, "1", "0", "invalid"]) {
+      const on = state === "1";
+      vi.stubEnv("MDF_PUBLIC_SITE", on ? "0" : "1");
+      if (state !== undefined) writeFileSync(file, state);
+      const web = await proxy(new NextRequest("http://localhost/robots.txt"));
+      const response = await fetch(`http://127.0.0.1:${port}/create`, {
+        method: "HEAD",
+        redirect: "manual",
+      });
+      expect([
+        web.headers.has("x-middleware-rewrite"),
+        response.status,
+      ]).toEqual([!on, on ? 307 : 404]);
+    }
+  } finally {
+    edge.closeAllConnections();
+    await new Promise<void>((done) => edge.close(() => done()));
+    rmSync(dir, { recursive: true });
+  }
+});
+
+it("strips a client-supplied document header before forwarding", async () => {
+  vi.stubEnv("MDF_PUBLIC_SITE", "1");
+  const response = await proxy(
+    new NextRequest("http://localhost/library", {
+      headers: { "x-mdf-public-document": "1", accept: "application/json" },
+    }),
+  );
+  expect(
+    response.headers.has("x-middleware-request-x-mdf-public-document"),
+  ).toBe(false);
+});
+
+it.each(["/api/v1/unknown", "/.well-known/unknown"])(
+  "uses the native 404 for a skipped %s during rollback",
+  (path) => {
+    vi.stubEnv("MDF_PUBLIC_SITE", "0");
+    expect(
+      unstable_doesMiddlewareMatch({ config, nextConfig: {}, url: path }),
+    ).toBe(false);
+    const request = new NextRequest(new URL(path, "http://localhost"), {
+      headers: { "x-mdf-public-document": "1" },
+    });
+    expect(() => publicNotFound(request)).toThrow(
+      "NEXT_HTTP_ERROR_FALLBACK;404",
+    );
+  },
+);
 
 beforeEach(() => {
   vi.stubEnv("SITE_URL", "https://app.mellodifai.com");
