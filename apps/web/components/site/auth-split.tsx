@@ -46,6 +46,50 @@ export function AuthSplit({
       <header className="auth-mobile-brand" data-ref-section="0">
         <Brand label={it ? "Home di MellodifAI" : "MellodifAI home"} />
       </header>
+      <aside
+        className="auth-demo"
+        data-ref-section="1"
+        aria-label={it ? "Esempi musicali" : "Song edit examples"}
+      >
+        <VStack
+          className="auth-fan"
+          data-ref-grid
+          data-ref-grid-widths="1024,1440"
+          aria-hidden="true"
+        >
+          {covers.map((src) => (
+            <Image
+              unoptimized
+              key={src}
+              alt=""
+              src={src}
+              width="150"
+              height="238"
+            />
+          ))}
+        </VStack>
+        <VStack className="auth-composer">
+          <SiteText as="p" color="inherit" aria-hidden="true" data-typing>
+            {demos[0][1]}
+          </SiteText>
+          <SiteText as="p" color="inherit" className="auth-sr" data-description>
+            {demos[0][1]}
+          </SiteText>
+          <VStack className="auth-chips">
+            {demos.map(([label, prompt], i) => (
+              <SiteButton
+                label={label}
+                key={label}
+                type="button"
+                aria-pressed={i === 0}
+                data-demo-prompt={prompt}
+              >
+                {label}
+              </SiteButton>
+            ))}
+          </VStack>
+        </VStack>
+      </aside>
       <VStack
         as="section"
         className="auth-pane"
@@ -101,50 +145,6 @@ export function AuthSplit({
           </SiteLink>
         </VStack>
       </VStack>
-      <aside
-        className="auth-demo"
-        data-ref-section="1"
-        aria-label={it ? "Esempi musicali" : "Song edit examples"}
-      >
-        <VStack
-          className="auth-fan"
-          data-ref-grid
-          data-ref-grid-widths="1024,1440"
-          aria-hidden="true"
-        >
-          {covers.map((src) => (
-            <Image
-              unoptimized
-              key={src}
-              alt=""
-              src={src}
-              width="150"
-              height="238"
-            />
-          ))}
-        </VStack>
-        <VStack className="auth-composer">
-          <SiteText as="p" color="inherit" aria-hidden="true" data-typing>
-            {demos[0][1]}
-          </SiteText>
-          <SiteText as="p" color="inherit" className="auth-sr" data-description>
-            {demos[0][1]}
-          </SiteText>
-          <VStack className="auth-chips">
-            {demos.map(([label, prompt], i) => (
-              <SiteButton
-                label={label}
-                key={label}
-                type="button"
-                aria-pressed={i === 0}
-                data-demo-prompt={prompt}
-              >
-                {label}
-              </SiteButton>
-            ))}
-          </VStack>
-        </VStack>
-      </aside>
     </main>
   );
 }

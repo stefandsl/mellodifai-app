@@ -14,6 +14,7 @@ body {
   display: none;
 }
 .auth-pane {
+  order: -1;
   display: grid;
   place-items: center;
   min-width: 0;
@@ -188,7 +189,6 @@ body {
     position: relative;
   }
   .auth-mobile-brand {
-    order: -2;
     display: flex;
     align-items: center;
     height: var(--auth-brand-row);
@@ -197,7 +197,6 @@ body {
     margin-left: var(--spacing-5);
   }
   .auth-demo {
-    order: -1;
     min-height: var(--auth-column);
     border-radius: 0;
     gap: var(--spacing-5);
@@ -222,6 +221,7 @@ body {
     margin: 0;
   }
   .auth-pane {
+    order: 0;
     flex: 1;
     padding: var(--spacing-3) 0 var(--spacing-10);
   }

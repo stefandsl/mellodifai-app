@@ -40,20 +40,20 @@ for (const pageName of ["login", "signup"]) {
     await page.goto(`/${pageName}?next=%2Flibrary`);
     const demo = page.locator(".auth-demo");
     const chip = demo.locator("button").last();
-    // Start at the document and reach the last chip using only forward Tab.
-    // The desktop brand is hidden on this viewport and must not take a stop.
-    let reachedForm = false;
-    for (let step = 0; step < 14; step++) {
+    await page.keyboard.press("Tab");
+    await expect(page.locator(".auth-mobile-brand a")).toBeFocused();
+    for (const button of await demo.getByRole("button").all()) {
       await page.keyboard.press("Tab");
-      if (await page.locator("#email:focus").count()) reachedForm = true;
-      if (await chip.evaluate((el) => el === document.activeElement)) break;
+      await expect(button).toBeFocused();
     }
-    if (pageName === "login") expect(reachedForm).toBe(true);
-    await expect(chip).toBeFocused();
     await page.keyboard.press("Space");
     await expect(page.locator("[data-typing]")).toHaveText(
       await promptFor(chip),
     );
+    await page.keyboard.press("Tab");
+    await expect(
+      page.locator(".auth-pane :is(input, a):visible").first(),
+    ).toBeFocused();
     const bottom = await demo.evaluate(
       (el) => el.getBoundingClientRect().bottom,
     );

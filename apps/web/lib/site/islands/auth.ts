@@ -1,6 +1,16 @@
 import { initShell } from "./shell";
 
 export function initDemo(root: HTMLElement) {
+  const pane = root.parentElement?.querySelector(".auth-pane");
+  if (pane) {
+    const narrow = matchMedia("(max-width: 700px)");
+    const syncOrder = () => {
+      if (narrow.matches) pane.before(root);
+      else pane.after(root);
+    };
+    syncOrder();
+    narrow.addEventListener("change", syncOrder);
+  }
   const chips = [
     ...root.querySelectorAll<HTMLButtonElement>("[data-demo-prompt]"),
   ];
