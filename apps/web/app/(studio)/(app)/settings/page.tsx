@@ -16,6 +16,7 @@ export default async function SettingsPage() {
     <StudioPage title={st(lang, "settings.title")}>
       <SettingsPanel
         email={user.email ?? ""}
+        welcomeAnswer={user.user_metadata.welcome_answer}
         canManageAgents={profile.role === "admin" && !isRemote(requestHeaders)}
       />
     </StudioPage>

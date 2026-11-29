@@ -12,6 +12,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { AgentMark } from "@/components/site/agent-switch";
 import { AgentsPage } from "@/components/site/agents-page";
 import { ChangelogPage } from "@/components/site/changelog-page";
+import { WelcomePage } from "@/components/site/choice-chips";
 import { ClosingBand } from "@/components/site/closing-band";
 import { CompareTable } from "@/components/site/compare-table";
 import { DesktopPage } from "@/components/site/desktop-page";
@@ -57,6 +58,7 @@ import {
 import { getRecipeTestFixture } from "@/lib/site/recipes.fixture";
 import { SiteHeading, SiteIcon, SiteLink } from "@/src/site-primitives";
 import { buildMinifiedFontsCss, buildMinifiedPageCss } from "./site-static-css";
+import { welcomeCopy } from "./welcome";
 
 export type StaticAssetUrls = {
   fontsUrl: string;
@@ -68,6 +70,7 @@ export type StaticAssetUrls = {
     "recipe-detail": string;
     changelog: string;
     agents: string;
+    welcome: string;
   };
 };
 
@@ -81,6 +84,7 @@ const DEFAULT_ASSET_URLS: StaticAssetUrls = {
     "recipe-detail": "/site/islands/recipe-detail.js",
     changelog: "/site/islands/changelog.js",
     agents: "/site/islands/agents.js",
+    welcome: "/site/islands/welcome.js",
   },
 };
 
@@ -166,6 +170,7 @@ function renderDocument(options: {
     | "recipe-detail"
     | "changelog"
     | "agents"
+    | "welcome"
     | "not-found";
   title: string;
   description: string;
@@ -680,6 +685,19 @@ export function renderAllStaticPages(
   const publishedRecipes = getPublishedRecipes();
 
   for (const lang of ["en", "it"] as const) {
+    for (const ready of [false, true]) {
+      const c = welcomeCopy[lang];
+      const doc = renderDocument({
+        lang,
+        page: "welcome",
+        title: ready ? c.ready : c.question,
+        description: c.detail,
+        fontsUrl: assets.fontsUrl,
+        scripts: [assets.islandUrls.welcome],
+        customBody: <WelcomePage lang={lang} ready={ready} />,
+      });
+      pages[`welcome${ready ? "-ready" : ""}-${lang}.html`] = doc.html;
+    }
     const home = renderHomeStatic(lang, assets);
     pages[`home-${lang}.html`] = home.html;
 
