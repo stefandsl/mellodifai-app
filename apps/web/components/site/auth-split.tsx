@@ -121,28 +121,32 @@ export function AuthSplit({
             data-auth-alert
           ></SiteText>
           {!closed && <LoginForm lang={lang} />}
-          {(ROUTES.privacy.built || ROUTES.terms.built) && (
-            <nav aria-label={it ? "Informazioni legali" : "Legal information"}>
-              {ROUTES.privacy.built && (
-                <SiteLink href={href("privacy")}>Privacy</SiteLink>
-              )}
-              {ROUTES.privacy.built && ROUTES.terms.built && " / "}
-              {ROUTES.terms.built && (
-                <SiteLink href={href("terms")}>
-                  {it ? "Termini" : "Terms"}
-                </SiteLink>
-              )}
-            </nav>
-          )}
-          <SiteLink data-auth-switch href={login ? "/signup" : "/login"}>
-            {login
-              ? it
-                ? "Registrati"
-                : "Create an account"
-              : it
-                ? "Accedi"
-                : "Sign in"}
-          </SiteLink>
+          <footer className="auth-links">
+            {(ROUTES.privacy.built || ROUTES.terms.built) && (
+              <nav
+                aria-label={it ? "Informazioni legali" : "Legal information"}
+              >
+                {ROUTES.privacy.built && (
+                  <SiteLink href={href("privacy")}>Privacy</SiteLink>
+                )}
+                {ROUTES.privacy.built && ROUTES.terms.built && " / "}
+                {ROUTES.terms.built && (
+                  <SiteLink href={href("terms")}>
+                    {it ? "Termini" : "Terms"}
+                  </SiteLink>
+                )}
+              </nav>
+            )}
+            <SiteLink data-auth-switch href={login ? "/signup" : "/login"}>
+              {login
+                ? it
+                  ? "Registrati"
+                  : "Create an account"
+                : it
+                  ? "Accedi"
+                  : "Sign in"}
+            </SiteLink>
+          </footer>
         </VStack>
       </VStack>
     </main>

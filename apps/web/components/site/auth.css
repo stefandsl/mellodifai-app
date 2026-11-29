@@ -72,6 +72,12 @@ body {
   text-decoration: underline;
   justify-self: start;
 }
+.auth-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--spacing-3);
+}
 .auth-demo {
   min-width: 0;
   display: flex;

@@ -1,0 +1,106 @@
+{
+  "en": {
+    "banner": "Draft for owner review",
+    "contents": "On this page",
+    "privacy": {
+      "title": "Privacy in the studio",
+      "description": "How the studio stores project data and what it sends to external providers.",
+      "sections": [
+        [
+          "In your browser",
+          "The site remembers your language in a cookie and your theme in browser storage. When you start a song from the home page, the browser saves your prompt so you can continue after signing in. The studio removes the saved draft when it reads it and discards drafts older than 30 minutes."
+        ],
+        [
+          "Inside your installation",
+          "Signing in uses your email address. The studio keeps project and job records in its database. Uploaded files and generated previews go into separate storage buckets on the configured Supabase installation."
+        ],
+        [
+          "When a provider receives your work",
+          "The engine used for a step determines what leaves the installation. Text generation can send a brief or lyrics to OpenRouter. Music and video jobs using Kie can send prompts and, for supported jobs, links to reference media."
+        ],
+        [
+          "Job records and costs",
+          "The worker logs progress and errors to help diagnose failed jobs. For paid calls it records the provider, model and usage against a job reservation. Those records help the operator account for spending."
+        ],
+        [
+          "Open privacy decisions",
+          "The owner still needs to publish contact details, retention periods and the process for requesting access or deletion. This draft describes the current software."
+        ]
+      ]
+    },
+    "terms": {
+      "title": "Using the studio",
+      "description": "Using reference media, choosing a generation engine and reviewing a release in the studio.",
+      "sections": [
+        [
+          "Starting a project",
+          "You can supply a brief, lyrics or reference media to make songs and videos. Before uploading a recording or sharing a result, check that you have permission to use the voices, images and music involved."
+        ],
+        [
+          "Choosing an engine",
+          "Some steps can run on the installation. Others call an external provider and can incur charges. Check the selected engine and the spending limit before starting a job."
+        ],
+        [
+          "Review before release",
+          "Listen to the takes and review lyrics, credits and visuals before exporting or scheduling a release. A publishing integration can send media to the connected service."
+        ],
+        [
+          "Terms awaiting approval",
+          "The owner has yet to approve terms covering licences, payments and disputes. This page describes how the studio works while those decisions are open."
+        ]
+      ]
+    }
+  },
+  "it": {
+    "banner": "Bozza in attesa di approvazione",
+    "contents": "In questa pagina",
+    "privacy": {
+      "title": "Privacy nello studio",
+      "description": "Come lo studio conserva i dati dei progetti e quali informazioni invia ai fornitori esterni.",
+      "sections": [
+        [
+          "Nel browser",
+          "Il sito ricorda la lingua in un cookie e il tema nella memoria del browser. Quando avvii un brano dalla pagina iniziale, il browser salva la descrizione per riprenderla dopo l’accesso. Lo studio rimuove la bozza quando la legge e scarta quelle più vecchie di 30 minuti."
+        ],
+        [
+          "Nell’installazione",
+          "Per accedere usi il tuo indirizzo email. Lo studio registra progetti e lavori nel database. I file caricati e le anteprime generate vengono salvati in due raccolte distinte nell’installazione Supabase configurata."
+        ],
+        [
+          "Dati inviati ai fornitori",
+          "Il motore usato per ciascuna fase determina quali dati escono dall’installazione. La generazione di testi può inviare una descrizione o un testo a OpenRouter. Per musica e video, i lavori che usano Kie possono inviare istruzioni e, quando previsto, link ai contenuti di riferimento."
+        ],
+        [
+          "Registri dei lavori e costi",
+          "Il processo che esegue i lavori registra avanzamento ed errori per facilitare la diagnosi. Per le chiamate a pagamento registra il fornitore, il modello e il consumo associati al budget del lavoro."
+        ],
+        [
+          "Decisioni ancora aperte",
+          "Il titolare deve ancora pubblicare i recapiti, i tempi di conservazione e la procedura per chiedere accesso o cancellazione. Questa bozza descrive il software attuale."
+        ]
+      ]
+    },
+    "terms": {
+      "title": "Uso dello studio",
+      "description": "Come usare i contenuti di riferimento, scegliere un motore e verificare una pubblicazione nello studio.",
+      "sections": [
+        [
+          "Avviare un progetto",
+          "Puoi creare brani e video partendo da una descrizione, un testo o file di riferimento. Prima di caricare una registrazione o condividere un risultato, verifica di poter usare le voci, le immagini e la musica coinvolte."
+        ],
+        [
+          "Scegliere il motore",
+          "Alcune fasi possono essere eseguite nell’installazione. Altre contattano un fornitore esterno e possono comportare addebiti. Controlla il motore selezionato e il limite di spesa prima di avviare il lavoro."
+        ],
+        [
+          "Verificare prima della pubblicazione",
+          "Ascolta le versioni e controlla testi, crediti e immagini prima di esportare o programmare una pubblicazione. Un’integrazione di pubblicazione può inviare i file al servizio collegato."
+        ],
+        [
+          "Condizioni in attesa di approvazione",
+          "Il titolare deve ancora approvare le condizioni su licenze, pagamenti e controversie. Questa pagina descrive il funzionamento dello studio in attesa di tali decisioni."
+        ]
+      ]
+    }
+  }
+}

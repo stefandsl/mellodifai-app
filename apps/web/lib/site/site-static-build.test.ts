@@ -255,6 +255,10 @@ describe("buildSiteStatic prerender pipeline", () => {
           ...["login", "signup", "signup-open"].flatMap((page) =>
             ["it", "en"].map((lang) => `${page}-${lang}.html`),
           ),
+          "privacy-en.html",
+          "privacy-it.html",
+          "terms-en.html",
+          "terms-it.html",
           "changelog-en.html",
           "changelog-it.html",
           "agents-claude-en.html",
@@ -287,13 +291,14 @@ describe("buildSiteStatic prerender pipeline", () => {
       // Island and fonts filenames are content-hashed.
       expect(result.fontsFile).toMatch(/^fonts\.[0-9a-f]{12}\.css$/u);
       expect(result.fontsUrl).toBe(`/site/styles/${result.fontsFile}`);
-      expect(result.islands).toHaveLength(8);
+      expect(result.islands).toHaveLength(9);
       for (const base of [
         "home",
         "pricing",
         "desktop",
         "recipes",
         "recipe-detail",
+        "document",
         "changelog",
         "agents",
         "auth",
@@ -331,21 +336,23 @@ describe("buildSiteStatic prerender pipeline", () => {
 
         const expectedIsland = /^(login|signup)-/u.test(page)
           ? result.islandUrls.auth
-          : page.startsWith("home-")
-            ? result.islandUrls.home
-            : page.startsWith("pricing-")
-              ? result.islandUrls.pricing
-              : page.startsWith("desktop-")
-                ? result.islandUrls.desktop
-                : page.startsWith("changelog-")
-                  ? result.islandUrls.changelog
-                  : page.startsWith("agents-")
-                    ? result.islandUrls.agents
-                    : page.startsWith("recipe-")
-                      ? result.islandUrls["recipe-detail"]
-                      : page.startsWith("not-found-")
-                        ? null
-                        : result.islandUrls.recipes;
+          : /^(privacy|terms)-/u.test(page)
+            ? result.islandUrls.document
+            : page.startsWith("home-")
+              ? result.islandUrls.home
+              : page.startsWith("pricing-")
+                ? result.islandUrls.pricing
+                : page.startsWith("desktop-")
+                  ? result.islandUrls.desktop
+                  : page.startsWith("changelog-")
+                    ? result.islandUrls.changelog
+                    : page.startsWith("agents-")
+                      ? result.islandUrls.agents
+                      : page.startsWith("recipe-")
+                        ? result.islandUrls["recipe-detail"]
+                        : page.startsWith("not-found-")
+                          ? null
+                          : result.islandUrls.recipes;
         if (expectedIsland) {
           expect(html, page).toContain(expectedIsland);
         }
@@ -611,6 +618,7 @@ describe("buildSiteStatic prerender pipeline", () => {
         "recipe-detail": "/site/islands/recipe-detail.000000000000.js",
         changelog: "/site/islands/changelog.000000000000.js",
         auth: "/site/islands/auth.000000000000.js",
+        document: "/site/islands/document.000000000000.js",
         agents: "/site/islands/agents.000000000000.js",
       },
     };
