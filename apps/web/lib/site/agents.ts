@@ -23,8 +23,11 @@ export const CANONICAL_MCP_PATH = new URL(LOCAL_MCP_URL).pathname;
 export const CANONICAL_MCP_METADATA_PATH = `/.well-known/oauth-protected-resource${CANONICAL_MCP_PATH}`;
 export const REPO_AGENTS_DOCS_URL =
   "https://github.com/stefandsl/mellodifai-app/blob/main/docs/agents-publishing.md";
-export const CLI_INSTALL_COMMAND =
-  "pnpm --filter @mellodifai/cli exec pnpm pack && npm install -g ./packages/cli/mellodifai-cli-0.0.0.tgz";
+export const CLI_INSTALL_COMMAND = `git clone https://github.com/stefandsl/mellodifai-app.git
+cd mellodifai-app
+pnpm install
+pnpm --filter @mellodifai/cli build
+npm install --global --install-links ./packages/cli`;
 
 export type AgentsLaunchConfig = {
   /** Public HTTPS MCP URL once app.mellodifai.com is live, or null before public launch. */
@@ -223,7 +226,7 @@ function originOf(url: string): string {
 }
 
 function buildLoginCommand(origin: string): string {
-  return `printf %s "$MELLODIFAI_PAT" | mellodifai login --url ${origin}`;
+  return `node -e "process.stdout.write(process.env.MELLODIFAI_PAT || '')" | mellodifai login --url ${origin}`;
 }
 
 function buildProfilesEn(
@@ -232,6 +235,7 @@ function buildProfilesEn(
   const remoteUrl = config.publicMcpUrl;
   const activeOrigin = remoteUrl ? originOf(remoteUrl) : config.localSiteOrigin;
   const loginCommand = buildLoginCommand(activeOrigin);
+  const loginLine = `Set MELLODIFAI_PAT to a scoped token from Settings -> Agents. For the Windows app, use --url ${originOf(config.desktopMcpUrl)}.`;
   const localDocLabel = "Read local setup docs";
 
   return {
@@ -254,14 +258,14 @@ function buildProfilesEn(
         ? [
             {
               title: "Add the MellodifAI connector",
-              line: "In Claude Settings -> Connectors (the exact menu label can differ by client rollout), add a custom connector with our remote MCP address.",
+              line: "In Claude Customize -> Connectors (the exact menu label can differ by client rollout), add a custom connector with our remote MCP address.",
               copyText: remoteUrl,
               copyLabel: "Copy MCP address",
               copyKind: "mcp-url",
             },
             {
               title: "Or install CLI and sign in via stdin",
-              line: "Prefer Claude Code stdio? Install the CLI from the repo, then pipe MELLODIFAI_PAT into mellodifai login (never pass tokens as arguments).",
+              line: loginLine,
               docHref: config.repoDocsUrl,
               docLabel: localDocLabel,
               copyText: loginCommand,
@@ -279,7 +283,7 @@ function buildProfilesEn(
         : [
             {
               title: "Install the CLI from the repo",
-              line: `@mellodifai/cli is not yet on npm. Pack and install it from a repo checkout while MellodifAI runs locally at ${config.localSiteOrigin} (or ${config.desktopMcpUrl} in the Windows app).`,
+              line: `@mellodifai/cli is not yet on npm. Build and install it from a repo checkout while MellodifAI runs locally at ${config.localSiteOrigin} (or ${originOf(config.desktopMcpUrl)} in the Windows app).`,
               docHref: config.repoDocsUrl,
               docLabel: localDocLabel,
               copyText: CLI_INSTALL_COMMAND,
@@ -288,14 +292,14 @@ function buildProfilesEn(
             },
             {
               title: "Sign in with your PAT via stdin",
-              line: "Create a scoped personal token in Settings -> Agents on your local studio and pipe MELLODIFAI_PAT into mellodifai login.",
+              line: loginLine,
               copyText: loginCommand,
               copyLabel: "Copy CLI login command",
               copyKind: "cli",
             },
             {
               title: "Register Claude Code stdio bridge",
-              line: "Add mellodifai mcp in Claude Code to work on songs today. Remote HTTPS access for Claude web (Settings -> Connectors, label may vary by rollout) opens at public launch.",
+              line: "Add mellodifai mcp in Claude Code to work on songs today. Remote HTTPS access for Claude web (Customize -> Connectors, label may vary by rollout) opens at public launch.",
               statusBadge: "Remote HTTPS available at launch",
               copyText: "claude mcp add mellodifai -- mellodifai mcp",
               copyLabel: "Copy Claude Code command",
@@ -312,7 +316,7 @@ function buildProfilesEn(
           "Spend cap has headroom. I updated verse two on revision 3 and queued the originality check.",
       },
       faqClientAnswer: remoteUrl
-        ? `Claude connects over Streamable HTTP MCP at ${remoteUrl} in Settings -> Connectors (label may vary by rollout) using OAuth, or through Claude Code with claude mcp add mellodifai -- mellodifai mcp after piped mellodifai login.`
+        ? `Claude connects over Streamable HTTP MCP at ${remoteUrl} in Customize -> Connectors (label may vary by rollout) using OAuth, or through Claude Code with claude mcp add mellodifai -- mellodifai mcp after piped mellodifai login.`
         : `Today, Claude Code connects via the local mellodifai mcp stdio bridge after installing @mellodifai/cli from the repo and signing in to ${config.localSiteOrigin} (local MCP endpoint: ${config.localMcpUrl}). Remote HTTPS connectors for Claude web open at public launch.`,
     },
     chatgpt: {
@@ -334,7 +338,7 @@ function buildProfilesEn(
         ? [
             {
               title: "Add a custom MCP server",
-              line: "Open ChatGPT Settings -> Connectors (or Apps & Connectors depending on rollout, with Developer Mode enabled where required) and paste our HTTPS MCP address with OAuth.",
+              line: "Open ChatGPT Settings -> Apps (or Apps & Connectors depending on rollout, with Developer Mode enabled where required) and paste our HTTPS MCP address with OAuth.",
               copyText: remoteUrl,
               copyLabel: "Copy MCP address",
               copyKind: "mcp-url",
@@ -351,7 +355,7 @@ function buildProfilesEn(
         : [
             {
               title: "Remote HTTPS connector",
-              line: "ChatGPT web requires a live public HTTPS MCP host. At public launch you will paste our HTTPS MCP address in Settings -> Connectors (or Apps & Connectors depending on rollout, with Developer Mode on eligible plans).",
+              line: "ChatGPT web requires a live public HTTPS MCP host. At public launch you will paste our HTTPS MCP address in Settings -> Apps (or Apps & Connectors depending on rollout, with Developer Mode on eligible plans).",
               statusBadge: "Available at launch",
             },
             {
@@ -378,7 +382,7 @@ function buildProfilesEn(
           "Take 2 is selected and timing is queued. A private YouTube draft is ready for your review in MellodifAI.",
       },
       faqClientAnswer: remoteUrl
-        ? `ChatGPT connects through a custom MCP server in Settings -> Connectors (or Apps & Connectors depending on rollout, with Developer Mode on eligible plans) using ${remoteUrl} and OAuth.`
+        ? `ChatGPT connects through a custom MCP server in Settings -> Apps (or Apps & Connectors depending on rollout, with Developer Mode on eligible plans) using ${remoteUrl} and OAuth.`
         : `ChatGPT web remote MCP requires our public HTTPS server and will be available at public launch. Today you can run MellodifAI locally (${config.localMcpUrl}) and connect local clients or Codex CLI via the repo CLI.`,
     },
     gemini: {
@@ -407,7 +411,7 @@ function buildProfilesEn(
             },
             {
               title: "Or install CLI and sign in via stdin",
-              line: "To use the local stdio bridge instead, install @mellodifai/cli from the repo and pipe MELLODIFAI_PAT into mellodifai login.",
+              line: loginLine,
               docHref: config.repoDocsUrl,
               docLabel: localDocLabel,
               copyText: loginCommand,
@@ -425,7 +429,7 @@ function buildProfilesEn(
         : [
             {
               title: "Install the CLI from the repo",
-              line: `@mellodifai/cli is not yet on npm. Pack and install it from a repo checkout alongside your local MellodifAI server (${config.localSiteOrigin}).`,
+              line: `@mellodifai/cli is not yet on npm. Build and install it from a repo checkout alongside your local MellodifAI server (${config.localSiteOrigin}).`,
               docHref: config.repoDocsUrl,
               docLabel: localDocLabel,
               copyText: CLI_INSTALL_COMMAND,
@@ -434,14 +438,14 @@ function buildProfilesEn(
             },
             {
               title: "Sign in with your PAT via stdin",
-              line: "Create a scoped personal token in Settings -> Agents on your local server and pipe MELLODIFAI_PAT into mellodifai login.",
+              line: loginLine,
               copyText: loginCommand,
               copyLabel: "Copy CLI login command",
               copyKind: "cli",
             },
             {
               title: "Register stdio in Gemini CLI",
-              line: `Add the stdio server as mellodifai (keeping trust false), or register mellodifai-http against local ${config.localMcpUrl}. Public HTTPS HTTP activates at launch.`,
+              line: `Add the stdio server as mellodifai (keeping trust false), or register mellodifai-http against ${config.localMcpUrl} (dev) or ${config.desktopMcpUrl} (Windows app). Public HTTPS access opens at launch.`,
               statusBadge: "Remote HTTPS available at launch",
               copyText: "gemini mcp add -s user mellodifai mellodifai mcp",
               copyLabel: "Copy Gemini stdio command",
@@ -459,7 +463,7 @@ function buildProfilesEn(
       },
       faqClientAnswer: remoteUrl
         ? `Gemini CLI registers MellodifAI under two distinct names in ~/.gemini/settings.json: mellodifai-http for Streamable HTTP (${remoteUrl}) and mellodifai for the local mellodifai mcp stdio bridge, keeping trust off.`
-        : `Gemini CLI connects today via the local mellodifai mcp stdio bridge (server name mellodifai) or local HTTP at ${config.localMcpUrl} (server name mellodifai-http), with trust kept off. Public HTTPS HTTP opens at launch.`,
+        : `Gemini CLI connects today via the local mellodifai mcp stdio bridge (server name mellodifai) or local HTTP at ${config.localMcpUrl} (server name mellodifai-http), with trust kept off. Public HTTPS access opens at launch.`,
     },
     codex: {
       id: "codex",
@@ -476,7 +480,7 @@ function buildProfilesEn(
       connectSteps: [
         {
           title: "Install the CLI from the repo",
-          line: `@mellodifai/cli is not yet published on npm. Pack and install the bundled binary from a repository checkout (local server: ${config.localSiteOrigin}).`,
+          line: `@mellodifai/cli is not yet published on npm. Build and install the bundled binary from a repository checkout (local server: ${config.localSiteOrigin}).`,
           docHref: config.repoDocsUrl,
           docLabel: localDocLabel,
           copyText: CLI_INSTALL_COMMAND,
@@ -485,7 +489,7 @@ function buildProfilesEn(
         },
         {
           title: "Authenticate via CLI stdin",
-          line: "Create a personal token in Settings -> Agents and pipe MELLODIFAI_PAT via stdin to mellodifai login without placing secrets in arguments or config files.",
+          line: loginLine,
           copyText: loginCommand,
           copyLabel: "Copy CLI login command",
           copyKind: "cli",
@@ -537,7 +541,7 @@ function buildProfilesEn(
             },
             {
               title: "Or install CLI and sign in via stdin",
-              line: "Prefer stdio? Install @mellodifai/cli from the repo and pipe MELLODIFAI_PAT into mellodifai login.",
+              line: loginLine,
               docHref: config.repoDocsUrl,
               docLabel: localDocLabel,
               copyText: loginCommand,
@@ -555,7 +559,7 @@ function buildProfilesEn(
         : [
             {
               title: "Install the CLI from the repo",
-              line: `@mellodifai/cli is not yet on npm. Pack and install it from a repo checkout while MellodifAI runs locally at ${config.localSiteOrigin}.`,
+              line: `@mellodifai/cli is not yet on npm. Build and install it from a repo checkout while MellodifAI runs locally at ${config.localSiteOrigin}.`,
               docHref: config.repoDocsUrl,
               docLabel: localDocLabel,
               copyText: CLI_INSTALL_COMMAND,
@@ -564,14 +568,14 @@ function buildProfilesEn(
             },
             {
               title: "Sign in with your PAT via stdin",
-              line: "Create a scoped personal token in Settings -> Agents on your local server and pipe MELLODIFAI_PAT into mellodifai login.",
+              line: loginLine,
               copyText: loginCommand,
               copyLabel: "Copy CLI login command",
               copyKind: "cli",
             },
             {
               title: "Add mellodifai to .cursor/mcp.json",
-              line: `Set command to mellodifai and args to ["mcp"] (or point mellodifai-http at local ${config.localMcpUrl}). Remote public HTTPS opens at launch.`,
+              line: `Set command to mellodifai and args to ["mcp"] (or point mellodifai-http at ${config.localMcpUrl} for dev or ${config.desktopMcpUrl} for the Windows app). Remote public HTTPS opens at launch.`,
               statusBadge: "Remote HTTPS available at launch",
               copyText: "mellodifai mcp",
               copyLabel: "Copy stdio command",
@@ -600,6 +604,7 @@ function buildProfilesIt(
   const remoteUrl = config.publicMcpUrl;
   const activeOrigin = remoteUrl ? originOf(remoteUrl) : config.localSiteOrigin;
   const loginCommand = buildLoginCommand(activeOrigin);
+  const loginLine = `Imposta MELLODIFAI_PAT con un token da Impostazioni -> Agenti. Per l'app Windows usa --url ${originOf(config.desktopMcpUrl)}.`;
   const localDocLabel = "Leggi la guida locale";
 
   return {
@@ -622,14 +627,14 @@ function buildProfilesIt(
         ? [
             {
               title: "Aggiungi il connettore MellodifAI",
-              line: "In Claude Impostazioni -> Connettori (il nome del menu puo cambiare in base alla versione) aggiungi un connettore personalizzato con l'indirizzo MCP remoto.",
+              line: "In Claude Personalizza -> Connettori (il nome del menu puo cambiare in base alla versione) aggiungi un connettore personalizzato con l'indirizzo MCP remoto.",
               copyText: remoteUrl,
               copyLabel: "Copia indirizzo MCP",
               copyKind: "mcp-url",
             },
             {
               title: "Oppure installa CLI e accedi da stdin",
-              line: "Preferisci Claude Code stdio? Installa la CLI dal repository e invia MELLODIFAI_PAT via stdin a mellodifai login.",
+              line: loginLine,
               docHref: config.repoDocsUrl,
               docLabel: localDocLabel,
               copyText: loginCommand,
@@ -647,7 +652,7 @@ function buildProfilesIt(
         : [
             {
               title: "Installa la CLI dal repository",
-              line: `@mellodifai/cli non e ancora su npm. Impacchetta e installa il binario dal repository mentre MellodifAI gira in locale su ${config.localSiteOrigin} (o ${config.desktopMcpUrl} nell'app Windows).`,
+              line: `@mellodifai/cli non e ancora su npm. Compila e installa il binario dal repository mentre MellodifAI gira in locale su ${config.localSiteOrigin} (o ${originOf(config.desktopMcpUrl)} nell'app Windows).`,
               docHref: config.repoDocsUrl,
               docLabel: localDocLabel,
               copyText: CLI_INSTALL_COMMAND,
@@ -656,14 +661,14 @@ function buildProfilesIt(
             },
             {
               title: "Accedi passando il PAT da stdin",
-              line: "Crea un token personale in Impostazioni -> Agenti sul server locale e invia MELLODIFAI_PAT tramite pipe a mellodifai login.",
+              line: loginLine,
               copyText: loginCommand,
               copyLabel: "Copia comando login CLI",
               copyKind: "cli",
             },
             {
               title: "Registra il ponte stdio in Claude Code",
-              line: "Aggiungi mellodifai mcp in Claude Code per lavorare oggi. Il connettore HTTPS remoto in Claude web (Impostazioni -> Connettori, etichetta variabile per versione) apre al lancio.",
+              line: "Aggiungi mellodifai mcp in Claude Code per lavorare oggi. Il connettore HTTPS remoto in Claude web (Personalizza -> Connettori, etichetta variabile per versione) apre al lancio.",
               statusBadge: "HTTPS remoto disponibile al lancio",
               copyText: "claude mcp add mellodifai -- mellodifai mcp",
               copyLabel: "Copia comando Claude Code",
@@ -680,7 +685,7 @@ function buildProfilesIt(
           "Il limite giornaliero ha margine. Ho aggiornato la strofa sulla revisione 3 e messo in coda la verifica.",
       },
       faqClientAnswer: remoteUrl
-        ? `Claude si collega via Streamable HTTP MCP su ${remoteUrl} da Impostazioni -> Connettori (il nome del menu puo cambiare) con OAuth, oppure da Claude Code con claude mcp add mellodifai -- mellodifai mcp dopo mellodifai login da stdin.`
+        ? `Claude si collega via Streamable HTTP MCP su ${remoteUrl} da Personalizza -> Connettori (il nome del menu puo cambiare) con OAuth, oppure da Claude Code con claude mcp add mellodifai -- mellodifai mcp dopo mellodifai login da stdin.`
         : `Oggi Claude Code si collega con il ponte stdio locale mellodifai mcp dopo aver installato @mellodifai/cli dal repository ed eseguito il login su ${config.localSiteOrigin} (endpoint MCP locale: ${config.localMcpUrl}). Il connettore HTTPS remoto per Claude web apre al lancio.`,
     },
     chatgpt: {
@@ -702,7 +707,7 @@ function buildProfilesIt(
         ? [
             {
               title: "Aggiungi un server MCP personalizzato",
-              line: "Apri ChatGPT Impostazioni -> Connettori (o App e connettori in base alla versione, con Developer Mode attivo dove richiesto) e incolla l'indirizzo MCP HTTPS con OAuth.",
+              line: "Apri ChatGPT Impostazioni -> App (o App e connettori in base alla versione, con Developer Mode attivo dove richiesto) e incolla l'indirizzo MCP HTTPS con OAuth.",
               copyText: remoteUrl,
               copyLabel: "Copia indirizzo MCP",
               copyKind: "mcp-url",
@@ -719,7 +724,7 @@ function buildProfilesIt(
         : [
             {
               title: "Connettore HTTPS remoto",
-              line: "ChatGPT web richiede un server HTTPS MCP pubblico attivo. Al lancio potrai incollare l'indirizzo HTTPS in Impostazioni -> Connettori (o App e connettori in base alla versione, con Developer Mode sui piani supportati).",
+              line: "ChatGPT web richiede un server HTTPS MCP pubblico attivo. Al lancio potrai incollare l'indirizzo HTTPS in Impostazioni -> App (o App e connettori in base alla versione, con Developer Mode sui piani supportati).",
               statusBadge: "Disponibile al lancio",
             },
             {
@@ -746,7 +751,7 @@ function buildProfilesIt(
           "Ho selezionato la take 2 e messo in coda il timing. La bozza privata YouTube e pronta per la tua verifica in app.",
       },
       faqClientAnswer: remoteUrl
-        ? `ChatGPT si collega tramite server MCP personalizzato in Impostazioni -> Connettori (o App e connettori in base alla versione, con Developer Mode sui piani supportati) usando ${remoteUrl} e OAuth.`
+        ? `ChatGPT si collega tramite server MCP personalizzato in Impostazioni -> App (o App e connettori in base alla versione, con Developer Mode sui piani supportati) usando ${remoteUrl} e OAuth.`
         : `Il connettore remoto su ChatGPT web richiede il server HTTPS pubblico e sara disponibile al lancio. Oggi puoi avviare MellodifAI in locale (${config.localMcpUrl}) e collegare client locali o Codex CLI dal repository.`,
     },
     gemini: {
@@ -775,7 +780,7 @@ function buildProfilesIt(
             },
             {
               title: "Oppure installa CLI e accedi da stdin",
-              line: "Preferisci il ponte stdio locale? Installa @mellodifai/cli dal repository e invia MELLODIFAI_PAT tramite pipe a mellodifai login.",
+              line: loginLine,
               docHref: config.repoDocsUrl,
               docLabel: localDocLabel,
               copyText: loginCommand,
@@ -793,7 +798,7 @@ function buildProfilesIt(
         : [
             {
               title: "Installa la CLI dal repository",
-              line: `@mellodifai/cli non e ancora su npm. Impacchetta e installa il binario dal repository insieme al tuo server locale (${config.localSiteOrigin}).`,
+              line: `@mellodifai/cli non e ancora su npm. Compila e installa il binario dal repository insieme al tuo server locale (${config.localSiteOrigin}).`,
               docHref: config.repoDocsUrl,
               docLabel: localDocLabel,
               copyText: CLI_INSTALL_COMMAND,
@@ -802,14 +807,14 @@ function buildProfilesIt(
             },
             {
               title: "Accedi passando il PAT da stdin",
-              line: "Crea un token personale in Impostazioni -> Agenti sul server locale e invia MELLODIFAI_PAT tramite pipe a mellodifai login.",
+              line: loginLine,
               copyText: loginCommand,
               copyLabel: "Copia comando login CLI",
               copyKind: "cli",
             },
             {
               title: "Registra stdio in Gemini CLI",
-              line: `Aggiungi il server stdio come mellodifai (senza --trust), oppure registra mellodifai-http sul locale ${config.localMcpUrl}. HTTPS pubblico apre al lancio.`,
+              line: `Aggiungi il server stdio come mellodifai (senza --trust), oppure registra mellodifai-http su ${config.localMcpUrl} (dev) o ${config.desktopMcpUrl} (app Windows). HTTPS pubblico apre al lancio.`,
               statusBadge: "HTTPS remoto disponibile al lancio",
               copyText: "gemini mcp add -s user mellodifai mellodifai mcp",
               copyLabel: "Copia comando stdio Gemini",
@@ -844,7 +849,7 @@ function buildProfilesIt(
       connectSteps: [
         {
           title: "Installa la CLI dal repository",
-          line: `@mellodifai/cli non e ancora su npm. Impacchetta e installa il binario dal repository (server locale: ${config.localSiteOrigin}).`,
+          line: `@mellodifai/cli non e ancora su npm. Compila e installa il binario dal repository (server locale: ${config.localSiteOrigin}).`,
           docHref: config.repoDocsUrl,
           docLabel: localDocLabel,
           copyText: CLI_INSTALL_COMMAND,
@@ -853,7 +858,7 @@ function buildProfilesIt(
         },
         {
           title: "Accedi passando il token da stdin",
-          line: "Crea un token personale in Impostazioni -> Agenti e invia MELLODIFAI_PAT tramite pipe a mellodifai login senza mai scrivere segreti negli argomenti.",
+          line: loginLine,
           copyText: loginCommand,
           copyLabel: "Copia comando login CLI",
           copyKind: "cli",
@@ -905,7 +910,7 @@ function buildProfilesIt(
             },
             {
               title: "Oppure installa CLI e accedi da stdin",
-              line: "Preferisci stdio? Installa @mellodifai/cli dal repository e invia MELLODIFAI_PAT tramite pipe a mellodifai login.",
+              line: loginLine,
               docHref: config.repoDocsUrl,
               docLabel: localDocLabel,
               copyText: loginCommand,
@@ -923,7 +928,7 @@ function buildProfilesIt(
         : [
             {
               title: "Installa la CLI dal repository",
-              line: `@mellodifai/cli non e ancora su npm. Impacchetta e installa il binario dal repository mentre MellodifAI gira in locale su ${config.localSiteOrigin}.`,
+              line: `@mellodifai/cli non e ancora su npm. Compila e installa il binario dal repository mentre MellodifAI gira in locale su ${config.localSiteOrigin}.`,
               docHref: config.repoDocsUrl,
               docLabel: localDocLabel,
               copyText: CLI_INSTALL_COMMAND,
@@ -932,14 +937,14 @@ function buildProfilesIt(
             },
             {
               title: "Accedi passando il PAT da stdin",
-              line: "Crea un token personale in Impostazioni -> Agenti sul server locale e invia MELLODIFAI_PAT tramite pipe a mellodifai login.",
+              line: loginLine,
               copyText: loginCommand,
               copyLabel: "Copia comando login CLI",
               copyKind: "cli",
             },
             {
               title: "Aggiungi mellodifai a .cursor/mcp.json",
-              line: `Imposta command su mellodifai e args su ["mcp"] (o punta mellodifai-http al locale ${config.localMcpUrl}). HTTPS pubblico apre al lancio.`,
+              line: `Imposta command su mellodifai e args su ["mcp"] (o punta mellodifai-http a ${config.localMcpUrl} per dev o ${config.desktopMcpUrl} per l'app Windows). HTTPS pubblico apre al lancio.`,
               statusBadge: "HTTPS remoto disponibile al lancio",
               copyText: "mellodifai mcp",
               copyLabel: "Copia comando stdio",

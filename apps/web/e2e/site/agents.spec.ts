@@ -444,6 +444,8 @@ test("content truth: real 38 MCP tools, no dead copied addresses, lab MCP metada
         expect(cliSet.has(cmd), `${agent}: CLI command ${cmd}`).toBe(true);
       }
       for (const rawUrl of extractAllUrls(text)) {
+        if (rawUrl === "https://github.com/stefandsl/mellodifai-app.git")
+          continue;
         const parsed = new URL(rawUrl);
         if (PUBLIC_MCP_URL === null) {
           // Pre-launch: no dead/non-loopback URL may appear in any copy box.

@@ -69,6 +69,58 @@ describe("lib/site/agents truth and build-time MCP registry", () => {
     expect(parseAgentParam("invalid-agent")).toBe("claude");
   });
 
+  it("installs the CLI from a clean clone without packing in the checkout", () => {
+    expect(CLI_INSTALL_COMMAND.split("\n")).toEqual([
+      "git clone https://github.com/stefandsl/mellodifai-app.git",
+      "cd mellodifai-app",
+      "pnpm install",
+      "pnpm --filter @mellodifai/cli build",
+      "npm install --global --install-links ./packages/cli",
+    ]);
+  });
+
+  it.each(["en", "it"] as const)(
+    "gives both local origins and a portable login in %s",
+    (lang) => {
+      const profiles = getAllAgentProfiles(lang, DEFAULT_AGENTS_LAUNCH_CONFIG);
+      expect(profiles.claude.connectSteps[0].line).toContain(
+        "http://127.0.0.1:46300 ",
+      );
+      for (const id of ["gemini", "cursor"] as const) {
+        const connect = profiles[id].connectSteps[2].line;
+        expect(connect).toContain("http://127.0.0.1:3001/api/mcp");
+        expect(connect).toContain("http://127.0.0.1:46300/api/mcp");
+      }
+      for (const id of ["claude", "codex", "cursor", "gemini"] as const) {
+        const login = profiles[id].connectSteps[1];
+        expect(login.line).toContain("--url http://127.0.0.1:46300");
+        expect(login.copyText).toBe(
+          `node -e "process.stdout.write(process.env.MELLODIFAI_PAT || '')" | mellodifai login --url http://127.0.0.1:3001`,
+        );
+      }
+    },
+  );
+
+  it.each(["en", "it"] as const)(
+    "qualifies launched connector labels in %s",
+    (lang) => {
+      const profiles = getAllAgentProfiles(lang, LAUNCHED_CONFIG);
+      expect(profiles.claude.connectSteps[0].line).toMatch(
+        /can differ|puo cambiare/u,
+      );
+      expect(profiles.chatgpt.connectSteps[0].line).toMatch(
+        /depending on rollout|in base alla versione/u,
+      );
+    },
+  );
+
+  it("announces public HTTPS access in both Gemini explanations", () => {
+    const { gemini } = getAllAgentProfiles("en");
+    for (const text of [gemini.connectSteps[2].line, gemini.faqClientAnswer]) {
+      expect(text).toContain("Public HTTPS access opens at launch.");
+    }
+  });
+
   it("pre-launch state (publicMcpUrl: null) hides dead remote copy buttons, offers real local path + CLI repo install, and pipes PAT to login", () => {
     expect(PUBLIC_MCP_URL).toBeNull();
     const cliSet = new Set<string>(CLI_COMMANDS);
@@ -111,6 +163,8 @@ describe("lib/site/agents truth and build-time MCP registry", () => {
             );
 
             for (const url of extractAllUrls(step.copyText)) {
+              if (url === "https://github.com/stefandsl/mellodifai-app.git")
+                continue;
               const parsed = new URL(url);
               expect(
                 ["127.0.0.1", "localhost"].includes(parsed.hostname),
@@ -234,7 +288,28 @@ describe("lib/site/agents truth and build-time MCP registry", () => {
     expect(docs).toContain("### Claude (web and desktop)");
     expect(docs).toContain("### ChatGPT (web)");
     expect(docs).toMatch(/Reviewed 2026-\d{2}-\d{2}/u);
-    expect(docs).toContain(CLI_INSTALL_COMMAND);
+    for (const port of [3001, 46300]) {
+      expect(docs).toContain(
+        `node -e "process.stdout.write(process.env.MELLODIFAI_PAT || '')" | mellodifai login --url http://127.0.0.1:${port}`,
+      );
+    }
+    const localExamples = docs
+      .split("### Claude Code")[1]
+      ?.split("## For developers")[0];
+    expect(localExamples).toContain("http://127.0.0.1:46300/api/mcp");
+    expect(localExamples).not.toContain("https://<origin>");
+    expect(localExamples).toContain(
+      'http://127.0.0.1:3001/api/mcp --header "Authorization: Bearer $env:MELLODIFAI_PAT"',
+    );
+    expect(docs.replaceAll("\r\n", "\n")).toContain(CLI_INSTALL_COMMAND);
+    expect(
+      docs.split("### Claude (web and desktop)")[1]?.split("###")[0],
+    ).toContain(
+      "https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp",
+    );
+    expect(docs.split("### ChatGPT (web)")[1]?.split("###")[0]).toContain(
+      "https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt",
+    );
   });
 
   it("flags secret-like strings in hasForbiddenSecret and extracts CLI commands accurately", () => {

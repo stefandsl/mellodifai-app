@@ -82,50 +82,74 @@ config file. On the owner's PC, set `APPDATA` to the private profile on E: for t
 
 ### Install the CLI from the repository and sign in locally
 
-`@mellodifai/cli` is not yet published on npm. Build and install it from a repository checkout
-(Node >= 22.12), then pipe `MELLODIFAI_PAT` via stdin to `mellodifai login` against your running
-local server (`http://127.0.0.1:3001` for `pnpm --filter @mellodifai/web dev`, or
-`http://127.0.0.1:46300` for the Windows desktop app):
+With Git, Node >= 22.12 and pnpm installed, run these commands in PowerShell 5.1 or a POSIX shell.
 
-```bash
-pnpm --filter @mellodifai/cli exec pnpm pack && npm install -g ./packages/cli/mellodifai-cli-0.0.0.tgz
-printf %s "$MELLODIFAI_PAT" | mellodifai login --url http://127.0.0.1:3001
+```sh
+git clone https://github.com/stefandsl/mellodifai-app.git
+cd mellodifai-app
+pnpm install
+pnpm --filter @mellodifai/cli build
+npm install --global --install-links ./packages/cli
 ```
 
-Snippets below follow each vendor's docs as read on 2026-11-19 (CLI clients) and 2026-11-28
+Set `MELLODIFAI_PAT` in your environment. Choose the login command for the studio you are running.
+For the dev server (`pnpm --filter @mellodifai/web dev`, MCP at `http://127.0.0.1:3001/api/mcp`):
+
+```sh
+node -e "process.stdout.write(process.env.MELLODIFAI_PAT || '')" | mellodifai login --url http://127.0.0.1:3001
+```
+
+For the Windows app (MCP at `http://127.0.0.1:46300/api/mcp`):
+
+```sh
+node -e "process.stdout.write(process.env.MELLODIFAI_PAT || '')" | mellodifai login --url http://127.0.0.1:46300
+```
+
+Snippets below follow each vendor's docs as read on 2026-11-19 (CLI clients) and 2026-11-29
 (Claude web/desktop and ChatGPT web).
 
 ### Claude (web and desktop)
 
-Reviewed 2026-11-28 against Anthropic's remote MCP connector docs. Remote Streamable HTTP
+Reviewed 2026-11-29 against [Anthropic's custom connector guide](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp). Remote Streamable HTTP
 connectors require a live public HTTPS host (available once MellodifAI launches publicly; not
-active while the domain is parked). On eligible Claude plans, open Settings -> Connectors (exact
+active while the domain is parked). On eligible Claude plans, open Customize -> Connectors (exact
 menu label can differ across client rollouts), add a custom connector pointing at
 `https://<origin>/api/mcp`, and complete the MellodifAI OAuth consent prompt. Until public launch,
 use Claude Code with the local `mellodifai mcp` stdio bridge below.
 
 ### ChatGPT (web)
 
-Reviewed 2026-11-28 against OpenAI's ChatGPT MCP connector docs. ChatGPT web requires a live
+Reviewed 2026-11-29 against [OpenAI's custom MCP server guide](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt). ChatGPT web requires a live
 public HTTPS MCP server (available once MellodifAI launches publicly; not active before launch).
-On eligible plans, open Settings -> Connectors (or Apps & Connectors depending on rollout, with
-Developer Mode enabled where required), add `https://<origin>/api/mcp` with OAuth, approve scopes
+On eligible plans, open Plugins and choose Add custom MCP server. The legacy flow is under
+Settings -> Apps (or Apps & Connectors depending on rollout). The Plugins flow does not require
+Developer Mode. Add `https://<origin>/api/mcp` with OAuth, approve scopes
 in MellodifAI, and attach the connector in a new chat. Until public launch, run MellodifAI locally
-(`http://127.0.0.1:3001/api/mcp`) and connect via a local MCP client or Codex CLI.
+using the dev or Windows app endpoint above and connect via a local MCP client or Codex CLI.
 
 ### Claude Code
+
+The local HTTP examples below use the dev endpoint. For the Windows app, use
+`http://127.0.0.1:46300/api/mcp` in place of `http://127.0.0.1:3001/api/mcp`.
+The stdio commands use the origin saved at login.
 
 ```bash
 # stdio
 claude mcp add mellodifai -- mellodifai mcp
-# HTTP, user scope
-claude mcp add --transport http --scope user mellodifai https://<origin>/api/mcp --header "Authorization: Bearer ${MELLODIFAI_PAT}"
+# HTTP, user scope (POSIX shell)
+claude mcp add --transport http --scope user mellodifai http://127.0.0.1:3001/api/mcp --header "Authorization: Bearer ${MELLODIFAI_PAT}"
+```
+
+Windows PowerShell 5.1, HTTP with user scope:
+
+```powershell
+claude mcp add --transport http --scope user mellodifai http://127.0.0.1:3001/api/mcp --header "Authorization: Bearer $env:MELLODIFAI_PAT"
 ```
 
 Project file `.mcp.json` (supports `${VAR}` expansion):
 
 ```json
-{ "mcpServers": { "mellodifai": { "type": "http", "url": "https://<origin>/api/mcp", "headers": { "Authorization": "Bearer ${MELLODIFAI_PAT}" } } } }
+{ "mcpServers": { "mellodifai": { "type": "http", "url": "http://127.0.0.1:3001/api/mcp", "headers": { "Authorization": "Bearer ${MELLODIFAI_PAT}" } } } }
 ```
 
 ### Codex CLI
@@ -143,7 +167,7 @@ args = ["mcp"]
 
 # or HTTP
 [mcp_servers.mellodifai_http]
-url = "https://<origin>/api/mcp"
+url = "http://127.0.0.1:3001/api/mcp"
 bearer_token_env_var = "MELLODIFAI_PAT"
 ```
 
@@ -153,13 +177,13 @@ bearer_token_env_var = "MELLODIFAI_PAT"
 
 ```bash
 gemini mcp add -s user mellodifai mellodifai mcp
-gemini mcp add -s user --transport http mellodifai-http https://<origin>/api/mcp
+gemini mcp add -s user --transport http mellodifai-http http://127.0.0.1:3001/api/mcp
 ```
 
 ```json
 { "mcpServers": {
   "mellodifai": { "command": "mellodifai", "args": ["mcp"], "trust": false },
-  "mellodifai-http": { "httpUrl": "https://<origin>/api/mcp", "headers": { "Authorization": "Bearer $MELLODIFAI_PAT" } }
+  "mellodifai-http": { "httpUrl": "http://127.0.0.1:3001/api/mcp", "headers": { "Authorization": "Bearer $MELLODIFAI_PAT" } }
 } }
 ```
 
@@ -172,7 +196,7 @@ Keep `trust: false` (no `--trust`): `--trust` bypasses every tool-call confirmat
 ```json
 { "mcpServers": {
   "mellodifai": { "command": "mellodifai", "args": ["mcp"] },
-  "mellodifai-http": { "url": "https://<origin>/api/mcp", "headers": { "Authorization": "Bearer ${env:MELLODIFAI_PAT}" } }
+  "mellodifai-http": { "url": "http://127.0.0.1:3001/api/mcp", "headers": { "Authorization": "Bearer ${env:MELLODIFAI_PAT}" } }
 } }
 ```
 
