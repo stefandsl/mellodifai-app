@@ -240,6 +240,10 @@ test("clip player: no autoplay, no sound before click, play/pause, speed playbac
     en.recipeDetail.player.pause,
   );
 
+  // The play event can fire before the native player starts advancing.
+  await expect
+    .poll(() => media.evaluate((el) => (el as HTMLMediaElement).currentTime))
+    .toBeGreaterThan(0);
   await page.keyboard.press("Space");
   await expect(shell).toHaveAttribute("data-playing", "false");
   expect(await media.evaluate((el) => (el as HTMLMediaElement).paused)).toBe(
@@ -252,12 +256,15 @@ test("clip player: no autoplay, no sound before click, play/pause, speed playbac
 
   // Seek slider works by keyboard only (ArrowRight, ArrowLeft, End, Home).
   await seekSlider.focus();
+  const pausedTime = await media.evaluate(
+    (el) => (el as HTMLMediaElement).currentTime,
+  );
   await page.keyboard.press("ArrowRight");
   const soughtNow = Number(await seekSlider.getAttribute("aria-valuenow"));
   expect(soughtNow).toBeGreaterThan(0);
   await expect
     .poll(() => media.evaluate((el) => (el as HTMLMediaElement).currentTime))
-    .toBeGreaterThan(0);
+    .toBeGreaterThan(pausedTime);
   await page.keyboard.press("ArrowLeft");
   expect(
     Number(await seekSlider.getAttribute("aria-valuenow")),
