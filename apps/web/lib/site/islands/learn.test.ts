@@ -35,9 +35,18 @@ it("tracks headings from cached geometry, remeasures on resize and disconnects o
     expect(second).toHaveBeenCalledTimes(1);
     window.dispatchEvent(new Event("resize"));
     expect(second).toHaveBeenCalledTimes(2);
+    // An anchor jump can land after an internal reflow without resizing the page.
+    second.mockReturnValue({ top: 160 } as DOMRect);
+    window.dispatchEvent(new Event("hashchange"));
+    expect(
+      document
+        .querySelector("[aria-current]")
+        ?.getAttribute("data-docs-heading-link"),
+    ).toBe("chorus");
+    expect(second).toHaveBeenCalledTimes(3);
     stop();
     window.dispatchEvent(new Event("resize"));
-    expect(second).toHaveBeenCalledTimes(2);
+    expect(second).toHaveBeenCalledTimes(3);
   } finally {
     stop();
     vi.unstubAllGlobals();

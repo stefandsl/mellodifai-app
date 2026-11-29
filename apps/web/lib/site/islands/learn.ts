@@ -116,6 +116,7 @@ export function initGuideNavigation() {
     },
     { signal },
   );
+  window.addEventListener("hashchange", measure, { signal });
   window.addEventListener("resize", measure, { signal });
   window.addEventListener("scroll", update, { signal, passive: true });
   document.addEventListener("visibilitychange", measure, { signal });
