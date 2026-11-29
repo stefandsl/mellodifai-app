@@ -5,7 +5,6 @@ import { Download, Loader2, Pause, Play, RotateCcw, Save } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-
 import { useLocale } from "@/components/locale-provider";
 import {
   Dialog,
@@ -39,6 +38,7 @@ import { usePlayer } from "@/store/player";
 import { ToolPage } from "../tool-page";
 import { EditableSlider, Segmented } from "../ui";
 import { ClockField } from "./clock-field";
+import { ExampleAudioEditor, type ExampleProps } from "./example-editor";
 import { RewritePanel } from "./rewrite-panel";
 import { Waveform } from "./waveform";
 
@@ -541,7 +541,14 @@ function Editor({ clip, url }: { clip: Clip; url: string }) {
 
 export type EditorTab = "trim" | "rewrite";
 
-export function AudioEditor({
+export function AudioEditor(
+  props: ExampleProps | { clip: Clip; tab?: EditorTab; rewrite?: RewriteData },
+) {
+  if ("mode" in props) return <ExampleAudioEditor {...props} />;
+  return <StudioAudioEditor {...props} />;
+}
+
+function StudioAudioEditor({
   clip,
   tab = "trim",
   rewrite,

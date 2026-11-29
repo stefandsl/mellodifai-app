@@ -25,7 +25,6 @@ import {
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-
 import {
   discardSectionEdit,
   keepSectionEdit,
@@ -57,6 +56,7 @@ import { usePlayer } from "@/store/player";
 import { Segmented } from "../ui";
 import { useWorkerState } from "../worker-state";
 import { ClockField } from "./clock-field";
+import { type ExampleProps, ExampleRewritePanel } from "./example-editor";
 import { type Range, Waveform } from "./waveform";
 
 const CARD = "rounded-2xl bg-[var(--surface-1)] p-4 sm:p-5";
@@ -213,7 +213,14 @@ function initialRange(take: RewriteTake, duration: number): Range {
   return { start, end: Math.min(duration, start + length) };
 }
 
-export function RewritePanel({
+export function RewritePanel(
+  props: ExampleProps | { clip: Clip; data: RewriteData | null },
+) {
+  if ("mode" in props) return <ExampleRewritePanel {...props} />;
+  return <StudioRewritePanel {...props} />;
+}
+
+function StudioRewritePanel({
   clip,
   data,
 }: {

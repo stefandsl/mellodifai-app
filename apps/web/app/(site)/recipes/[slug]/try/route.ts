@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { serveStaticRecipeTry } from "@/lib/site/serve-static-site";
+import { serveStaticRecipeDetail } from "@/lib/site/serve-static-site";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -9,5 +9,5 @@ export async function GET(
   context: { params: Promise<{ slug: string }> },
 ) {
   const { slug } = await context.params;
-  return serveStaticRecipeTry(request, slug);
+  return serveStaticRecipeDetail(request, slug, true);
 }

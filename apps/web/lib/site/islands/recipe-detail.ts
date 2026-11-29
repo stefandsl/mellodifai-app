@@ -2,6 +2,7 @@
 // (play/pause, timeline seek, playback speed, mute/volume, fullscreen, keyboard shortcuts)
 // and horizontal more-recipes scroll arrows. Zero React or Astryx runtime code.
 import { formatClipTime } from "../recipe-detail-helpers";
+import { initExample } from "./example";
 import { initShell } from "./shell";
 
 type ClipPlayerConfig = {
@@ -538,6 +539,7 @@ export function initCardRow(): void {
 
 export function initRecipeDetail(): void {
   initShell();
+  initExample();
   initClipPlayer();
   initCardRow();
 }

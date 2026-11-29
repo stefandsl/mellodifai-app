@@ -3,7 +3,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 import { type NextRequest, NextResponse } from "next/server";
-import { recipeStartHref } from "./nav";
 
 const execFileAsync = promisify(execFile);
 
@@ -25,6 +24,7 @@ export const SITE_STATIC_SOURCES = [
   "apps/web/app/actions/schemas.ts",
   "apps/web/lib/theme.ts",
   "apps/web/components/site",
+  "apps/web/components/studio/editor/example-editor.tsx",
   "apps/web/app/(site)/site.css",
   "apps/web/src/site-primitives.tsx",
   "apps/web/src/site-table-primitives.tsx",
@@ -301,6 +301,7 @@ type RecipeLookupResult =
 async function lookupStaticRecipePage(
   request: NextRequest,
   slug: string,
+  example = false,
 ): Promise<RecipeLookupResult> {
   const lang = getRequestLocale(request);
   const htmlOpts = {
@@ -325,7 +326,7 @@ async function lookupStaticRecipePage(
     };
   }
 
-  const pageFile = `recipe-${slug}-${lang}.html`;
+  const pageFile = `${example ? "try" : "recipe"}-${slug}-${lang}.html`;
   const staticDir = getStaticDir();
   const isProd = process.env.NODE_ENV === "production";
   const manifest = isProd
@@ -369,8 +370,9 @@ async function lookupStaticRecipePage(
 export async function serveStaticRecipeDetail(
   request: NextRequest,
   slug: string,
+  example = false,
 ): Promise<NextResponse> {
-  const lookup = await lookupStaticRecipePage(request, slug);
+  const lookup = await lookupStaticRecipePage(request, slug, example);
   if (lookup.kind !== "ok") return lookup.response;
 
   return serveStaticAsset(
@@ -383,26 +385,6 @@ export async function serveStaticRecipeDetail(
       required: true,
     },
   );
-}
-
-// Temporary bridge until C15 (#46) lands the anonymous recipe trial studio:
-// redirect known slugs (307) to the existing /create?recipe=<slug> entry and
-// return the static site 404 for unknown or malformed slugs.
-export async function serveStaticRecipeTry(
-  request: NextRequest,
-  slug: string,
-): Promise<NextResponse> {
-  const lookup = await lookupStaticRecipePage(request, slug);
-  if (lookup.kind !== "ok") return lookup.response;
-
-  return new NextResponse(null, {
-    status: 307,
-    headers: {
-      location: recipeStartHref(slug),
-      "cache-control": "private, no-cache",
-      vary: "Cookie",
-    },
-  });
 }
 
 function buildOkResponse(

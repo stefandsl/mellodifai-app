@@ -620,6 +620,7 @@ export function buildMinifiedPageCss(options: {
     | "pricing"
     | "desktop"
     | "recipes"
+    | "recipe-example"
     | "recipe-detail"
     | "changelog"
     | "agents"
@@ -695,6 +696,11 @@ export function buildMinifiedPageCss(options: {
   } else if (options.page === "recipes") {
     extraPageCss = fs.readFileSync(
       path.join(WEB_DIR, "components/site/recipes.css"),
+      "utf8",
+    );
+  } else if (options.page === "recipe-example") {
+    extraPageCss = fs.readFileSync(
+      path.join(WEB_DIR, "components/site/example-editor.css"),
       "utf8",
     );
   } else if (options.page === "recipe-detail") {

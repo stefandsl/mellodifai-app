@@ -199,6 +199,8 @@ export function verifySiteStaticOutput(outDir = OUT_DIR) {
   const expectedPages = [
     ...EXPECTED_STATIC_PAGES,
     ...listPublishedRecipeSlugs().flatMap((slug) => [
+      `try-${slug}-en.html`,
+      `try-${slug}-it.html`,
       `recipe-${slug}-en.html`,
       `recipe-${slug}-it.html`,
     ]),
