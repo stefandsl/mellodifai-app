@@ -156,9 +156,14 @@ it("bootstraps production signing material once outside stacks without activatin
 it("serves configured email templates on an internal-only endpoint", () => {
   const path = join(stackDir("e2e"), "compose/templates/magic_link.html");
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, "<p>{{ .ConfirmationURL }}</p>");
   const toml = renderConfig(base, "e2e", stackDir("e2e"));
   const output = renderCompose("e2e", toml);
+  expect(
+    output.services.auth?.environment?.GOTRUE_MAILER_TEMPLATES_CONFIRMATION,
+  ).toBe("http://templates:8080/confirmation.html");
+  expect(
+    readFileSync(join(dirname(path), "confirmation.html"), "utf8"),
+  ).toContain("{{ .Token }}");
   expect(output.services.templates?.ports).toBeUndefined();
   expect(output.services.templates?.entrypoint).toEqual([
     "/usr/local/bin/nginx",

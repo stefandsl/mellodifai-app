@@ -238,6 +238,10 @@ otp_expiry = 3600
 subject = "Il tuo codice di accesso a MellodifAI"
 content_path = "./supabase/templates/magic_link.html"
 
+[auth.email.template.confirmation]
+subject = "Il tuo codice di conferma per MellodifAI"
+content_path = "./supabase/templates/magic_link.html"
+
 # Use a production-ready SMTP server
 # [auth.email.smtp]
 # enabled = true

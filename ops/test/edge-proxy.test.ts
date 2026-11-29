@@ -440,3 +440,23 @@ it("the tunnel exposes only the M1 hostname and ends with http_status:404", () =
     { service: "http_status:404" },
   ]);
 });
+
+it("serves the auth page assets and shares the login IP quota with signup", async () => {
+  for (const path of [
+    "/signup",
+    "/site/islands/auth.0123456789ab.js",
+    "/site/styles/fonts.0123456789ab.css",
+    "/site/fonts/figtree-latin-400-normal.woff2",
+    "/site/brand-mark.png",
+  ])
+    expect((await send(path)).status).toBe(200);
+  expect((await send("/site/islands/home.0123456789ab.js")).status).toBe(404);
+  expect(
+    (await send("/site/islands/auth.0123456789ab.js", {}, "POST")).status,
+  ).toBe(404);
+  for (let i = 0; i < 5; i++)
+    expect((await send(i % 2 ? "/signup" : "/login", {}, "POST")).status).toBe(
+      200,
+    );
+  expect((await send("/signup", {}, "POST")).status).toBe(429);
+});

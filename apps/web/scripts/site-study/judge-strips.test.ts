@@ -147,6 +147,23 @@ afterAll(() => {
 describe("site-study J1 layout-diff.mjs and J2 judge-strips.mjs", () => {
   const pricingRefPath = join(LAYOUT_REF_DIR, "pricing.json");
 
+  it.each(["y", "h", "pageHeight"])(
+    "J1 accepts a 4 px difference in %s and rejects a 10 px reference shift",
+    (field) => {
+      const { data: candidate } = loadLayoutRef(pricingRefPath);
+      const reference = structuredClone(candidate);
+      const width = reference.widths["1440"];
+      const measurement = field === "pageHeight" ? width : width.sections[1];
+      measurement[field] += 4;
+      expect(diffLayouts(reference, candidate).pass).toBe(true);
+      measurement[field] += 6;
+      const result = diffLayouts(reference, candidate);
+      expect(result.pass).toBe(false);
+      expect(result.worstPx).toBe(10);
+      expect(result.failures).toEqual([expect.stringContaining(`${field} `)]);
+    },
+  );
+
   it("renders deterministic grey strips that change when a layout value is mutated", () => {
     const { data } = loadLayoutRef(pricingRefPath);
     const sec1 = data.widths["1440"].sections[1];

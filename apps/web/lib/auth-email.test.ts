@@ -6,10 +6,8 @@ const mock = vi.hoisted(() => ({
   send: vi.fn(),
   verify: vi.fn(),
   session: vi.fn(),
-  redirect: vi.fn(),
 }));
 vi.mock("next/headers", () => ({ headers: async () => mock.headers }));
-vi.mock("next/navigation", () => ({ redirect: mock.redirect }));
 vi.mock("@/lib/locale", () => ({ getLocale: async () => "it" }));
 vi.mock("@/lib/ops/context", () => ({ sessionCtx: mock.session }));
 vi.mock("@/lib/supabase/server", () => ({
@@ -18,7 +16,11 @@ vi.mock("@/lib/supabase/server", () => ({
   }),
 }));
 
-import { sendSignInLink, verifySignInCode } from "./sign-in";
+import {
+  sendSignInLink,
+  sendSignupLink,
+  verifyEmailCode,
+} from "@/lib/auth-email";
 
 let sequence = 0;
 let email: string;
@@ -103,38 +105,54 @@ it("remote sign-in uses SITE_URL and a validated consent next", async () => {
 });
 
 it("verifies a six-digit email OTP without a session and redirects safely", async () => {
-  await verifySignInCode(email, "123456", "/library");
+  const result = await verifyEmailCode(email, "123456", "/library");
   expect(mock.verify).toHaveBeenCalledWith({
     email,
     token: "123456",
     type: "email",
   });
-  expect(mock.redirect).toHaveBeenCalledWith("/library");
+  expect(result.destination).toBe("/library");
   expect(mock.session).not.toHaveBeenCalled();
 });
 
 it("remote code verification permits only consent navigation", async () => {
   mock.headers.set("x-mdf-remote", "1");
-  await verifySignInCode(email, "123456", "/library");
-  expect(mock.redirect).toHaveBeenCalledWith("/login");
+  const result = await verifyEmailCode(email, "123456", "/library");
+  expect(result.destination).toBe("/login");
 });
 
 it("validates and rate limits code guesses separately from sending", async () => {
-  expect(await verifySignInCode(email, "12345", "/create")).toMatchObject({
+  expect(await verifyEmailCode(email, "12345", "/create")).toMatchObject({
     ok: false,
     code: "validation",
   });
   expect(mock.verify).not.toHaveBeenCalled();
   mock.verify.mockResolvedValue({ error: { message: "invalid" } });
   for (let i = 0; i < 5; i++)
-    expect(await verifySignInCode(email, "123456", "/create")).toMatchObject({
+    expect(await verifyEmailCode(email, "123456", "/create")).toMatchObject({
       ok: false,
       code: "unauthorized",
     });
-  expect(await verifySignInCode(email, "123456", "/create")).toMatchObject({
+  expect(await verifyEmailCode(email, "123456", "/create")).toMatchObject({
     ok: false,
     code: "rate_limited",
   });
   expect(await sendSignInLink(email, "/create")).toEqual({ ok: true });
-  expect(mock.redirect).not.toHaveBeenCalled();
+  expect(
+    (await verifyEmailCode(email, "123456", "/library")).destination,
+  ).toBeUndefined();
+});
+
+it("checks the signup flag on each call and leaves login existing-user-only", async () => {
+  for (const value of ["", "0", "true"]) {
+    vi.stubEnv("MELLODIFAI_SIGNUP_OPEN", value);
+    expect((await sendSignupLink(email, "/library")).ok).toBe(false);
+  }
+  expect(mock.send).not.toHaveBeenCalled();
+  vi.stubEnv("MELLODIFAI_SIGNUP_OPEN", "1");
+  expect((await sendSignupLink(email, "/library")).ok).toBe(true);
+  await sendSignInLink(email, "/library");
+  expect(
+    mock.send.mock.calls.map(([args]) => args.options.shouldCreateUser),
+  ).toEqual([true, false]);
 });

@@ -4,7 +4,7 @@ import { serveStaticAsset } from "@/lib/site/serve-static-site";
 export const runtime = "nodejs";
 
 const ISLAND_PATTERN =
-  /^(home|pricing|desktop|recipes|recipe-detail|changelog|agents)\.[0-9a-f]{12}\.js$/u;
+  /^(home|pricing|desktop|recipes|recipe-detail|changelog|agents|auth|document)\.[0-9a-f]{12}\.js$/u;
 
 export async function GET(
   request: NextRequest,

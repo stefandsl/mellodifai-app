@@ -1,8 +1,5 @@
-"use server";
-
 import { t } from "@mellodifai/shared";
 import { headers } from "next/headers";
-import { redirect } from "next/navigation";
 import { z } from "zod";
 import type { ActionResult } from "@/lib/action-result";
 import { getLocale } from "@/lib/locale";
@@ -15,6 +12,7 @@ import {
 } from "@/lib/redirect-url";
 import { isRemote } from "@/lib/remote";
 import { remoteAction } from "@/lib/run-action";
+import { signupOpen } from "@/lib/signup-policy";
 import { createClient } from "@/lib/supabase/server";
 
 const input = z.object({
@@ -25,6 +23,27 @@ const input = z.object({
 export async function sendSignInLink(
   email: string,
   next: string,
+): Promise<ActionResult> {
+  return requestLink(email, next, false);
+}
+
+export async function sendSignupLink(
+  email: string,
+  next: string,
+): Promise<ActionResult> {
+  if (!signupOpen())
+    return {
+      ok: false,
+      code: "forbidden_scope",
+      error: t(await getLocale(), "auth.notAllowed"),
+    };
+  return requestLink(email, next, true);
+}
+
+async function requestLink(
+  email: string,
+  next: string,
+  shouldCreateUser: boolean,
 ): Promise<ActionResult> {
   return remoteAction(
     {
@@ -54,7 +73,7 @@ export async function sendSignInLink(
           const db = await createClient();
           await db.auth.signInWithOtp({
             email,
-            options: { shouldCreateUser: false, emailRedirectTo },
+            options: { shouldCreateUser, emailRedirectTo },
           });
         } catch {
           // Delivery, account refusals and upstream quotas must not reveal membership.
@@ -66,12 +85,13 @@ export async function sendSignInLink(
   );
 }
 
-export async function verifySignInCode(
+export async function verifyEmailCode(
   email: string,
   code: string,
   next: string,
-): Promise<ActionResult> {
-  return remoteAction(
+): Promise<ActionResult & { destination?: string }> {
+  let verifiedDestination: string | undefined;
+  const result = await remoteAction(
     {
       unauthenticated: true,
       input: input.extend({ code: z.string().regex(/^\d{6}$/u) }),
@@ -100,9 +120,13 @@ export async function verifySignInCode(
             error: t(await getLocale(), "auth.unavailable"),
           };
         }
-        redirect(destination);
+        verifiedDestination = destination;
+        return { ok: true };
       },
     },
     { email, code, next },
   );
+  return verifiedDestination
+    ? { ...result, destination: verifiedDestination }
+    : result;
 }

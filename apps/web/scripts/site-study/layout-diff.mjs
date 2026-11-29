@@ -1,8 +1,7 @@
 #!/usr/bin/env node
 // Numeric layout judge (J1): compare two layout-ref.json files value by value.
 // Pass: same widths, same section count and vertical order, same items per row,
-// every inset and grid length within the pixel tolerance.
-// Colour, font, text and section height are not compared.
+// page height, section positions, heights, insets and grid lengths within the pixel tolerance.
 //
 // Usage:
 //   node apps/web/scripts/site-study/layout-diff.mjs <reference> <candidate> [--px=4]
@@ -12,7 +11,14 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "./measure.mjs";
 
-const INSET_FIELDS = ["contentLeft", "contentRight", "topInset", "bottomInset"];
+const SECTION_FIELDS = [
+  "y",
+  "h",
+  "contentLeft",
+  "contentRight",
+  "topInset",
+  "bottomInset",
+];
 const GRID_FIELDS = ["colGap", "rowGap", "itemW", "x", "w"];
 
 /**
@@ -37,8 +43,8 @@ export function loadLayoutRef(targetPath) {
 
 /**
  * Compare two layout-ref objects numerically within `px` tolerance.
- * @param {{ widths: Record<string, { sections: Array<Record<string, any>> }> }} ref
- * @param {{ widths: Record<string, { sections: Array<Record<string, any>> }> }} cand
+ * @param {{ widths: Record<string, { pageHeight: number, sections: Array<Record<string, any>> }> }} ref
+ * @param {{ widths: Record<string, { pageHeight: number, sections: Array<Record<string, any>> }> }} cand
  * @param {{ px?: number }} [options]
  */
 export function diffLayouts(ref, cand, options = {}) {
@@ -73,6 +79,7 @@ export function diffLayouts(ref, cand, options = {}) {
       failures.push(`${w}: no measurement at this width`);
       continue;
     }
+    checkNum(w, "pageHeight", refWidth.pageHeight, candWidth.pageHeight);
     const A = refWidth.sections;
     const B = candWidth.sections;
     if (A.length !== B.length) {
@@ -97,7 +104,7 @@ export function diffLayouts(ref, cand, options = {}) {
         }
         lastY = t.y;
       }
-      for (const f of INSET_FIELDS) {
+      for (const f of SECTION_FIELDS) {
         checkNum(id, f, s[f], t[f]);
       }
       if (Boolean(s.grid) !== Boolean(t.grid)) {
