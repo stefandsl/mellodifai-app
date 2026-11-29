@@ -1,8 +1,9 @@
 // @vitest-environment node
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { NextRequest } from "next/server";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, inject, it, vi } from "vitest";
 import { GET as getAgents } from "@/app/(site)/agents/route";
 import { GET as getChangelog } from "@/app/(site)/changelog/route";
 import { GET as getDesktop } from "@/app/(site)/desktop/route";
@@ -15,11 +16,7 @@ import { GET as getHome } from "@/app/(site)/route";
 import { GET as getTerms } from "@/app/(site)/terms/route";
 import { GET as getIsland } from "@/app/site/islands/[name]/route";
 import { GET as getStyle } from "@/app/site/styles/[name]/route";
-import { buildSiteStatic } from "../../scripts/build-site-static.mjs";
 import { resetStaticSiteCacheForTest } from "./serve-static-site";
-
-const WEB_DIR = resolve(import.meta.dirname, "../..");
-const TMP_PARENT = join(WEB_DIR, ".tmp-site-routes-tests");
 
 function makeRequest(url: string, cookie?: string): NextRequest {
   const headers = new Headers();
@@ -28,20 +25,17 @@ function makeRequest(url: string, cookie?: string): NextRequest {
 }
 
 describe("public site static route handlers", () => {
-  let outDir = "";
-  let built: Awaited<ReturnType<typeof buildSiteStatic>>;
+  const built = inject("staticSite");
+  const { outDir } = built;
   const prevStaticDir = process.env.SITE_STATIC_DIR;
   const prevNodeEnv = process.env.NODE_ENV;
   const prevWorkerFake = process.env.WORKER_FAKE;
 
-  beforeAll(async () => {
-    mkdirSync(TMP_PARENT, { recursive: true });
-    outDir = mkdtempSync(join(TMP_PARENT, "routes-"));
-    built = await buildSiteStatic(outDir);
+  beforeAll(() => {
     process.env.SITE_STATIC_DIR = outDir;
     (process.env as Record<string, string | undefined>).NODE_ENV = "production";
     resetStaticSiteCacheForTest();
-  }, 30_000);
+  });
 
   afterAll(() => {
     if (prevStaticDir === undefined) delete process.env.SITE_STATIC_DIR;
@@ -55,8 +49,6 @@ describe("public site static route handlers", () => {
     if (prevWorkerFake === undefined) delete process.env.WORKER_FAKE;
     else process.env.WORKER_FAKE = prevWorkerFake;
     resetStaticSiteCacheForTest();
-    rmSync(outDir, { recursive: true, force: true });
-    rmSync(TMP_PARENT, { recursive: true, force: true });
   });
 
   it("serves /, /pricing, /desktop, /changelog, and /recipes with private no-cache, Vary: Cookie, and locale selection", async () => {
@@ -286,7 +278,7 @@ describe("public site static route handlers", () => {
   });
 
   it("returns 500 and logs an error in production when a required static HTML file is missing instead of rebuilding", async () => {
-    const missingDir = mkdtempSync(join(TMP_PARENT, "missing-"));
+    const missingDir = mkdtempSync(join(tmpdir(), "missing-site-"));
     const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
       process.env.SITE_STATIC_DIR = missingDir;
