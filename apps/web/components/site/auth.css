@@ -214,6 +214,12 @@ body {
   .auth-column {
     gap: var(--spacing-2);
   }
+  .auth-column form {
+    row-gap: var(--spacing-3);
+  }
+  .auth-column form button {
+    min-height: var(--spacing-12);
+  }
   .auth-column .site-brand {
     display: none;
   }
@@ -223,6 +229,6 @@ body {
   .auth-pane {
     order: 0;
     flex: 1;
-    padding: var(--spacing-3) 0 var(--spacing-10);
+    padding: var(--spacing-4) 0 var(--spacing-10);
   }
 }

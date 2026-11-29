@@ -34,14 +34,18 @@ for (const pageName of ["login", "signup"]) {
     });
   test(`${pageName} places the demo first at 390 and exposes accessible controls`, async ({
     page,
+    browserName,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto(`/${pageName}?next=%2Flibrary`);
     const demo = page.locator(".auth-demo");
     const chip = demo.locator("button").last();
-    await page.keyboard.press("Tab");
-    await expect(page.locator(".auth-mobile-brand a")).toBeFocused();
+    // WebKit's default Tab navigation skips ordinary links.
+    if (browserName !== "webkit") {
+      await page.keyboard.press("Tab");
+      await expect(page.locator(".auth-mobile-brand a")).toBeFocused();
+    }
     for (const button of await demo.getByRole("button").all()) {
       await page.keyboard.press("Tab");
       await expect(button).toBeFocused();
@@ -50,10 +54,12 @@ for (const pageName of ["login", "signup"]) {
     await expect(page.locator("[data-typing]")).toHaveText(
       await promptFor(chip),
     );
-    await page.keyboard.press("Tab");
-    await expect(
-      page.locator(".auth-pane :is(input, a):visible").first(),
-    ).toBeFocused();
+    if (pageName === "login" || browserName !== "webkit") {
+      await page.keyboard.press("Tab");
+      await expect(
+        page.locator(".auth-pane :is(input, a):visible").first(),
+      ).toBeFocused();
+    }
     const bottom = await demo.evaluate(
       (el) => el.getBoundingClientRect().bottom,
     );
