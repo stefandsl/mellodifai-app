@@ -255,9 +255,9 @@ test("clip player: no autoplay, no sound before click, play/pause, speed playbac
   await page.keyboard.press("ArrowRight");
   const soughtNow = Number(await seekSlider.getAttribute("aria-valuenow"));
   expect(soughtNow).toBeGreaterThan(0);
-  expect(
-    await media.evaluate((el) => (el as HTMLMediaElement).currentTime),
-  ).toBeGreaterThan(0);
+  await expect
+    .poll(() => media.evaluate((el) => (el as HTMLMediaElement).currentTime))
+    .toBeGreaterThan(0);
   await page.keyboard.press("ArrowLeft");
   expect(
     Number(await seekSlider.getAttribute("aria-valuenow")),
@@ -268,9 +268,9 @@ test("clip player: no autoplay, no sound before click, play/pause, speed playbac
   ).toBeGreaterThan(0);
   await page.keyboard.press("Home");
   await expect(seekSlider).toHaveAttribute("aria-valuenow", "0");
-  expect(
-    await media.evaluate((el) => (el as HTMLMediaElement).currentTime),
-  ).toBeLessThan(0.1);
+  await expect
+    .poll(() => media.evaluate((el) => (el as HTMLMediaElement).currentTime))
+    .toBeLessThan(0.1);
 
   // Speed button works by keyboard only (Enter, ArrowUp, ArrowDown, Space) and updates playbackRate.
   await speedBtn.focus();
