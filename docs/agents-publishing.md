@@ -112,19 +112,19 @@ Snippets below follow each vendor's docs as read on 2026-11-19 (CLI clients) and
 
 Reviewed 2026-11-29 against [Anthropic's custom connector guide](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp). Remote Streamable HTTP
 connectors require a live public HTTPS host (available once MellodifAI launches publicly; not
-active while the domain is parked). On eligible Claude plans, open Customize -> Connectors (exact
-menu label can differ across client rollouts), add a custom connector pointing at
-`https://<origin>/api/mcp`, and complete the MellodifAI OAuth consent prompt. Until public launch,
+active while the domain is parked). On individual plans, open Customize > Connectors. Team and Enterprise owners use
+Organization settings > Connectors to add the connector for their organization. Enter
+`https://<origin>/api/mcp` as the server URL and follow the OAuth prompts. Until public launch,
 use Claude Code with the local `mellodifai mcp` stdio bridge below.
 
 ### ChatGPT (web)
 
 Reviewed 2026-11-29 against [OpenAI's custom MCP server guide](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt). ChatGPT web requires a live
 public HTTPS MCP server (available once MellodifAI launches publicly; not active before launch).
-On eligible plans, open Plugins and choose Add custom MCP server. The legacy flow is under
-Settings -> Apps (or Apps & Connectors depending on rollout). The Plugins flow does not require
-Developer Mode. Add `https://<origin>/api/mcp` with OAuth, approve scopes
-in MellodifAI, and attach the connector in a new chat. Until public launch, run MellodifAI locally
+With permission to create plugins, open Plugins > + > Add custom MCP server (no Developer Mode required).
+Under Connection, enter `https://<origin>/api/mcp` and choose OAuth. Review and acknowledge the
+warning, then select Create as a plugin. Install the plugin and select it with @ in a new chat.
+In the legacy interface, authorized users can open Settings > Apps > Create. Until public launch, run MellodifAI locally
 using the dev or Windows app endpoint above and connect via a local MCP client or Codex CLI.
 
 ### Claude Code

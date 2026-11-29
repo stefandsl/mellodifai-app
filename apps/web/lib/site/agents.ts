@@ -237,6 +237,15 @@ function buildProfilesEn(
   const loginCommand = buildLoginCommand(activeOrigin);
   const loginLine = `Set MELLODIFAI_PAT to a scoped token from Settings -> Agents. For the Windows app, use --url ${originOf(config.desktopMcpUrl)}.`;
   const localDocLabel = "Read local setup docs";
+  const installAndLoginStep: AgentConnectStep = {
+    title: "Or install the CLI and sign in",
+    line: `${loginLine} Run these commands in PowerShell or a POSIX shell to install the CLI from the repository and sign in.`,
+    docHref: config.repoDocsUrl,
+    docLabel: localDocLabel,
+    copyText: `${CLI_INSTALL_COMMAND}\n${loginCommand}`,
+    copyLabel: "Copy install and login commands",
+    copyKind: "cli",
+  };
 
   return {
     claude: {
@@ -263,15 +272,7 @@ function buildProfilesEn(
               copyLabel: "Copy MCP address",
               copyKind: "mcp-url",
             },
-            {
-              title: "Or install CLI and sign in via stdin",
-              line: loginLine,
-              docHref: config.repoDocsUrl,
-              docLabel: localDocLabel,
-              copyText: loginCommand,
-              copyLabel: "Copy CLI login command",
-              copyKind: "cli",
-            },
+            installAndLoginStep,
             {
               title: "Register Claude Code stdio bridge",
               line: "Add the local mellodifai mcp server in Claude Code, then ask Claude to list songs, start a YouTube remake, or refine a verse.",
@@ -338,7 +339,7 @@ function buildProfilesEn(
         ? [
             {
               title: "Add a custom MCP server",
-              line: "Open ChatGPT Settings -> Apps (or Apps & Connectors depending on rollout, with Developer Mode enabled where required) and paste our HTTPS MCP address with OAuth.",
+              line: "Open Plugins > + > Add custom MCP server (no Developer Mode required). Enter our HTTPS MCP address under Connection and choose OAuth.",
               copyText: remoteUrl,
               copyLabel: "Copy MCP address",
               copyKind: "mcp-url",
@@ -355,7 +356,7 @@ function buildProfilesEn(
         : [
             {
               title: "Remote HTTPS connector",
-              line: "ChatGPT web requires a live public HTTPS MCP host. At public launch you will paste our HTTPS MCP address in Settings -> Apps (or Apps & Connectors depending on rollout, with Developer Mode on eligible plans).",
+              line: "At launch, open Plugins > + > Add custom MCP server (no Developer Mode required) and enter our public HTTPS MCP address.",
               statusBadge: "Available at launch",
             },
             {
@@ -382,7 +383,7 @@ function buildProfilesEn(
           "Take 2 is selected and timing is queued. A private YouTube draft is ready for your review in MellodifAI.",
       },
       faqClientAnswer: remoteUrl
-        ? `ChatGPT connects through a custom MCP server in Settings -> Apps (or Apps & Connectors depending on rollout, with Developer Mode on eligible plans) using ${remoteUrl} and OAuth.`
+        ? `Open Plugins > + > Add custom MCP server (no Developer Mode required) and connect to ${remoteUrl} with OAuth.`
         : `ChatGPT web remote MCP requires our public HTTPS server and will be available at public launch. Today you can run MellodifAI locally (${config.localMcpUrl}) and connect local clients or Codex CLI via the repo CLI.`,
     },
     gemini: {
@@ -409,15 +410,7 @@ function buildProfilesEn(
               copyLabel: "Copy Gemini HTTP command",
               copyKind: "mcp-url",
             },
-            {
-              title: "Or install CLI and sign in via stdin",
-              line: loginLine,
-              docHref: config.repoDocsUrl,
-              docLabel: localDocLabel,
-              copyText: loginCommand,
-              copyLabel: "Copy CLI login command",
-              copyKind: "cli",
-            },
+            installAndLoginStep,
             {
               title: "Register stdio as mellodifai",
               line: "Add the local stdio entry under the name mellodifai, then start Gemini CLI and run /mcp list to verify the loaded tools.",
@@ -539,15 +532,7 @@ function buildProfilesEn(
               copyLabel: "Copy MCP address",
               copyKind: "mcp-url",
             },
-            {
-              title: "Or install CLI and sign in via stdin",
-              line: loginLine,
-              docHref: config.repoDocsUrl,
-              docLabel: localDocLabel,
-              copyText: loginCommand,
-              copyLabel: "Copy CLI login command",
-              copyKind: "cli",
-            },
+            installAndLoginStep,
             {
               title: "Run the local stdio bridge",
               line: 'Set command to mellodifai and args to ["mcp"] in .cursor/mcp.json, then run /mcp list inside Cursor Agent.',
@@ -606,6 +591,15 @@ function buildProfilesIt(
   const loginCommand = buildLoginCommand(activeOrigin);
   const loginLine = `Imposta MELLODIFAI_PAT con un token da Impostazioni -> Agenti. Per l'app Windows usa --url ${originOf(config.desktopMcpUrl)}.`;
   const localDocLabel = "Leggi la guida locale";
+  const installAndLoginStep: AgentConnectStep = {
+    title: "Oppure installa la CLI e accedi",
+    line: `${loginLine} Esegui questi comandi in PowerShell o in una shell POSIX per installare la CLI dal repository e accedere.`,
+    docHref: config.repoDocsUrl,
+    docLabel: localDocLabel,
+    copyText: `${CLI_INSTALL_COMMAND}\n${loginCommand}`,
+    copyLabel: "Copia i comandi di installazione e accesso",
+    copyKind: "cli",
+  };
 
   return {
     claude: {
@@ -632,15 +626,7 @@ function buildProfilesIt(
               copyLabel: "Copia indirizzo MCP",
               copyKind: "mcp-url",
             },
-            {
-              title: "Oppure installa CLI e accedi da stdin",
-              line: loginLine,
-              docHref: config.repoDocsUrl,
-              docLabel: localDocLabel,
-              copyText: loginCommand,
-              copyLabel: "Copia comando login CLI",
-              copyKind: "cli",
-            },
+            installAndLoginStep,
             {
               title: "Registra il ponte stdio in Claude Code",
               line: "Aggiungi il server locale mellodifai mcp in Claude Code e chiedi di elencare i brani, avviare un rifacimento o rifinire un verso.",
@@ -707,7 +693,7 @@ function buildProfilesIt(
         ? [
             {
               title: "Aggiungi un server MCP personalizzato",
-              line: "Apri ChatGPT Impostazioni -> App (o App e connettori in base alla versione, con Developer Mode attivo dove richiesto) e incolla l'indirizzo MCP HTTPS con OAuth.",
+              line: "Apri Plugins > + > Add custom MCP server senza attivare Developer Mode. Inserisci il nostro indirizzo MCP HTTPS in Connection e scegli OAuth.",
               copyText: remoteUrl,
               copyLabel: "Copia indirizzo MCP",
               copyKind: "mcp-url",
@@ -724,7 +710,7 @@ function buildProfilesIt(
         : [
             {
               title: "Connettore HTTPS remoto",
-              line: "ChatGPT web richiede un server HTTPS MCP pubblico attivo. Al lancio potrai incollare l'indirizzo HTTPS in Impostazioni -> App (o App e connettori in base alla versione, con Developer Mode sui piani supportati).",
+              line: "Al lancio, apri Plugins > + > Add custom MCP server senza attivare Developer Mode e inserisci il nostro indirizzo MCP HTTPS pubblico.",
               statusBadge: "Disponibile al lancio",
             },
             {
@@ -751,7 +737,7 @@ function buildProfilesIt(
           "Ho selezionato la take 2 e messo in coda il timing. La bozza privata YouTube e pronta per la tua verifica in app.",
       },
       faqClientAnswer: remoteUrl
-        ? `ChatGPT si collega tramite server MCP personalizzato in Impostazioni -> App (o App e connettori in base alla versione, con Developer Mode sui piani supportati) usando ${remoteUrl} e OAuth.`
+        ? `Apri Plugins > + > Add custom MCP server senza attivare Developer Mode e collegati a ${remoteUrl} con OAuth.`
         : `Il connettore remoto su ChatGPT web richiede il server HTTPS pubblico e sara disponibile al lancio. Oggi puoi avviare MellodifAI in locale (${config.localMcpUrl}) e collegare client locali o Codex CLI dal repository.`,
     },
     gemini: {
@@ -778,15 +764,7 @@ function buildProfilesIt(
               copyLabel: "Copia comando HTTP Gemini",
               copyKind: "mcp-url",
             },
-            {
-              title: "Oppure installa CLI e accedi da stdin",
-              line: loginLine,
-              docHref: config.repoDocsUrl,
-              docLabel: localDocLabel,
-              copyText: loginCommand,
-              copyLabel: "Copia comando login CLI",
-              copyKind: "cli",
-            },
+            installAndLoginStep,
             {
               title: "Registra stdio come mellodifai",
               line: "Aggiungi la voce stdio locale con il nome mellodifai, poi avvia Gemini CLI ed esegui /mcp list per verificare gli strumenti.",
@@ -908,15 +886,7 @@ function buildProfilesIt(
               copyLabel: "Copia indirizzo MCP",
               copyKind: "mcp-url",
             },
-            {
-              title: "Oppure installa CLI e accedi da stdin",
-              line: loginLine,
-              docHref: config.repoDocsUrl,
-              docLabel: localDocLabel,
-              copyText: loginCommand,
-              copyLabel: "Copia comando login CLI",
-              copyKind: "cli",
-            },
+            installAndLoginStep,
             {
               title: "Avvia il ponte stdio locale",
               line: 'Imposta command su mellodifai e args su ["mcp"] in .cursor/mcp.json, poi esegui /mcp list dentro Cursor Agent.',
