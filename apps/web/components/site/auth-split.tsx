@@ -1,6 +1,8 @@
 import { VStack } from "@astryxdesign/core/VStack";
 import Image from "next/image";
 import { LoginForm } from "@/components/login-form";
+import type { SiteLang } from "@/lib/site/copy";
+import { href, ROUTES } from "@/lib/site/nav";
 import {
   SiteButton,
   SiteHeading,
@@ -10,7 +12,6 @@ import {
 import { Brand } from "./brand";
 
 export type AuthPage = "login" | "signup" | "signup-open";
-export type Lang = "en" | "it";
 const DEMOS = {
   en: [
     ["Duet", "Give the last chorus a second voice."],
@@ -33,7 +34,7 @@ export function AuthSplit({
   covers,
 }: {
   page: AuthPage;
-  lang: Lang;
+  lang: SiteLang;
   covers: string[];
 }) {
   const login = page === "login";
@@ -76,6 +77,19 @@ export function AuthSplit({
             data-auth-alert
           ></SiteText>
           {!closed && <LoginForm lang={lang} />}
+          {(ROUTES.privacy.built || ROUTES.terms.built) && (
+            <nav aria-label={it ? "Informazioni legali" : "Legal information"}>
+              {ROUTES.privacy.built && (
+                <SiteLink href={href("privacy")}>Privacy</SiteLink>
+              )}
+              {ROUTES.privacy.built && ROUTES.terms.built && " / "}
+              {ROUTES.terms.built && (
+                <SiteLink href={href("terms")}>
+                  {it ? "Termini" : "Terms"}
+                </SiteLink>
+              )}
+            </nav>
+          )}
           <SiteLink data-auth-switch href={login ? "/signup" : "/login"}>
             {login
               ? it

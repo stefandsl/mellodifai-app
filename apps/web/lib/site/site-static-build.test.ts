@@ -20,6 +20,7 @@ import {
 } from "../../scripts/build-site-static.mjs";
 import { loadChangelogEntries } from "../../scripts/site-study/changelog-data.mjs";
 import { formatChangelogDate } from "./changelog-types";
+import { ROUTES } from "./nav";
 import {
   renderAllStaticPages,
   renderChangelogStatic,
@@ -350,6 +351,31 @@ describe("buildSiteStatic prerender pipeline", () => {
         }
       }
 
+      for (const lang of ["it", "en"]) {
+        for (const page of ["login", "signup", "signup-open"]) {
+          const html = readFileSync(
+            join(outDir, `${page}-${lang}.html`),
+            "utf8",
+          );
+          const closed = page === "signup";
+          for (const policy of [ROUTES.privacy, ROUTES.terms]) {
+            expect(html.includes(`href="${policy.route}"`)).toBe(policy.built);
+          }
+          expect(html.match(/<form\b/gu) ?? []).toHaveLength(closed ? 0 : 1);
+          // Only email send/verify and the three demo chips are available.
+          expect(html.match(/<button\b/gu) ?? []).toHaveLength(closed ? 3 : 5);
+          if (closed) {
+            expect(html).toContain(
+              lang === "it"
+                ? "Le registrazioni sono chiuse."
+                : "Registration is closed.",
+            );
+          } else {
+            expect(html).toContain('autoComplete="one-time-code"');
+            expect(html).toContain('role="status"');
+          }
+        }
+      }
       const recipesCanvas = readFileSync(
         join(outDir, "recipes-canvas-en.html"),
         "utf8",
