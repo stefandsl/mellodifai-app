@@ -979,6 +979,7 @@ describe("public site vanilla islands on built static HTML", () => {
       btn4?.click();
       expect(body?.getAttribute("data-kind-active")).toBe("4");
       expect(lineEl?.hasAttribute("aria-live")).toBe(false);
+      flushRaf();
       expect(statusEl?.textContent).toBe(
         `${titleEl?.textContent}: ${lineEl?.textContent}`,
       );
@@ -1124,6 +1125,12 @@ describe("public site vanilla islands on built static HTML", () => {
       expect(body?.getAttribute("data-kind-active")).toBe("5");
       expect(lineEl?.hasAttribute("aria-live")).toBe(false);
       const kind5Announcement = `${titleEl?.textContent}: ${lineEl?.textContent}`;
+      expect(statusEl?.textContent).toBe("");
+      flushRaf();
+      expect(statusEl?.textContent).toBe(kind5Announcement);
+      btn5?.click();
+      expect(statusEl?.textContent).toBe("");
+      flushRaf();
       expect(statusEl?.textContent).toBe(kind5Announcement);
 
       setScrollY(window.scrollY + 40);
@@ -1131,13 +1138,14 @@ describe("public site vanilla islands on built static HTML", () => {
       flushRaf();
       expect(body?.getAttribute("data-kind-active")).toBe("5");
 
-      // Scrolling to a different step (kind 6) never writes to the status region or adds aria-live.
+      expect(statusEl?.textContent).toBe(kind5Announcement);
+      // Scrolling to a different step clears the previous click announcement.
       setScrollY(Math.round(startY + (6.5 / 7) * 2700));
       window.dispatchEvent(new Event("scroll"));
       flushRaf();
       expect(body?.getAttribute("data-kind-active")).toBe("6");
       expect(lineEl?.hasAttribute("aria-live")).toBe(false);
-      expect(statusEl?.textContent).toBe(kind5Announcement);
+      expect(statusEl?.textContent).toBe("");
 
       // Under reduced motion, choosing a kind scrolls with behavior: "auto", keeps the choice, and announces via status region.
       reducedMotion = true;
@@ -1152,6 +1160,7 @@ describe("public site vanilla islands on built static HTML", () => {
       });
       expect(body?.getAttribute("data-kind-active")).toBe("2");
       expect(lineEl?.hasAttribute("aria-live")).toBe(false);
+      flushRaf();
       expect(statusEl?.textContent).toBe(
         `${titleEl?.textContent}: ${lineEl?.textContent}`,
       );
@@ -1567,6 +1576,51 @@ describe("public site vanilla islands on built static HTML", () => {
         delete (window as unknown as Record<string, unknown>).onscrollend;
       }
       vi.useRealTimers();
+    }
+  });
+
+  it("kind stage releases the desktop scroll lock and its listeners on mobile", () => {
+    vi.useFakeTimers();
+    loadBuiltDocument(homeHtml);
+    const desktop = Object.assign(new EventTarget(), { matches: true });
+    vi.stubGlobal("matchMedia", (query: string) =>
+      query === KIND_STAGE_DESKTOP_QUERY ? desktop : { matches: false },
+    );
+    vi.stubGlobal("scrollY", 0);
+    vi.stubGlobal("scrollTo", vi.fn());
+    const track = document.querySelector<HTMLElement>("[data-kinds-track]");
+    const sticky = document.querySelector<HTMLElement>("[data-kinds-sticky]");
+    if (!track || !sticky) throw new Error("Missing kind stage geometry");
+    track.getBoundingClientRect = () =>
+      new DOMRect(0, -window.scrollY, 800, 800);
+    sticky.getBoundingClientRect = () => new DOMRect(0, 0, 800, 100);
+    sticky.style.top = "0px";
+    const stage = document.querySelector("[data-kinds-stage]");
+    const added = vi.spyOn(window, "addEventListener");
+    const removed = vi.spyOn(window, "removeEventListener");
+    const changeBreakpoint = (matches: boolean) => {
+      desktop.matches = matches;
+      desktop.dispatchEvent(Object.assign(new Event("change"), { matches }));
+    };
+    const stopKinds = initKindsStage();
+    try {
+      document
+        .querySelector<HTMLButtonElement>('[data-kind-index="5"]')
+        ?.click();
+      expect(stage?.getAttribute("data-kind-active")).toBe("5");
+      changeBreakpoint(false);
+      for (const type of ["keydown", "pointerdown"]) {
+        const listener = added.mock.calls.find(([name]) => name === type)?.[1];
+        expect(listener).toEqual(expect.any(Function));
+        expect(removed).toHaveBeenCalledWith(type, listener);
+      }
+      changeBreakpoint(true);
+      vi.stubGlobal("scrollY", 250);
+      window.dispatchEvent(new Event("scroll"));
+      vi.advanceTimersToNextFrame();
+      expect(stage?.getAttribute("data-kind-active")).toBe("2");
+    } finally {
+      stopKinds();
     }
   });
 
