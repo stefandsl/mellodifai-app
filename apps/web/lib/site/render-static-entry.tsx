@@ -39,13 +39,13 @@ import {
   SiteHeader,
   type SiteHeaderPrimaryAction,
 } from "@/components/site/site-header";
+import { AGENTS, type AgentName, getAllAgentProfiles } from "@/lib/site/agents";
 import type { ChangelogEntry } from "@/lib/site/changelog-types";
 import { SITE_COPY, type SiteLang } from "@/lib/site/copy";
 import {
   DEFAULT_DESKTOP_PLATFORM,
   resolveDesktopCta,
 } from "@/lib/site/downloads";
-import { AGENTS, type AgentName, getAllAgentProfiles } from "@/lib/site/agents";
 import { href } from "@/lib/site/nav";
 import { COMPARE } from "@/lib/site/plans";
 import type { RecipeIndexItem } from "@/lib/site/recipe-canvas-layout";

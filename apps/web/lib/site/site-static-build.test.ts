@@ -283,7 +283,7 @@ describe("buildSiteStatic prerender pipeline", () => {
       // Island and fonts filenames are content-hashed.
       expect(result.fontsFile).toMatch(/^fonts\.[0-9a-f]{12}\.css$/u);
       expect(result.fontsUrl).toBe(`/site/styles/${result.fontsFile}`);
-      expect(result.islands).toHaveLength(6);
+      expect(result.islands).toHaveLength(7);
       for (const base of [
         "home",
         "pricing",
@@ -334,11 +334,11 @@ describe("buildSiteStatic prerender pipeline", () => {
                 ? result.islandUrls.changelog
                 : page.startsWith("agents-")
                   ? result.islandUrls.agents
-                : page.startsWith("recipe-")
-                  ? result.islandUrls["recipe-detail"]
-                  : page.startsWith("not-found-")
-                    ? null
-                    : result.islandUrls.recipes;
+                  : page.startsWith("recipe-")
+                    ? result.islandUrls["recipe-detail"]
+                    : page.startsWith("not-found-")
+                      ? null
+                      : result.islandUrls.recipes;
         if (expectedIsland) {
           expect(html, page).toContain(expectedIsland);
         }
