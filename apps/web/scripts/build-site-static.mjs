@@ -486,29 +486,41 @@ export async function buildSiteStatic(outDir = OUT_DIR, options = {}) {
     const changelogEntries = loadChangelogEntries({ repoRoot: REPO_ROOT });
 
     // 4. Render all static HTML documents referencing the hashed URLs.
-    // The auth fan is decorative and stays visible on the restricted edge.
-    // Embed display-sized covers so it paints without additional requests.
-    const authCovers = await Promise.all(
-      [
-        "late-night-lofi",
-        "indie-duet-take",
-        "synthwave-chorus-cut",
-        "piano-ballad-rework",
-        "club-tempo-lift",
-      ].map(async (slug) => {
-        const image = await sharp(
-          path.join(WEB_DIR, "public/site/recipes", slug, "cover.jpg"),
-        )
-          .resize({ width: 220, withoutEnlargement: true })
-          .webp({ quality: 76 })
-          .toBuffer();
-        return `data:image/webp;base64,${image.toString("base64")}`;
-      }),
+    // Embed display-sized covers for the auth fan and initially visible recipe cards.
+    const coverDir = path.join(WEB_DIR, "public/site/recipes");
+    const coverPreviews = Object.fromEntries(
+      await Promise.all(
+        fs
+          .readdirSync(coverDir, { withFileTypes: true })
+          .filter(
+            (entry) =>
+              entry.isDirectory() &&
+              fs.existsSync(path.join(coverDir, entry.name, "cover.jpg")),
+          )
+          .map(async ({ name }) => {
+            const image = await sharp(path.join(coverDir, name, "cover.jpg"))
+              .resize({ width: 220, withoutEnlargement: true })
+              .webp({ quality: 76 })
+              .toBuffer();
+            return [
+              `/site/recipes/${name}/cover.jpg`,
+              `data:image/webp;base64,${image.toString("base64")}`,
+            ];
+          }),
+      ),
     );
+    const authCovers = [
+      "late-night-lofi",
+      "indie-duet-take",
+      "synthwave-chorus-cut",
+      "piano-ballad-rework",
+      "club-tempo-lift",
+    ].map((name) => coverPreviews[`/site/recipes/${name}/cover.jpg`]);
     ({ pages } = mod.renderAllStaticPages(
       {
         fontsUrl,
         islandUrls,
+        coverPreviews,
       },
       changelogEntries,
       authCovers,

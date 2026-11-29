@@ -61,10 +61,25 @@ if (process.env.SITE_RELEASE_AUDIT === "1") {
           const result = JSON.parse(stdout);
           expect(result.runtimeError).toBeUndefined();
           expect(result.finalDisplayedUrl).toBe(new URL(route, baseURL).href);
+          const lcp = result.audits["largest-contentful-paint"].numericValue;
+          if (lcp >= 1200) {
+            const details =
+              result.audits["largest-contentful-paint-element"]?.details;
+            await test.info().attach(`${preset}-lcp-${i + 1}.json`, {
+              contentType: "application/json",
+              body: JSON.stringify({
+                route,
+                lcp,
+                fcp: result.audits["first-contentful-paint"].numericValue,
+                element: details?.items?.[0]?.items?.[0]?.node?.snippet,
+                phases: details?.items?.[1]?.items,
+              }),
+            });
+          }
           samples.push([
             result.categories.performance.score * 100,
             result.categories.accessibility.score * 100,
-            result.audits["largest-contentful-paint"].numericValue,
+            lcp,
             result.audits["cumulative-layout-shift"].numericValue,
           ]);
         }

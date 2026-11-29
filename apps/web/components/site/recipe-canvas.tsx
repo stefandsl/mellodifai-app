@@ -459,7 +459,7 @@ export function RecipeCanvas({
             matched={card.matched}
             searching={searching}
             playPreview={allowVideo}
-            priority={index < 6}
+            priority={index < 4}
             cardStyle={canvasCardStyle(card)}
             onActivate={setActiveCard}
           />

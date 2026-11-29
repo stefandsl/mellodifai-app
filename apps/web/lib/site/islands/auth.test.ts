@@ -31,3 +31,24 @@ it("suspends typing while hidden and finishes immediately when reduced motion is
   expect(typed?.textContent).toBe("Acoustic guitar");
   expect(vi.getTimerCount()).toBe(0);
 });
+
+it("keeps an already ordered demo attached across initialization and breakpoint updates", () => {
+  const media = Object.assign(new EventTarget(), { matches: true });
+  vi.stubGlobal("matchMedia", () => media);
+  const parent = document.createElement("main");
+  const root = document.createElement("aside");
+  const pane = document.createElement("section");
+  pane.className = "auth-pane";
+  parent.append(root, pane);
+  const observer = new MutationObserver(() => {});
+  observer.observe(parent, { childList: true });
+  initDemo(root);
+  expect(observer.takeRecords()).toHaveLength(0);
+  media.matches = false;
+  media.dispatchEvent(new Event("change"));
+  expect(pane.nextElementSibling).toBe(root);
+  observer.takeRecords();
+  media.dispatchEvent(new Event("change"));
+  expect(observer.takeRecords()).toHaveLength(0);
+  observer.disconnect();
+});

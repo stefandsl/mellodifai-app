@@ -410,12 +410,15 @@ describe("buildSiteStatic prerender pipeline", () => {
       expect
         .soft(login.match(/<img[^>]*src="data:image\/webp;base64,/gu))
         .toHaveLength(5);
+      expect
+        .soft(recipesCanvas)
+        .not.toMatch(/<link rel="preload" as="image" href="\/site\/recipes\//u);
       for (const [html, covers] of [
         [recipesCanvas, 4],
         [readFileSync(join(outDir, "recipes-grid-en.html"), "utf8"), 2],
       ] as const) {
         expect
-          .soft(html.match(/<img[^>]*src="data:image\/jpeg;base64,/gu))
+          .soft(html.match(/<img[^>]*src="data:image\/webp;base64,/gu))
           .toHaveLength(covers);
       }
 

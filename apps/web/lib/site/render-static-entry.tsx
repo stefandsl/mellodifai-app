@@ -65,6 +65,7 @@ import { publicUrl } from "./public-url";
 import { buildMinifiedFontsCss, buildMinifiedPageCss } from "./site-static-css";
 
 export type StaticAssetUrls = {
+  coverPreviews?: Readonly<Record<string, string>>;
   fontsUrl: string;
   islandUrls: {
     home: string;
@@ -511,7 +512,9 @@ export function renderRecipesStatic(
           ...item,
           mediaUrls: {
             ...item.mediaUrls,
-            cover: coverToDataUri(item.mediaUrls.cover),
+            cover:
+              assets.coverPreviews?.[item.mediaUrls.cover] ??
+              coverToDataUri(item.mediaUrls.cover),
           },
         }
       : item,
