@@ -61,6 +61,7 @@ import {
 import { getRecipeTestFixture } from "@/lib/site/recipes.fixture";
 import { SiteHeading, SiteIcon, SiteLink } from "@/src/site-primitives";
 import { getFeaturedGuide, getPublishedGuides } from "./learn";
+import { publicUrl } from "./public-url";
 import { buildMinifiedFontsCss, buildMinifiedPageCss } from "./site-static-css";
 
 export type StaticAssetUrls = {
@@ -183,6 +184,7 @@ function renderDocument(options: {
     | "not-found";
   title: string;
   description: string;
+  socialImage?: string;
   fontsUrl: string;
   headerPrimaryAction?: SiteHeaderPrimaryAction;
   extraHead?: string;
@@ -234,6 +236,11 @@ function renderDocument(options: {
     '<meta name="viewport" content="width=device-width, initial-scale=1"/>',
     `<title>${escapeHtml(options.title)}</title>`,
     `<meta name="description" content="${escapeHtml(options.description)}"/>`,
+    '<meta property="og:type" content="website"/>',
+    `<meta property="og:title" content="${escapeHtml(options.title)}"/>`,
+    `<meta property="og:description" content="${escapeHtml(options.description)}"/>`,
+    `<meta property="og:image" content="${escapeHtml(publicUrl(options.socialImage ?? "/brand/mellodifai-logo.png"))}"/>`,
+    '<meta name="twitter:card" content="summary"/>',
     options.extraHead ?? "",
     // app/favicon.ico on every page: one cached request, off the LCP path.
     '<link rel="icon" href="/favicon.ico" sizes="64x64" type="image/x-icon"/>',
@@ -583,6 +590,7 @@ export function renderRecipeDetailStatic(
   return renderDocument({
     lang,
     page: "recipe-detail",
+    socialImage: recipe.mediaUrls.cover,
     title,
     description,
     fontsUrl: assets.fontsUrl,
