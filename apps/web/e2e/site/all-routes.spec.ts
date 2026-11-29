@@ -14,7 +14,9 @@ test("visitor directory, social previews and internal links resolve", async ({
   const paths = urls.map((url) => url.pathname);
   const catalog = await request.get("/api/v1/recipes");
   expect(catalog.ok()).toBe(true);
-  const { recipes } = (await catalog.json()) as { recipes: { slug: string }[] };
+  const { recipes } = (await catalog.json()) as {
+    recipes: { slug: string; mediaUrls: { cover: string } }[];
+  };
   expect(paths).toEqual(
     expect.arrayContaining([
       "/",
@@ -36,7 +38,7 @@ test("visitor directory, social previews and internal links resolve", async ({
   const markdown = await directory.text();
   for (const url of urls) expect(markdown).toContain(`(${url.href})`);
 
-  const checked = new Set<string>();
+  const checked = new Map<string, Set<string>>();
   for (const path of [
     ...paths,
     "/recipes?view=grid",
@@ -54,20 +56,41 @@ test("visitor directory, social previews and internal links resolve", async ({
         .getAttribute("content")) ?? "",
     );
     expect(image.origin).toBe(urls[0].origin);
+    const recipe = recipes.find((item) => path === `/recipes/${item.slug}`);
+    expect(image.pathname).toBe(
+      recipe?.mediaUrls.cover ?? "/brand/mellodifai-logo.png",
+    );
     const links = await page.locator("a[href]").evaluateAll((anchors) =>
       anchors.flatMap((anchor) => {
         const link = new URL((anchor as HTMLAnchorElement).href);
         return link.origin === location.origin
-          ? [link.pathname + link.search]
+          ? [link.pathname + link.search + link.hash]
           : [];
       }),
     );
     for (const link of [...links, image.pathname]) {
-      if (checked.has(link)) continue;
-      const res = await request.get(link);
-      expect(res.status(), `${path} -> ${link}`).toBe(200);
-      await res.dispose();
-      checked.add(link);
+      const url = new URL(link, page.url());
+      const target = url.pathname + url.search;
+      let ids = checked.get(target);
+      if (!ids) {
+        const res = await request.get(target);
+        expect(res.status(), `${path} -> ${target}`).toBe(200);
+        const html = res.headers()["content-type"]?.includes("text/html")
+          ? await res.text()
+          : "";
+        ids = new Set(
+          await page.evaluate((source) => {
+            const doc = new DOMParser().parseFromString(source, "text/html");
+            return Array.from(doc.querySelectorAll("[id]"), (node) => node.id);
+          }, html),
+        );
+        await res.dispose();
+        checked.set(target, ids);
+      }
+      if (url.hash)
+        expect(ids, `${path} -> ${link}`).toContain(
+          decodeURIComponent(url.hash.slice(1)),
+        );
     }
   }
 });
