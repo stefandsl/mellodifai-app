@@ -50,6 +50,8 @@ jobs:
         with:
           node-version: 22
       - run: pnpm install --frozen-lockfile
+      - name: Check generated Mesh theme outputs
+        run: pnpm --dir apps/web exec astryx theme build src/themes/mesh/meshTheme.ts --check
       - run: pnpm ops check-no-keys.ts
       - run: pnpm lint
       - run: pnpm typecheck
