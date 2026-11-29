@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
-import drafts from "../../../../content/legal/drafts.json";
+import drafts from "../../../../content/legal/drafts.json" with { type: "json" };
 import { cleanRoom } from "../../lib/site/judge/clean-room";
 import {
   compareLayout,
