@@ -93,6 +93,28 @@ for (const path of ["/learn", article]) {
   });
 }
 
+test("sidebar activation moves focus into the guide and preserves tab order", async ({
+  page,
+}) => {
+  await page.goto(article);
+  const link = page
+    .locator(".site-docs-sidebar__nav [data-docs-heading-link]")
+    .last();
+  const heading = page.locator(".site-prose [data-docs-heading]").last();
+  await link.press("Enter");
+  await expect(heading).toBeFocused();
+  await expect(heading).toHaveAttribute("tabindex", "-1");
+  await expect(heading).toHaveCSS("outline-style", "solid");
+  await page.keyboard.press("Tab");
+  await expect(
+    page.locator(".site-prose [data-copy-button]").first(),
+  ).toBeFocused();
+
+  await link.click();
+  await expect(heading).toBeFocused();
+  await expect(heading).toHaveCSS("outline-style", "none");
+});
+
 for (const width of [1440, 1024, 390]) {
   test.describe(`guides at ${width}`, () => {
     test.use({ viewport: { width, height: width === 390 ? 844 : 768 } });

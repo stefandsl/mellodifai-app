@@ -469,6 +469,16 @@
   scroll-margin-top: calc(var(--site-pixel) * 92);
 }
 
+.site-prose [data-docs-heading]:focus {
+  outline: none;
+}
+
+.site-prose [data-docs-heading]:focus-visible:not([data-pointer-focus]) {
+  outline: var(--focus-outline-width) var(--focus-outline-style)
+    var(--focus-outline-color);
+  outline-offset: var(--focus-outline-offset);
+}
+
 .site-prose__h3 {
   margin: var(--spacing-2) 0 0;
   font-family: var(--font-family-body);

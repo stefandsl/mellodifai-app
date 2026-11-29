@@ -20,6 +20,14 @@ export function initGuideNavigation() {
   let current = -1;
   let end = Infinity;
   let selectedAt: number | undefined;
+  let pointerNavigation = false;
+  document.addEventListener(
+    "pointerdown",
+    () => {
+      pointerNavigation = true;
+    },
+    { signal },
+  );
   function markCurrent(index: number) {
     if (index === current) return;
     current = index;
@@ -97,10 +105,20 @@ export function initGuideNavigation() {
         if (location.hash !== link.hash) history.pushState(null, "", link.hash);
         if (drawer?.contains(link)) openDrawer(false);
         const heading = headings[index];
+        // WebKit can carry the previous control's keyboard ring through a mouse click.
+        if (pointerNavigation && !heading.hasAttribute("data-pointer-focus")) {
+          heading.setAttribute("data-pointer-focus", "");
+          heading.addEventListener(
+            "blur",
+            () => heading.removeAttribute("data-pointer-focus"),
+            { once: true },
+          );
+        }
         heading.focus({ preventScroll: true });
         // Complete the jump once. WebKit can replay a native fragment scroll
         // when the deferred fonts arrive, overriding the reader's next scroll.
         heading.scrollIntoView({ block: "start", behavior: "instant" });
+        // pushState skips hashchange, so refresh the scroll spy here too.
         measure();
         selectedAt = window.scrollY;
         markCurrent(index);
@@ -130,6 +148,7 @@ export function initGuideNavigation() {
   document.addEventListener(
     "keydown",
     (e) => {
+      pointerNavigation = false;
       if (!drawer || drawer.hidden) return;
       if (e.key === "Escape") openDrawer(false);
       if (e.key !== "Tab") return;

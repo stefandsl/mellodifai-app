@@ -343,20 +343,20 @@ describe("buildSiteStatic prerender pipeline", () => {
             : page.startsWith("learn-") || page.startsWith("guide-")
               ? result.islandUrls.learn
               : page.startsWith("home-")
-              ? result.islandUrls.home
-              : page.startsWith("pricing-")
-                ? result.islandUrls.pricing
-                : page.startsWith("desktop-")
-                  ? result.islandUrls.desktop
-                  : page.startsWith("changelog-")
-                    ? result.islandUrls.changelog
-                    : page.startsWith("agents-")
-                      ? result.islandUrls.agents
-                      : page.startsWith("recipe-")
-                        ? result.islandUrls["recipe-detail"]
-                        : page.startsWith("not-found-")
-                          ? null
-                          : result.islandUrls.recipes;
+                ? result.islandUrls.home
+                : page.startsWith("pricing-")
+                  ? result.islandUrls.pricing
+                  : page.startsWith("desktop-")
+                    ? result.islandUrls.desktop
+                    : page.startsWith("changelog-")
+                      ? result.islandUrls.changelog
+                      : page.startsWith("agents-")
+                        ? result.islandUrls.agents
+                        : page.startsWith("recipe-")
+                          ? result.islandUrls["recipe-detail"]
+                          : page.startsWith("not-found-")
+                            ? null
+                            : result.islandUrls.recipes;
         if (expectedIsland) {
           expect(html, page).toContain(expectedIsland);
         }

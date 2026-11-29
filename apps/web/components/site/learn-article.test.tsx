@@ -1,4 +1,5 @@
 import { render, within } from "@testing-library/react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 import { SITE_COPY } from "@/lib/site/copy";
 import { loadGuides } from "@/lib/site/learn";
@@ -7,6 +8,20 @@ import { Prose } from "./prose";
 
 const guides = loadGuides();
 const props = { copy: SITE_COPY.it, lang: "it", contentLang: "en" } as const;
+
+it("renders every sidebar destination as a programmatically focusable heading", () => {
+  for (const guide of guides) {
+    const html = renderToStaticMarkup(
+      <Prose {...props} blocks={guide.blocks} />,
+    );
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    const headings = doc.querySelectorAll("[data-docs-heading]");
+    expect(headings.length).toBeGreaterThan(0);
+    for (const heading of headings) {
+      expect(heading.getAttribute("tabindex")).toBe("-1");
+    }
+  }
+});
 
 it("renders inline markup in both parts of a card", () => {
   const view = render(

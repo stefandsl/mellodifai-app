@@ -56,6 +56,34 @@ it("tracks headings from cached geometry, remeasures on resize and disconnects o
   }
 });
 
+it("remeasures other sections after a sidebar pushState jump", () => {
+  document.body.innerHTML =
+    '<a href="#one" data-docs-heading-link="one"></a><a href="#two" data-docs-heading-link="two"></a><h2 id="one" data-docs-heading></h2><h2 id="two" data-docs-heading></h2>';
+  const [one, two] = document.querySelectorAll("h2");
+  const [firstLink, secondLink] = document.querySelectorAll("a");
+  one.scrollIntoView = vi.fn();
+  const bounds = vi.spyOn(two, "getBoundingClientRect");
+  bounds.mockReturnValue({ top: 600 } as DOMRect);
+  vi.spyOn(document.documentElement, "scrollHeight", "get").mockReturnValue(
+    3000,
+  );
+  const stop = initGuideNavigation();
+  try {
+    bounds.mockReturnValue({ top: 400 } as DOMRect);
+    firstLink.click();
+    expect(location.hash).toBe("#one");
+    vi.stubGlobal("scrollY", 410);
+    window.dispatchEvent(new Event("scroll"));
+    expect(secondLink.getAttribute("aria-current")).toBe("location");
+  } finally {
+    stop();
+    history.replaceState(null, "", location.pathname);
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    document.body.replaceChildren();
+  }
+});
+
 it("recognizes a fragment that lands after the heading geometry was cached", () => {
   document.body.innerHTML =
     '<a data-docs-heading-link="two"></a><h2 id="one" style="scroll-margin-top:92px" data-docs-heading></h2><h2 id="two" style="scroll-margin-top:92px" data-docs-heading></h2>';
