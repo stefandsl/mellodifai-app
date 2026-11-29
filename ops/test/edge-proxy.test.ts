@@ -261,9 +261,18 @@ it("only forwards public site reads while the site is enabled", async () => {
       vi.stubEnv("MDF_PUBLIC_SITE", enabled);
       for (const path of [
         "/",
+        "/recipes?view=grid",
+        "/recipes.md",
         "/pricing",
-        "/recipes/song",
+        "/agents?agent=claude",
+        "/desktop",
+        "/changelog",
+        "/recipes/test-song",
+        "/recipes/test-song/try",
         "/robots.txt",
+        "/sitemap.xml",
+        "/llms.txt",
+        "/brand/mellodifai-logo.png",
         "/site/brand-mark.png",
       ]) {
         for (const method of ["GET", "HEAD"]) {
