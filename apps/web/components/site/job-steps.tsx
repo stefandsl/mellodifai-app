@@ -22,10 +22,10 @@ const order: Step[] = ["transcribe", "align", "rewrite", "sing", "mix"];
 
 export function JobSteps({
   lang,
-  durations,
+  steps,
 }: {
   lang: SiteLang;
-  durations: Record<Step, number>;
+  steps: Record<Step, { state: string; ms: number }>;
 }) {
   return (
     <ol className="example-steps">
@@ -33,7 +33,7 @@ export function JobSteps({
         <li key={step}>
           <strong>{names[lang][step]}</strong>
           <SiteText>
-            {step === "transcribe"
+            {steps[step].state === "skipped"
               ? lang === "it"
                 ? "Saltata (testo fornito)"
                 : "Skipped (lyrics supplied)"
@@ -41,8 +41,8 @@ export function JobSteps({
                 ? "Completato"
                 : "Completed"}
           </SiteText>
-          <time dateTime={`PT${durations[step] / 1000}S`}>
-            {durations[step]} ms
+          <time dateTime={`PT${steps[step].ms / 1000}S`}>
+            {steps[step].ms} ms
           </time>
         </li>
       ))}

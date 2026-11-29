@@ -38,7 +38,6 @@ import { usePlayer } from "@/store/player";
 import { ToolPage } from "../tool-page";
 import { EditableSlider, Segmented } from "../ui";
 import { ClockField } from "./clock-field";
-import { ExampleAudioEditor, type ExampleProps } from "./example-editor";
 import { RewritePanel } from "./rewrite-panel";
 import { Waveform } from "./waveform";
 
@@ -541,14 +540,7 @@ function Editor({ clip, url }: { clip: Clip; url: string }) {
 
 export type EditorTab = "trim" | "rewrite";
 
-export function AudioEditor(
-  props: ExampleProps | { clip: Clip; tab?: EditorTab; rewrite?: RewriteData },
-) {
-  if ("mode" in props) return <ExampleAudioEditor {...props} />;
-  return <StudioAudioEditor {...props} />;
-}
-
-function StudioAudioEditor({
+export function AudioEditor({
   clip,
   tab = "trim",
   rewrite,

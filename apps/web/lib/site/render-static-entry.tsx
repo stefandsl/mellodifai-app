@@ -816,12 +816,7 @@ export function renderAllStaticPages(
         scripts: [assets.islandUrls["recipe-detail"]],
         deferScriptsUntilAfterLcp: true,
         children: (
-          <ExampleAudioEditor
-            mode="example"
-            recipe={recipe}
-            fixture={fixture}
-            lang={lang}
-          />
+          <ExampleAudioEditor recipe={recipe} fixture={fixture} lang={lang} />
         ),
       }).html;
       const detail = renderRecipeDetailStatic(recipe, lang, assets);

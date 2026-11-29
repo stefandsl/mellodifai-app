@@ -34,9 +34,11 @@ for (const width of [390, 1024, 1440]) {
     await expect(page.getByText("Example. No credits used.")).toBeVisible();
     const steps = page.locator(".example-steps li");
     await expect(steps).toHaveCount(5);
-    for (const [index, ms] of Object.values(fixture.stepsMs).entries()) {
+    for (const [index, { state, ms }] of Object.values(
+      fixture.steps,
+    ).entries()) {
       await expect(steps.nth(index)).toContainText(
-        index === 0 ? "Skipped" : "Completed",
+        state === "skipped" ? "Skipped" : "Completed",
       );
       await expect(steps.nth(index).locator("time")).toHaveText(`${ms} ms`);
     }

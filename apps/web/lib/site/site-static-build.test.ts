@@ -245,6 +245,15 @@ describe("buildSiteStatic prerender pipeline", () => {
           ),
       );
       expect(unwatched).toEqual([]);
+      expect(result.sourceInputs).toContain(
+        "apps/web/components/studio/editor/example-editor.tsx",
+      );
+      expect(result.sourceInputs).not.toContain(
+        "apps/web/components/studio/editor/audio-editor.tsx",
+      );
+      expect(result.sourceInputs).not.toContain(
+        "apps/web/components/studio/editor/rewrite-panel.tsx",
+      );
 
       expect(result.pages).toEqual(
         expect.arrayContaining([

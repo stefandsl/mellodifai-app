@@ -36,6 +36,10 @@ const mock = vi.hoisted(() => ({
   started: [] as { offset: number; length: number }[],
   ramps: [] as [string, number, number][],
 }));
+// Neither studio editor should pull the public try-page renderer into the client.
+vi.mock("./example-editor", () => {
+  throw new Error("The studio imported the static example editor");
+});
 vi.mock("@/lib/studio/mp3", () => ({ encodeMp3: mock.encodeMp3 }));
 vi.mock("@/lib/studio/edit-save", () => ({ saveEdit: mock.saveEdit }));
 vi.mock("@/lib/supabase/browser", () => ({ createClient: () => ({}) }));

@@ -18,12 +18,27 @@
       }
     ],
     "replacement": "song",
-    "stepsMs": {
-      "transcribe": 0,
-      "align": 1,
-      "rewrite": 1,
-      "sing": 526,
-      "mix": 177
+    "steps": {
+      "transcribe": {
+        "state": "skipped",
+        "ms": 0
+      },
+      "align": {
+        "state": "completed",
+        "ms": 1
+      },
+      "rewrite": {
+        "state": "completed",
+        "ms": 1
+      },
+      "sing": {
+        "state": "completed",
+        "ms": 526
+      },
+      "mix": {
+        "state": "completed",
+        "ms": 177
+      }
     }
   },
   "club-tempo-lift": {
@@ -45,12 +60,27 @@
       }
     ],
     "replacement": "bass",
-    "stepsMs": {
-      "transcribe": 0,
-      "align": 1,
-      "rewrite": 1,
-      "sing": 336,
-      "mix": 195
+    "steps": {
+      "transcribe": {
+        "state": "skipped",
+        "ms": 0
+      },
+      "align": {
+        "state": "completed",
+        "ms": 1
+      },
+      "rewrite": {
+        "state": "completed",
+        "ms": 1
+      },
+      "sing": {
+        "state": "completed",
+        "ms": 336
+      },
+      "mix": {
+        "state": "completed",
+        "ms": 195
+      }
     }
   },
   "commuter-train-roast": {
@@ -72,12 +102,27 @@
       }
     ],
     "replacement": "stop",
-    "stepsMs": {
-      "transcribe": 0,
-      "align": 1,
-      "rewrite": 1,
-      "sing": 322,
-      "mix": 161
+    "steps": {
+      "transcribe": {
+        "state": "skipped",
+        "ms": 0
+      },
+      "align": {
+        "state": "completed",
+        "ms": 1
+      },
+      "rewrite": {
+        "state": "completed",
+        "ms": 1
+      },
+      "sing": {
+        "state": "completed",
+        "ms": 322
+      },
+      "mix": {
+        "state": "completed",
+        "ms": 161
+      }
     }
   },
   "group-chat-ballad": {
@@ -99,12 +144,27 @@
       }
     ],
     "replacement": "note",
-    "stepsMs": {
-      "transcribe": 0,
-      "align": 1,
-      "rewrite": 1,
-      "sing": 326,
-      "mix": 148
+    "steps": {
+      "transcribe": {
+        "state": "skipped",
+        "ms": 0
+      },
+      "align": {
+        "state": "completed",
+        "ms": 1
+      },
+      "rewrite": {
+        "state": "completed",
+        "ms": 1
+      },
+      "sing": {
+        "state": "completed",
+        "ms": 326
+      },
+      "mix": {
+        "state": "completed",
+        "ms": 148
+      }
     }
   },
   "indie-duet-take": {
@@ -126,12 +186,27 @@
       }
     ],
     "replacement": "us",
-    "stepsMs": {
-      "transcribe": 0,
-      "align": 1,
-      "rewrite": 1,
-      "sing": 311,
-      "mix": 151
+    "steps": {
+      "transcribe": {
+        "state": "skipped",
+        "ms": 0
+      },
+      "align": {
+        "state": "completed",
+        "ms": 1
+      },
+      "rewrite": {
+        "state": "completed",
+        "ms": 1
+      },
+      "sing": {
+        "state": "completed",
+        "ms": 311
+      },
+      "mix": {
+        "state": "completed",
+        "ms": 151
+      }
     }
   },
   "kitchen-table-pantomime": {
@@ -153,12 +228,27 @@
       }
     ],
     "replacement": "moon",
-    "stepsMs": {
-      "transcribe": 0,
-      "align": 1,
-      "rewrite": 1,
-      "sing": 312,
-      "mix": 202
+    "steps": {
+      "transcribe": {
+        "state": "skipped",
+        "ms": 0
+      },
+      "align": {
+        "state": "completed",
+        "ms": 1
+      },
+      "rewrite": {
+        "state": "completed",
+        "ms": 1
+      },
+      "sing": {
+        "state": "completed",
+        "ms": 312
+      },
+      "mix": {
+        "state": "completed",
+        "ms": 202
+      }
     }
   },
   "late-night-lofi": {
@@ -180,12 +270,27 @@
       }
     ],
     "replacement": "warm",
-    "stepsMs": {
-      "transcribe": 0,
-      "align": 1,
-      "rewrite": 1,
-      "sing": 337,
-      "mix": 160
+    "steps": {
+      "transcribe": {
+        "state": "skipped",
+        "ms": 0
+      },
+      "align": {
+        "state": "completed",
+        "ms": 1
+      },
+      "rewrite": {
+        "state": "completed",
+        "ms": 1
+      },
+      "sing": {
+        "state": "completed",
+        "ms": 337
+      },
+      "mix": {
+        "state": "completed",
+        "ms": 160
+      }
     }
   },
   "office-monday-satire": {
@@ -207,12 +312,27 @@
       }
     ],
     "replacement": "music",
-    "stepsMs": {
-      "transcribe": 0,
-      "align": 1,
-      "rewrite": 1,
-      "sing": 330,
-      "mix": 164
+    "steps": {
+      "transcribe": {
+        "state": "skipped",
+        "ms": 0
+      },
+      "align": {
+        "state": "completed",
+        "ms": 1
+      },
+      "rewrite": {
+        "state": "completed",
+        "ms": 1
+      },
+      "sing": {
+        "state": "completed",
+        "ms": 330
+      },
+      "mix": {
+        "state": "completed",
+        "ms": 164
+      }
     }
   },
   "phonetic-chorus-twin": {
@@ -234,12 +354,27 @@
       }
     ],
     "replacement": "flight",
-    "stepsMs": {
-      "transcribe": 0,
-      "align": 1,
-      "rewrite": 1,
-      "sing": 319,
-      "mix": 183
+    "steps": {
+      "transcribe": {
+        "state": "skipped",
+        "ms": 0
+      },
+      "align": {
+        "state": "completed",
+        "ms": 1
+      },
+      "rewrite": {
+        "state": "completed",
+        "ms": 1
+      },
+      "sing": {
+        "state": "completed",
+        "ms": 319
+      },
+      "mix": {
+        "state": "completed",
+        "ms": 183
+      }
     }
   },
   "piano-ballad-rework": {
@@ -261,12 +396,27 @@
       }
     ],
     "replacement": "spring",
-    "stepsMs": {
-      "transcribe": 0,
-      "align": 1,
-      "rewrite": 1,
-      "sing": 316,
-      "mix": 200
+    "steps": {
+      "transcribe": {
+        "state": "skipped",
+        "ms": 0
+      },
+      "align": {
+        "state": "completed",
+        "ms": 1
+      },
+      "rewrite": {
+        "state": "completed",
+        "ms": 1
+      },
+      "sing": {
+        "state": "completed",
+        "ms": 316
+      },
+      "mix": {
+        "state": "completed",
+        "ms": 200
+      }
     }
   },
   "stadium-chant-echo": {
@@ -288,12 +438,27 @@
       }
     ],
     "replacement": "voice",
-    "stepsMs": {
-      "transcribe": 0,
-      "align": 1,
-      "rewrite": 1,
-      "sing": 323,
-      "mix": 175
+    "steps": {
+      "transcribe": {
+        "state": "skipped",
+        "ms": 0
+      },
+      "align": {
+        "state": "completed",
+        "ms": 1
+      },
+      "rewrite": {
+        "state": "completed",
+        "ms": 1
+      },
+      "sing": {
+        "state": "completed",
+        "ms": 323
+      },
+      "mix": {
+        "state": "completed",
+        "ms": 175
+      }
     }
   },
   "synthwave-chorus-cut": {
@@ -315,12 +480,27 @@
       }
     ],
     "replacement": "dance",
-    "stepsMs": {
-      "transcribe": 0,
-      "align": 1,
-      "rewrite": 1,
-      "sing": 365,
-      "mix": 179
+    "steps": {
+      "transcribe": {
+        "state": "skipped",
+        "ms": 0
+      },
+      "align": {
+        "state": "completed",
+        "ms": 1
+      },
+      "rewrite": {
+        "state": "completed",
+        "ms": 1
+      },
+      "sing": {
+        "state": "completed",
+        "ms": 365
+      },
+      "mix": {
+        "state": "completed",
+        "ms": 179
+      }
     }
   }
 }

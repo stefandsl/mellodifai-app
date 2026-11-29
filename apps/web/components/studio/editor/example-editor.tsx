@@ -5,14 +5,13 @@ import { recipeStartHref } from "@/lib/site/nav";
 import type { LoadedRecipe } from "@/lib/site/recipes";
 import { SiteButtonLink, SiteHeading, SiteLink } from "@/src/site-primitives";
 
-export type ExampleProps = {
-  mode: "example";
+type ExampleProps = {
   recipe: LoadedRecipe;
   lang: SiteLang;
   fixture: (typeof fixtures)[keyof typeof fixtures];
 };
 
-export function ExampleRewritePanel({ fixture, recipe, lang }: ExampleProps) {
+function ExampleRewritePanel({ fixture, recipe, lang }: ExampleProps) {
   const it = lang === "it";
   const original = fixture.words[fixture.words.length - 1].word;
   const dir = `/site/recipes/${recipe.fixture}/`;
@@ -106,7 +105,7 @@ export function ExampleAudioEditor(props: ExampleProps) {
             ? "Preparazione della registrazione"
             : "How the recording was made"}
         </SiteHeading>
-        <JobSteps lang={lang} durations={fixture.stepsMs} />
+        <JobSteps lang={lang} steps={fixture.steps} />
       </section>
       <SiteButtonLink
         href={`/signup?next=${encodeURIComponent(recipeStartHref(recipe.slug))}`}

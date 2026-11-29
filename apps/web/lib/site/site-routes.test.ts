@@ -16,6 +16,7 @@ import { GET as getTerms } from "@/app/(site)/terms/route";
 import { GET as getIsland } from "@/app/site/islands/[name]/route";
 import { GET as getStyle } from "@/app/site/styles/[name]/route";
 import { buildSiteStatic } from "../../scripts/build-site-static.mjs";
+import { getPublishedRecipes } from "./recipes";
 import { resetStaticSiteCacheForTest } from "./serve-static-site";
 
 const WEB_DIR = resolve(import.meta.dirname, "../..");
@@ -245,7 +246,7 @@ describe("public site static route handlers", () => {
   });
 
   it("serves the public recipe example and returns site 404 for unknown slugs", async () => {
-    for (const slug of ["acoustic-voice-swap", "group-chat-ballad"]) {
+    for (const { slug } of getPublishedRecipes()) {
       const res = await getRecipeTry(
         makeRequest(
           `http://127.0.0.1:3239/recipes/${slug}/try`,
@@ -254,8 +255,11 @@ describe("public site static route handlers", () => {
         { params: Promise.resolve({ slug }) },
       );
       expect(res.status, `${slug} try`).toBe(200);
-      expect(await res.text()).toContain(
-        encodeURIComponent(`/create?recipe=${slug}`),
+      const html = await res.text();
+      expect(html).toContain('class="example-editor"');
+      expect(html).toContain("data-example-panel");
+      expect(html).toContain(
+        `href="/signup?next=%2Fcreate%3Frecipe%3D${slug}"`,
       );
       expect(res.headers.get("cache-control")).toBe("private, no-cache");
       expect(res.headers.get("vary")).toBe("Cookie");
