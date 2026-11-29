@@ -59,13 +59,23 @@ for (const width of [390, 1024, 1440]) {
         page.getByRole("link", { name: /Back|Indietro/u }),
       ).toHaveAttribute("href", "/settings");
       if (width !== 1024) await checkAccessibility(page);
-      await page.keyboard.press("Tab");
-      await page.keyboard.press("Tab");
+      // Engines differ on whether links participate in default Tab navigation.
+      const firstChoice = page.getByRole("radio").first();
+      for (let tab = 0; tab < 12; tab++) {
+        await page.keyboard.press("Tab");
+        if (
+          await firstChoice.evaluate(
+            (input) => input === document.activeElement,
+          )
+        )
+          break;
+      }
       await expect(page.getByRole("radio").first()).toBeFocused();
       await page.keyboard.press("Space");
       await page.keyboard.press("ArrowRight");
       await expect(page.getByRole("radio").nth(1)).toBeChecked();
       await expect(next).toBeEnabled();
+      if (width !== 1024) await checkAccessibility(page);
       await page.keyboard.press("Enter");
       await expect(page).toHaveURL(/\/welcome\/ready$/u);
       await expect(page.getByRole("heading", { level: 1 })).toContainText(
@@ -96,6 +106,35 @@ for (const width of [390, 1024, 1440]) {
       });
       expect(returning.status()).toBe(303);
       expect(returning.headers().location).toBe("/create");
+      if (width === 1440) {
+        const plain = await page
+          .context()
+          .browser()
+          ?.newContext({
+            baseURL: origin,
+            storageState: await page.context().storageState(),
+            javaScriptEnabled: false,
+          });
+        if (!plain) throw new Error("Missing browser context");
+        try {
+          const fallback = await plain.newPage();
+          await fallback.goto("/welcome");
+          await fallback.getByRole("radio").last().check();
+          await fallback
+            .getByRole("button", { name: "Continue", exact: true })
+            .click();
+          await expect(fallback).toHaveURL(/\/welcome\/ready$/u);
+          await expect(
+            fallback.getByRole("link", { name: "Open the studio" }),
+          ).toBeVisible();
+          const updated = await db.auth.admin.getUserById(id);
+          expect(updated.data.user?.user_metadata.welcome_answer).toBe(
+            "explore",
+          );
+        } finally {
+          await plain.close();
+        }
+      }
     } finally {
       if (id) expect((await db.auth.admin.deleteUser(id)).error).toBeNull();
       expect(
