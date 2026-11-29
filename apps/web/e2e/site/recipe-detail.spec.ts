@@ -228,6 +228,42 @@ test("clip player: no autoplay, no sound before click, play/pause, speed playbac
   });
 
   // Start playback and pause by keyboard only (Enter, then Space).
+  const playbackState = await media.evaluateHandle((el) => {
+    const video = el as HTMLVideoElement;
+    const nativePlay = video.play.bind(video);
+    let playPromise = "not called";
+    video.play = () => {
+      playPromise = "pending";
+      const promise = nativePlay();
+      promise.then(
+        () => {
+          playPromise = "fulfilled";
+        },
+        (error) => {
+          playPromise = String(error);
+        },
+      );
+      return promise;
+    };
+    return () => ({
+      playPromise,
+      src: video.currentSrc,
+      paused: video.paused,
+      currentTime: video.currentTime,
+      duration: video.duration,
+      readyState: video.readyState,
+      networkState: video.networkState,
+      error: video.error && {
+        code: video.error.code,
+        message: video.error.message,
+      },
+      canPlayType: video.canPlayType(
+        'video/mp4; codecs="avc1.42c016, mp4a.40.2"',
+      ),
+      decodedFrames: video.getVideoPlaybackQuality?.().totalVideoFrames,
+      buffered: video.buffered.length && video.buffered.end(0),
+    });
+  });
   await playBtn.focus();
   await page.keyboard.press("Enter");
   await expect(shell).toHaveAttribute("data-video-active", "true");
@@ -241,9 +277,22 @@ test("clip player: no autoplay, no sound before click, play/pause, speed playbac
   );
 
   // The play event can fire before the native player starts advancing.
-  await expect
-    .poll(() => media.evaluate((el) => (el as HTMLMediaElement).currentTime))
-    .toBeGreaterThan(0);
+  try {
+    await expect
+      .poll(() => playbackState.evaluate((read) => read().currentTime))
+      .toBeGreaterThan(0);
+  } catch (cause) {
+    const frozen = await playbackState.evaluate((read) => read());
+    await page.clock.resume();
+    await expect
+      .poll(() => playbackState.evaluate((read) => read().currentTime), {
+        timeout: 3000,
+      })
+      .toBeGreaterThan(0)
+      .catch(() => {});
+    const resumed = await playbackState.evaluate((read) => read());
+    throw new Error(JSON.stringify({ frozen, resumed }), { cause });
+  }
   await page.keyboard.press("Space");
   await expect(shell).toHaveAttribute("data-playing", "false");
   expect(await media.evaluate((el) => (el as HTMLMediaElement).paused)).toBe(
