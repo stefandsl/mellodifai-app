@@ -1,11 +1,48 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test } from "@playwright/test";
+import { expect, type Page, type Request, test } from "@playwright/test";
 import fixtures from "../../lib/site/editor-fixtures.json" with {
   type: "json",
 };
 
 const slug = "group-chat-ballad";
 const fixture = fixtures[slug];
+
+async function openEditor(page: Page) {
+  const pending = new Set<Request>();
+  const started = (request: Request) => pending.add(request);
+  const ended = (request: Request) => pending.delete(request);
+  page.on("request", started);
+  page.on("requestfinished", ended);
+  page.on("requestfailed", ended);
+  try {
+    // Keep the document alive long enough to inspect it after a navigation timeout.
+    await page.goto(`/recipes/${slug}/try`, { timeout: 75_000 });
+  } catch (cause) {
+    const requests = Array.from(pending, (req) => ({
+      url: req.url(),
+      type: req.resourceType(),
+    }));
+    const media = await page.locator("audio,video").evaluateAll((elements) =>
+      elements.map((el) => {
+        const m = el as HTMLMediaElement;
+        return {
+          src: m.currentSrc || m.getAttribute("src"),
+          preload: m.preload,
+          readyState: m.readyState,
+          networkState: m.networkState,
+        };
+      }),
+    );
+    throw new Error(
+      `Editor load failed: ${JSON.stringify({ requests, media })}`,
+      { cause },
+    );
+  } finally {
+    page.off("request", started);
+    page.off("requestfinished", ended);
+    page.off("requestfailed", ended);
+  }
+}
 
 for (const width of [390, 1024, 1440]) {
   test(`audition the recorded substitution at ${width}px without writes or provider traffic`, async ({
@@ -30,7 +67,7 @@ for (const width of [390, 1024, 1440]) {
       }
       return route.continue();
     });
-    await page.goto(`/recipes/${slug}/try`);
+    await openEditor(page);
     await expect(page.getByText("Example. No credits used.")).toBeVisible();
     const steps = page.locator(".example-steps li");
     await expect(steps).toHaveCount(5);
@@ -94,7 +131,7 @@ test("a rejected playback request is announced and the original can be restored"
         new DOMException("Playback is blocked", "NotAllowedError"),
       );
   });
-  await page.goto(`/recipes/${slug}/try`);
+  await openEditor(page);
   await expect(page.locator(".site-header")).toHaveAttribute(
     "data-scrolled",
     "false",
@@ -110,7 +147,7 @@ test("a rejected playback request is announced and the original can be restored"
 for (const width of [390, 1440]) {
   test(`accessible editor and header menu at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto(`/recipes/${slug}/try`);
+    await openEditor(page);
     const check = async () =>
       expect(
         (await new AxeBuilder({ page }).analyze()).violations.filter(
