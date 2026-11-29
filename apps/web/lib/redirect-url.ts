@@ -1,5 +1,6 @@
 import { AUTH_ORIGINS, OWNER_STACK_PORTS } from "../../../ops/lib/auth-origins";
 import { isRemote } from "./remote";
+import { getRecipeBySlug } from "./site/recipes";
 
 type RedirectEnv = { siteUrl: string; redirectUrls: string[] };
 
@@ -66,6 +67,12 @@ export function safeNext(next: string, remote: boolean): string {
       url.pathname !== next.split(/[?#]/u)[0]
     )
       return fallback;
+    if (url.pathname === "/create" && url.searchParams.has("recipe")) {
+      const slug = url.searchParams.get("recipe");
+      return slug && next === `/create?recipe=${slug}` && getRecipeBySlug(slug)
+        ? next
+        : fallback;
+    }
     if (
       remote &&
       (url.pathname !== "/consent" ||
