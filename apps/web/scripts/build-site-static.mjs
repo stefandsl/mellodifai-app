@@ -16,6 +16,8 @@ export const EXPECTED_STATIC_PAGES = [
   "home-it.html",
   "pricing-en.html",
   "pricing-it.html",
+  "desktop-en.html",
+  "desktop-it.html",
   "changelog-en.html",
   "changelog-it.html",
   "agents-claude-en.html",
@@ -43,6 +45,7 @@ export const EXPECTED_STATIC_PAGES = [
 export const EXPECTED_STATIC_ISLANDS = [
   "home",
   "pricing",
+  "desktop",
   "recipes",
   "recipe-detail",
   "changelog",
@@ -387,19 +390,21 @@ export async function buildSiteStatic(outDir = OUT_DIR, options = {}) {
   let fontsCss = "";
   let fontsFile = "";
   let fontsUrl = "";
-  /** @type {{ home: string; pricing: string; recipes: string; "recipe-detail": string; changelog: string; agents: string }} */
+  /** @type {{ home: string; pricing: string; desktop: string; recipes: string; "recipe-detail": string; changelog: string; agents: string }} */
   const islandFiles = {
     home: "",
     pricing: "",
+    desktop: "",
     recipes: "",
     "recipe-detail": "",
     changelog: "",
     agents: "",
   };
-  /** @type {{ home: string; pricing: string; recipes: string; "recipe-detail": string; changelog: string; agents: string }} */
+  /** @type {{ home: string; pricing: string; desktop: string; recipes: string; "recipe-detail": string; changelog: string; agents: string }} */
   const islandUrls = {
     home: "",
     pricing: "",
+    desktop: "",
     recipes: "",
     "recipe-detail": "",
     changelog: "",
@@ -443,7 +448,7 @@ export async function buildSiteStatic(outDir = OUT_DIR, options = {}) {
 
     for (const outputFile of islandBuild.outputFiles) {
       const base =
-        /** @type {"home" | "pricing" | "recipes" | "recipe-detail" | "changelog" | "agents"} */ (
+        /** @type {"home" | "pricing" | "desktop" | "recipes" | "recipe-detail" | "changelog" | "agents"} */ (
           path.basename(outputFile.path, ".js")
         );
       const hash = contentHash(outputFile.contents);

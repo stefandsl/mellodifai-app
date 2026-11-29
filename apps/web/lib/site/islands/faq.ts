@@ -1,4 +1,4 @@
-// Shared interactive FAQ accordion island (used by home, pricing, and agents).
+// Shared interactive FAQ accordion island (used by home, pricing, desktop, and agents).
 // Single-open exclusive accordion: each button toggles aria-expanded, data-open,
 // and panel inert state. Mouse click, Enter, and Space toggle via native button click;
 // ArrowDown/ArrowUp/Home/End move keyboard focus across triggers.

@@ -4,13 +4,12 @@ import type { SiteCopy } from "@/lib/site/copy";
 import { AGENTS, agentHref, href } from "@/lib/site/nav";
 import { RECOMMENDED_PLAN } from "@/lib/site/plans";
 import {
-  SiteButtonLink,
   SiteHeading,
   SiteIcon,
   SiteLink,
   SiteText,
 } from "@/src/site-primitives";
-import { Cover, type CoverKind, Rule, Wave } from "./art";
+import { Cover, type CoverKind, Rule } from "./art";
 import { ClosingBand } from "./closing-band";
 import { Faq } from "./faq";
 import { FeatureReel } from "./feature-reel";
@@ -20,7 +19,7 @@ import { KindStage } from "./kind-stage";
 import { PeriodProvider } from "./period-context";
 import { PeriodSwitch } from "./period-switch";
 import { PlanCard } from "./plan-card";
-import { StepCard } from "./step-card";
+import { SHOW_ART, ShowcaseSection, StepCard } from "./shared-sections";
 import { StudioShot } from "./studio-shot";
 
 const AGENT_TITLES = {
@@ -30,15 +29,6 @@ const AGENT_TITLES = {
   codex: "Codex",
   cursor: "Cursor",
 } as const;
-const SHOW_ART: CoverKind[] = [
-  "remix",
-  "cover",
-  "satire",
-  "translation",
-  "karaoke",
-  "video",
-  "pantomime",
-];
 const HERO_CARDS: CoverKind[] = [
   "remix",
   "cover",
@@ -153,104 +143,11 @@ export function Home({ copy }: { copy: SiteCopy }) {
       </VStack>
 
       {/* 1. Showcase: title, two moving rows of song cards, the main action */}
-      <VStack
-        as="section"
-        className="site-show"
-        data-ref-section="1"
-        aria-labelledby="show-title"
-        gap={10}
-        hAlign="center"
-      >
-        <VStack gap={3} hAlign="center">
-          <SiteHeading
-            level={2}
-            id="show-title"
-            justify="center"
-            className="site-title"
-          >
-            {copy.showcase.title}
-          </SiteHeading>
-          <SiteText
-            as="p"
-            type="large"
-            color="secondary"
-            justify="center"
-            className="site-lede"
-          >
-            {copy.showcase.line}
-          </SiteText>
-        </VStack>
-        <VStack
-          className="site-show__rows"
-          gap={4}
-          aria-label={copy.showcase.examples}
-        >
-          {[0, 1].map((row) => {
-            const base = copy.showcase.songs.slice(0, 6);
-            const ordered =
-              row === 0 ? base : [...base.slice(3), ...base.slice(0, 3)];
-            return (
-              <VStack
-                key={row}
-                className="site-show__viewport"
-                data-marquee-row={String(row)}
-                data-marquee-direction={row === 0 ? "-1" : "1"}
-                data-marquee-paused="false"
-              >
-                <HStack className="site-show__track" data-marquee-track="true">
-                  {[0, 1].map((copyIdx) => (
-                    <HStack
-                      key={copyIdx}
-                      className="site-show__copy"
-                      gap={4}
-                      role={copyIdx === 0 ? "list" : undefined}
-                      aria-hidden={copyIdx === 1 ? true : undefined}
-                      data-marquee-copy={String(copyIdx)}
-                    >
-                      {ordered.map((song, i) => (
-                        <VStack
-                          key={`${copyIdx}-${song.title}`}
-                          className="site-show__card"
-                          role={copyIdx === 0 ? "listitem" : undefined}
-                          gap={3}
-                        >
-                          <Cover
-                            kind={
-                              (song.kind as CoverKind) ??
-                              SHOW_ART[(i + row * 3) % SHOW_ART.length]
-                            }
-                          />
-                          <VStack gap={0.5}>
-                            <SiteLink
-                              href={href("songbook")}
-                              color="primary"
-                              weight="medium"
-                              className="site-show__card-link"
-                              tabIndex={copyIdx === 1 ? -1 : undefined}
-                            >
-                              {song.title}
-                            </SiteLink>
-                            <SiteText type="supporting" color="secondary">
-                              {song.meta}
-                            </SiteText>
-                          </VStack>
-                        </VStack>
-                      ))}
-                    </HStack>
-                  ))}
-                </HStack>
-              </VStack>
-            );
-          })}
-        </VStack>
-        <SiteButtonLink
-          label={copy.showcase.action}
-          href={href("start")}
-          variant="secondary"
-          size="lg"
-          className="site-button--inverted"
-        />
-      </VStack>
+      <ShowcaseSection
+        copy={copy.showcase}
+        sectionIndex={1}
+        titleId="show-title"
+      />
 
       {/* 2. Three steps: title, three step cards */}
       <VStack
@@ -279,13 +176,6 @@ export function Home({ copy }: { copy: SiteCopy }) {
               index={i}
               title={step.title}
               line={step.line}
-              art={
-                <Wave
-                  seed={31 + i * 5}
-                  phrases={i + 2}
-                  take={i === 1 ? [0.55, 0.75] : undefined}
-                />
-              }
             />
           ))}
         </HStack>
