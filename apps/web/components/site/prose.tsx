@@ -6,7 +6,11 @@ import {
   type ReactNode,
 } from "react";
 import type { SiteCopy, SiteLang } from "@/lib/site/copy";
-import type { GuideBlock, GuideInline } from "@/lib/site/learn";
+import {
+  type GuideBlock,
+  type GuideInline,
+  parseGuideInline,
+} from "@/lib/site/learn";
 import { getRecipeBySlug } from "@/lib/site/recipes";
 import { SiteHeading, SiteLink, SiteText } from "@/src/site-primitives";
 import { ClipPlayer } from "./clip-player";
@@ -104,6 +108,7 @@ export function Prose({
   copy,
   sectionIndex = "3",
 }: ProseProps) {
+  const uiLang = lang !== contentLang ? lang : undefined;
   let cardsGridMarked = false;
   let copyIdx = 0;
 
@@ -184,6 +189,7 @@ export function Prose({
                 text={block.text}
                 copyLabel={copyLabel}
                 buttonText={copy.learn.copyButton}
+                buttonLang={uiLang}
                 kind={block.lang || "code"}
                 caption={block.label || block.lang}
                 className="site-prose__copy"
@@ -198,7 +204,12 @@ export function Prose({
             if (!recipe) return null;
             const isVideo = /\.(mp4|webm)$/iu.test(recipe.media.example);
             return (
-              <VStack key={key} className="site-prose__clip" gap={2}>
+              <VStack
+                key={key}
+                className="site-prose__clip"
+                {...{ lang: uiLang }}
+                gap={2}
+              >
                 <ClipPlayer
                   slug={recipe.slug}
                   title={recipe.title[lang]}
@@ -229,15 +240,19 @@ export function Prose({
                     }
                   : {})}
               >
-                {block.items.map((item) => (
-                  <li key={item.title} className="site-prose__card">
+                {block.items.map((item, index) => (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: Markdown cards are static and may repeat titles.
+                  <li key={`${key}-card-${index}`} className="site-prose__card">
                     <SiteText
                       as="p"
                       weight="semibold"
                       color="primary"
                       className="site-prose__card-title"
                     >
-                      {item.title}
+                      {renderInlines(
+                        parseGuideInline(item.title),
+                        `${key}-title-${index}`,
+                      )}
                     </SiteText>
                     <SiteText
                       as="p"
@@ -245,7 +260,10 @@ export function Prose({
                       color="secondary"
                       className="site-prose__card-text"
                     >
-                      {item.text}
+                      {renderInlines(
+                        parseGuideInline(item.text),
+                        `${key}-text-${index}`,
+                      )}
                     </SiteText>
                   </li>
                 ))}

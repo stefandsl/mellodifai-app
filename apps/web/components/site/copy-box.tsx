@@ -7,6 +7,7 @@ export type CopyBoxProps = {
   text: string;
   copyLabel: string;
   buttonText: string;
+  buttonLang?: string;
   kind?: string;
   caption?: string;
   className?: string;
@@ -23,6 +24,7 @@ export function CopyBox({
   text,
   copyLabel,
   buttonText,
+  buttonLang,
   kind = "code",
   caption,
   className,
@@ -74,7 +76,7 @@ export function CopyBox({
         data-copy-label={copyLabel}
         data-copy-kind={kind}
       >
-        <SiteText color="inherit" data-btn-label="true">
+        <SiteText lang={buttonLang} color="inherit" data-btn-label="true">
           {buttonText}
         </SiteText>
       </SiteButton>

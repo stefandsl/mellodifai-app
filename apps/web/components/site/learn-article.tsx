@@ -36,7 +36,11 @@ export function LearnArticle({
     <DocsLayout guides={guides} activeGuide={guide} lang={lang} copy={copy}>
       <VStack
         as="article"
-        className="site-learn-article"
+        className={
+          guide.featured
+            ? "site-learn-article site-learn-article--featured"
+            : "site-learn-article"
+        }
         {...{ lang: guide.contentLang }}
       >
         <VStack
@@ -122,9 +126,9 @@ export function LearnArticle({
                 gap={5}
               >
                 <VStack className="site-learn-pager__meta" gap={1}>
-                  <SiteHeading level={2} className="site-learn-pager__title">
+                  <SiteText as="p" className="site-learn-pager__title">
                     {next.title[lang]}
-                  </SiteHeading>
+                  </SiteText>
                   <SiteText
                     as="p"
                     type="supporting"
