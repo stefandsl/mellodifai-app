@@ -108,6 +108,17 @@ describe("lib/site/agents truth and build-time MCP registry", () => {
       expect(profiles.claude.connectSteps[0].line).toMatch(
         /can differ|puo cambiare/u,
       );
+      const ownerRoute =
+        lang === "en"
+          ? "Team and Enterprise owners use Organization settings > Connectors"
+          : "i proprietari dei piani Team ed Enterprise usano Impostazioni organizzazione > Connettori";
+      for (const text of [
+        getAllAgentProfiles(lang).claude.connectSteps[2].line,
+        profiles.claude.connectSteps[0].line,
+        profiles.claude.faqClientAnswer,
+      ]) {
+        expect.soft(text).toContain(ownerRoute);
+      }
     },
   );
 
@@ -122,10 +133,29 @@ describe("lib/site/agents truth and build-time MCP registry", () => {
         after.faqClientAnswer,
       ]) {
         expect(text).toContain("Plugins > + > Add custom MCP server");
+        expect
+          .soft(text)
+          .toContain(
+            lang === "en"
+              ? "Business, Enterprise or Edu with permission to create plugins"
+              : "Business, Enterprise o Edu con il permesso di creare plugin",
+          );
         expect(text).toMatch(
           /(?:no Developer Mode required|senza attivare Developer Mode)/iu,
         );
       }
+    },
+  );
+
+  it.each(["en", "it"] as const)(
+    "explains how to select the installed ChatGPT plugin in %s",
+    (lang) => {
+      const { chatgpt } = getAllAgentProfiles(lang, LAUNCHED_CONFIG);
+      expect(chatgpt.connectSteps[2].line).toContain(
+        lang === "en"
+          ? "Install the MellodifAI plugin, then type @ in a new chat and select it"
+          : "Installa il plugin MellodifAI, poi digita @ in una nuova chat e selezionalo",
+      );
     },
   );
 
@@ -316,6 +346,9 @@ describe("lib/site/agents truth and build-time MCP registry", () => {
       /Team and Enterprise owners[^.]*Organization settings > Connectors/u,
     );
     const chatgptGuide = docs.split("### ChatGPT (web)")[1]?.split("###")[0];
+    expect(claudeGuide).toContain(
+      "Members then connect it in Customize > Connectors.",
+    );
     expect(chatgptGuide).toContain("Plugins > + > Add custom MCP server");
     expect(chatgptGuide).toMatch(/no Developer Mode required/iu);
     expect(docs).toMatch(/Reviewed 2026-\d{2}-\d{2}/u);

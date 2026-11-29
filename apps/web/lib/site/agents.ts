@@ -237,6 +237,8 @@ function buildProfilesEn(
   const loginCommand = buildLoginCommand(activeOrigin);
   const loginLine = `Set MELLODIFAI_PAT to a scoped token from Settings -> Agents. For the Windows app, use --url ${originOf(config.desktopMcpUrl)}.`;
   const localDocLabel = "Read local setup docs";
+  const claudeOwnerRoute =
+    "Team and Enterprise owners use Organization settings > Connectors to add the connector.";
   const installAndLoginStep: AgentConnectStep = {
     title: "Or install the CLI and sign in",
     line: `${loginLine} Run these commands in PowerShell or a POSIX shell to install the CLI from the repository and sign in.`,
@@ -267,7 +269,7 @@ function buildProfilesEn(
         ? [
             {
               title: "Add the MellodifAI connector",
-              line: "In Claude Customize -> Connectors (the exact menu label can differ by client rollout), add a custom connector with our remote MCP address.",
+              line: `In Claude, add a custom connector with our remote MCP address under Customize -> Connectors (menu labels can differ by client). ${claudeOwnerRoute}`,
               copyText: remoteUrl,
               copyLabel: "Copy MCP address",
               copyKind: "mcp-url",
@@ -300,7 +302,7 @@ function buildProfilesEn(
             },
             {
               title: "Register Claude Code stdio bridge",
-              line: "Add mellodifai mcp in Claude Code to work on songs today. Remote HTTPS access for Claude web (Customize -> Connectors, label may vary by rollout) opens at public launch.",
+              line: `Add mellodifai mcp in Claude Code to work on songs today. At public launch, open Customize -> Connectors (the label may vary by rollout) for remote HTTPS access in Claude web. ${claudeOwnerRoute}`,
               statusBadge: "Remote HTTPS available at launch",
               copyText: "claude mcp add mellodifai -- mellodifai mcp",
               copyLabel: "Copy Claude Code command",
@@ -317,7 +319,7 @@ function buildProfilesEn(
           "Spend cap has headroom. I updated verse two on revision 3 and queued the originality check.",
       },
       faqClientAnswer: remoteUrl
-        ? `Claude connects over Streamable HTTP MCP at ${remoteUrl} in Customize -> Connectors (label may vary by rollout) using OAuth, or through Claude Code with claude mcp add mellodifai -- mellodifai mcp after piped mellodifai login.`
+        ? `In Customize -> Connectors (the label may vary by rollout), connect to ${remoteUrl} over Streamable HTTP MCP with OAuth. ${claudeOwnerRoute} For Claude Code, run claude mcp add mellodifai -- mellodifai mcp after piped mellodifai login.`
         : `Today, Claude Code connects via the local mellodifai mcp stdio bridge after installing @mellodifai/cli from the repo and signing in to ${config.localSiteOrigin} (local MCP endpoint: ${config.localMcpUrl}). Remote HTTPS connectors for Claude web open at public launch.`,
     },
     chatgpt: {
@@ -339,7 +341,7 @@ function buildProfilesEn(
         ? [
             {
               title: "Add a custom MCP server",
-              line: "Open Plugins > + > Add custom MCP server (no Developer Mode required). Enter our HTTPS MCP address under Connection and choose OAuth.",
+              line: "If you use Business, Enterprise or Edu with permission to create plugins, open Plugins > + > Add custom MCP server (no Developer Mode required). Enter our HTTPS MCP address under Connection and choose OAuth.",
               copyText: remoteUrl,
               copyLabel: "Copy MCP address",
               copyKind: "mcp-url",
@@ -350,13 +352,13 @@ function buildProfilesEn(
             },
             {
               title: "Pick MellodifAI in a new chat",
-              line: "Attach the MellodifAI connector in the composer and ask ChatGPT to inspect takes, edit lyrics, or prepare a private release plan.",
+              line: "Install the MellodifAI plugin, then type @ in a new chat and select it. Ask ChatGPT to inspect takes, edit lyrics, or prepare a private release plan.",
             },
           ]
         : [
             {
               title: "Remote HTTPS connector",
-              line: "At launch, open Plugins > + > Add custom MCP server (no Developer Mode required) and enter our public HTTPS MCP address.",
+              line: "At launch, if you use Business, Enterprise or Edu with permission to create plugins, open Plugins > + > Add custom MCP server (no Developer Mode required) and enter our public HTTPS MCP address.",
               statusBadge: "Available at launch",
             },
             {
@@ -383,7 +385,7 @@ function buildProfilesEn(
           "Take 2 is selected and timing is queued. A private YouTube draft is ready for your review in MellodifAI.",
       },
       faqClientAnswer: remoteUrl
-        ? `Open Plugins > + > Add custom MCP server (no Developer Mode required) and connect to ${remoteUrl} with OAuth.`
+        ? `If you use Business, Enterprise or Edu with permission to create plugins, open Plugins > + > Add custom MCP server (no Developer Mode required) and connect to ${remoteUrl} with OAuth.`
         : `ChatGPT web remote MCP requires our public HTTPS server and will be available at public launch. Today you can run MellodifAI locally (${config.localMcpUrl}) and connect local clients or Codex CLI via the repo CLI.`,
     },
     gemini: {
@@ -591,6 +593,8 @@ function buildProfilesIt(
   const loginCommand = buildLoginCommand(activeOrigin);
   const loginLine = `Imposta MELLODIFAI_PAT con un token da Impostazioni -> Agenti. Per l'app Windows usa --url ${originOf(config.desktopMcpUrl)}.`;
   const localDocLabel = "Leggi la guida locale";
+  const claudeOwnerRoute =
+    "Per aggiungere il connettore, i proprietari dei piani Team ed Enterprise usano Impostazioni organizzazione > Connettori.";
   const installAndLoginStep: AgentConnectStep = {
     title: "Oppure installa la CLI e accedi",
     line: `${loginLine} Esegui questi comandi in PowerShell o in una shell POSIX per installare la CLI dal repository e accedere.`,
@@ -621,7 +625,7 @@ function buildProfilesIt(
         ? [
             {
               title: "Aggiungi il connettore MellodifAI",
-              line: "In Claude Personalizza -> Connettori (il nome del menu puo cambiare in base alla versione) aggiungi un connettore personalizzato con l'indirizzo MCP remoto.",
+              line: `In Claude, aggiungi un connettore personalizzato con il nostro indirizzo MCP remoto da Personalizza -> Connettori (il nome del menu puo cambiare in base al client). ${claudeOwnerRoute}`,
               copyText: remoteUrl,
               copyLabel: "Copia indirizzo MCP",
               copyKind: "mcp-url",
@@ -654,7 +658,7 @@ function buildProfilesIt(
             },
             {
               title: "Registra il ponte stdio in Claude Code",
-              line: "Aggiungi mellodifai mcp in Claude Code per lavorare oggi. Il connettore HTTPS remoto in Claude web (Personalizza -> Connettori, etichetta variabile per versione) apre al lancio.",
+              line: `Aggiungi mellodifai mcp in Claude Code per lavorare sui brani oggi. Al lancio pubblico, apri Personalizza -> Connettori (etichetta variabile per versione) per accedere via HTTPS remoto da Claude web. ${claudeOwnerRoute}`,
               statusBadge: "HTTPS remoto disponibile al lancio",
               copyText: "claude mcp add mellodifai -- mellodifai mcp",
               copyLabel: "Copia comando Claude Code",
@@ -671,7 +675,7 @@ function buildProfilesIt(
           "Il limite giornaliero ha margine. Ho aggiornato la strofa sulla revisione 3 e messo in coda la verifica.",
       },
       faqClientAnswer: remoteUrl
-        ? `Claude si collega via Streamable HTTP MCP su ${remoteUrl} da Personalizza -> Connettori (il nome del menu puo cambiare) con OAuth, oppure da Claude Code con claude mcp add mellodifai -- mellodifai mcp dopo mellodifai login da stdin.`
+        ? `Da Personalizza -> Connettori (etichetta variabile per versione), collegati a ${remoteUrl} via Streamable HTTP MCP con OAuth. ${claudeOwnerRoute} Per Claude Code, esegui claude mcp add mellodifai -- mellodifai mcp dopo mellodifai login da stdin.`
         : `Oggi Claude Code si collega con il ponte stdio locale mellodifai mcp dopo aver installato @mellodifai/cli dal repository ed eseguito il login su ${config.localSiteOrigin} (endpoint MCP locale: ${config.localMcpUrl}). Il connettore HTTPS remoto per Claude web apre al lancio.`,
     },
     chatgpt: {
@@ -693,7 +697,7 @@ function buildProfilesIt(
         ? [
             {
               title: "Aggiungi un server MCP personalizzato",
-              line: "Apri Plugins > + > Add custom MCP server senza attivare Developer Mode. Inserisci il nostro indirizzo MCP HTTPS in Connection e scegli OAuth.",
+              line: "Se usi un piano Business, Enterprise o Edu con il permesso di creare plugin, apri Plugins > + > Add custom MCP server senza attivare Developer Mode. Inserisci il nostro indirizzo MCP HTTPS in Connection e scegli OAuth.",
               copyText: remoteUrl,
               copyLabel: "Copia indirizzo MCP",
               copyKind: "mcp-url",
@@ -704,13 +708,13 @@ function buildProfilesIt(
             },
             {
               title: "Seleziona MellodifAI in chat",
-              line: "Allega il connettore nella nuova chat e chiedi a ChatGPT di confrontare le take, correggere il testo o preparare una bozza di pubblicazione.",
+              line: "Installa il plugin MellodifAI, poi digita @ in una nuova chat e selezionalo. Chiedi a ChatGPT di confrontare le take, correggere il testo o preparare una bozza di pubblicazione.",
             },
           ]
         : [
             {
               title: "Connettore HTTPS remoto",
-              line: "Al lancio, apri Plugins > + > Add custom MCP server senza attivare Developer Mode e inserisci il nostro indirizzo MCP HTTPS pubblico.",
+              line: "Al lancio, se usi un piano Business, Enterprise o Edu con il permesso di creare plugin, apri Plugins > + > Add custom MCP server senza attivare Developer Mode e inserisci il nostro indirizzo MCP HTTPS pubblico.",
               statusBadge: "Disponibile al lancio",
             },
             {
@@ -737,7 +741,7 @@ function buildProfilesIt(
           "Ho selezionato la take 2 e messo in coda il timing. La bozza privata YouTube e pronta per la tua verifica in app.",
       },
       faqClientAnswer: remoteUrl
-        ? `Apri Plugins > + > Add custom MCP server senza attivare Developer Mode e collegati a ${remoteUrl} con OAuth.`
+        ? `Se usi un piano Business, Enterprise o Edu con il permesso di creare plugin, apri Plugins > + > Add custom MCP server senza attivare Developer Mode e collegati a ${remoteUrl} con OAuth.`
         : `Il connettore remoto su ChatGPT web richiede il server HTTPS pubblico e sara disponibile al lancio. Oggi puoi avviare MellodifAI in locale (${config.localMcpUrl}) e collegare client locali o Codex CLI dal repository.`,
     },
     gemini: {

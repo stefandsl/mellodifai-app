@@ -114,7 +114,8 @@ Reviewed 2026-11-29 against [Anthropic's custom connector guide](https://support
 connectors require a live public HTTPS host (available once MellodifAI launches publicly; not
 active while the domain is parked). On individual plans, open Customize > Connectors. Team and Enterprise owners use
 Organization settings > Connectors to add the connector for their organization. Enter
-`https://<origin>/api/mcp` as the server URL and follow the OAuth prompts. Until public launch,
+`https://<origin>/api/mcp` as the server URL and follow the OAuth prompts.
+Members then connect it in Customize > Connectors. Until public launch,
 use Claude Code with the local `mellodifai mcp` stdio bridge below.
 
 ### ChatGPT (web)
