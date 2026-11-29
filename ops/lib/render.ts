@@ -98,8 +98,12 @@ export function renderConfig(
   // Never inherit an external sender into a fake/test environment.
   if (values.smtp === "catcher") delete table(auth, "email").smtp;
   else table(auth, "email").smtp = { ...PRODUCTION_SMTP };
-  table(table(table(auth, "email"), "template"), "magic_link").content_path =
-    "./compose/templates/magic_link.html";
+  const templates = table(table(auth, "email"), "template");
+  for (const kind of ["magic_link", "confirmation"]) {
+    if (templates[kind])
+      table(templates, kind).content_path =
+        "./compose/templates/magic_link.html";
+  }
   return stringify(config);
 }
 
