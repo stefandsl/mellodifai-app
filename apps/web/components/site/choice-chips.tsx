@@ -1,8 +1,17 @@
+import { Kbd } from "@astryxdesign/core/Kbd";
+import { VStack } from "@astryxdesign/core/VStack";
 import { Brand } from "@/components/site/brand";
 import type { SiteLang } from "@/lib/site/copy";
 import { href } from "@/lib/site/nav";
 import { WELCOME_CHOICES, welcomeCopy } from "@/lib/site/welcome";
-import { SiteButtonLink } from "@/src/site-primitives";
+import {
+  SiteButton,
+  SiteButtonLink,
+  SiteHeading,
+  SiteLink,
+  SiteRadioInput,
+  SiteText,
+} from "@/src/site-primitives";
 
 export function WelcomePage({
   lang,
@@ -13,12 +22,12 @@ export function WelcomePage({
 }) {
   const c = welcomeCopy[lang];
   return (
-    <div className="site welcome">
+    <VStack className="site welcome">
       <header className="welcome-bar">
         <Brand label="MellodifAI" />
-        <span className="welcome-avatar" aria-hidden="true">
+        <SiteText className="welcome-avatar" aria-hidden="true">
           ♪
-        </span>
+        </SiteText>
       </header>
       <main
         id="main"
@@ -27,62 +36,88 @@ export function WelcomePage({
       >
         {ready ? (
           <>
-            <h1>
+            <SiteHeading justify="center" level={1}>
               {c.ready}
-              <span data-welcome-name="true" />
-            </h1>
-            <p>{c.detail}</p>
+              <SiteText data-welcome-name="true" />
+            </SiteHeading>
+            <SiteText as="p" justify="center">
+              {c.detail}
+            </SiteText>
             <SiteButtonLink
               href={href("start")}
               label={c.start}
               variant="primary"
             />
             <aside className="welcome-card">
-              <a href={href("desktop")}>{c.desktop}</a>
-              <p>{c.desktopDetail}</p>
+              <SiteLink href={href("desktop")}>{c.desktop}</SiteLink>
+              <SiteText as="p" justify="center">
+                {c.desktopDetail}
+              </SiteText>
             </aside>
           </>
         ) : (
           <>
-            <p>{c.intro}</p>
-            <h1 id="question">{c.question}</h1>
+            <SiteText as="p" justify="center">
+              {c.intro}
+            </SiteText>
+            <SiteHeading justify="center" level={1} id="question">
+              {c.question}
+            </SiteHeading>
             <form method="post" action="/welcome">
               <fieldset aria-labelledby="question" className="welcome-choices">
                 {WELCOME_CHOICES.map((choice) => (
-                  <label key={choice.id}>
-                    <input
-                      type="radio"
+                  <SiteText as="label" color="inherit" key={choice.id}>
+                    <SiteRadioInput
                       name="answer"
                       value={choice.id}
                       required
                       data-choice={choice.id}
                     />
-                    <span aria-hidden="true">{choice.icon}</span> {choice[lang]}
-                  </label>
+                    <SiteText aria-hidden="true">{choice.icon}</SiteText>{" "}
+                    {choice[lang]}
+                  </SiteText>
                 ))}
               </fieldset>
-              <p role="status" className="welcome-status"></p>
+              <SiteText
+                as="p"
+                justify="center"
+                role="status"
+                className="welcome-status"
+                data-welcome-status="true"
+              ></SiteText>
               <nav className="welcome-actions" aria-label={c.intro}>
-                <a href="/settings">← {c.back}</a>
+                <SiteLink href="/settings">← {c.back}</SiteLink>
                 <noscript>
-                  <button type="submit">{c.next}</button>
+                  <SiteButton type="submit" label={c.next} />
                 </noscript>
-                <button className="welcome-submit" type="submit" disabled>
-                  {c.next} <kbd>↵</kbd>
-                </button>
+                <SiteButton
+                  label={c.next}
+                  variant="primary"
+                  className="welcome-submit"
+                  type="submit"
+                  disabled
+                >
+                  {c.next} <Kbd keys="enter" />
+                </SiteButton>
               </nav>
             </form>
-            <section className="welcome-examples" data-section="examples">
-              <h2>{c.examples}</h2>
+            <VStack
+              as="section"
+              className="welcome-examples"
+              data-section="examples"
+            >
+              <SiteHeading justify="center" level={2}>
+                {c.examples}
+              </SiteHeading>
               <ul>
                 {c.edits.map((edit) => (
                   <li key={edit}>{edit}</li>
                 ))}
               </ul>
-            </section>
+            </VStack>
           </>
         )}
       </main>
-    </div>
+    </VStack>
   );
 }

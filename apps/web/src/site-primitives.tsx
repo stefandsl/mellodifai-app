@@ -537,6 +537,14 @@ export function SiteButtonLink({
   );
 }
 
+// Native radio semantics survive the static render, including label activation,
+// arrow-key navigation and submission before the island loads.
+export function SiteRadioInput(
+  props: Omit<React.InputHTMLAttributes<HTMLInputElement>, "type">,
+) {
+  return <input {...props} type="radio" />;
+}
+
 export type SiteButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   label: string;
   variant?: keyof typeof BUTTON_VARIANTS;

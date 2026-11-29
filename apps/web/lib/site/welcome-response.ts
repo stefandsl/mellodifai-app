@@ -72,8 +72,8 @@ export async function welcomeRequest(request: NextRequest, ready = false) {
     );
   if (status !== 200)
     html = html.replace(
-      'class="welcome-status">',
-      `class="welcome-status">${welcomeCopy[lang].error}`,
+      /(<[^>]+data-welcome-status="true"[^>]*>)/u,
+      `$1${welcomeCopy[lang].error}`,
     );
   if (ready) {
     const name = user.user_metadata.first_name ?? user.user_metadata.full_name;
@@ -85,8 +85,8 @@ export async function welcomeRequest(request: NextRequest, ready = false) {
         .replaceAll(">", "&gt;");
       if (safe)
         html = html.replace(
-          'data-welcome-name="true">',
-          () => `data-welcome-name="true">, ${safe}`,
+          /(<[^>]+data-welcome-name="true"[^>]*>)/u,
+          (tag) => `${tag}, ${safe}`,
         );
     }
   }

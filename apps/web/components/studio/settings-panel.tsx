@@ -64,9 +64,9 @@ export function SettingsPanel({
         </Row>
       )}
       <Row label={welcomeCopy[lang].settings}>
-        <Link href="/welcome" className="underline">
+        <a href="/welcome" className="underline">
           {welcomeChoice(welcomeAnswer)?.[lang] ?? welcomeCopy[lang].question}
-        </Link>
+        </a>
       </Row>
       <Row label={st(lang, "settings.language")}>
         <Segmented
