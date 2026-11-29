@@ -2,6 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { type NextRequest, NextResponse } from "next/server";
 import { redirectUrl, safeNext } from "@/lib/redirect-url";
 import { isRemote } from "@/lib/remote";
+import { publicSiteEnabled } from "../../ops/lib/public-site";
 
 export async function proxy(request: NextRequest) {
   const code = request.nextUrl.searchParams.get("code");
@@ -46,8 +47,14 @@ export async function proxy(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
   // The public home page is for visitors; a signed-in user goes on to the studio.
-  if (user && pathname === "/" && request.method === "GET") {
+  if (
+    pathname === "/" &&
+    (request.method === "GET" || request.method === "HEAD") &&
+    (user || !publicSiteEnabled())
+  ) {
     const studio = NextResponse.redirect(redirectUrl(request, "/create"));
+    studio.headers.set("Cache-Control", "private, no-store");
+    studio.headers.set("Vary", "Cookie");
     for (const cookie of response.cookies.getAll()) studio.cookies.set(cookie);
     return studio;
   }

@@ -8,6 +8,31 @@ import { isIP } from "node:net";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { publicSiteEnabled } from "./lib/public-site.js";
+
+const publicPages = new Set([
+  "/",
+  "/recipes",
+  "/recipes.md",
+  "/pricing",
+  "/agents",
+  "/desktop",
+  "/changelog",
+  "/robots.txt",
+  "/llms.txt",
+  "/sitemap.xml",
+  "/brand/mellodifai-logo.png",
+]);
+
+function publicSiteRead(method: string | undefined, path: string): boolean {
+  return (
+    (method === "GET" || method === "HEAD") &&
+    publicSiteEnabled() &&
+    (publicPages.has(path) ||
+      /^\/recipes\/[a-z0-9]+(?:-[a-z0-9]+)*(?:\/try)?$/u.test(path) ||
+      path.startsWith("/site/"))
+  );
+}
 
 const nextPaths = new Set([
   "/api/mcp",
@@ -104,6 +129,7 @@ export function createEdgeProxy(opts: {
               /^\/site\/(?:islands\/auth\.[0-9a-f]{12}\.js|styles\/fonts\.[0-9a-f]{12}\.css|fonts\/[a-z0-9-]+\.woff2|brand-mark\.png)$/u.test(
                 path,
               )) ||
+            publicSiteRead(req.method, path) ||
             path.startsWith("/api/v1/") ||
             path.startsWith("/_next/static/")
           ? next

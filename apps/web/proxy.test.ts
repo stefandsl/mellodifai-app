@@ -114,3 +114,12 @@ it("keeps a signed-in user on pages other than the home page", async () => {
   );
   expect(response.headers.get("location")).toBeNull();
 });
+
+it("restores the studio entry point for visitors on rollback", async () => {
+  vi.stubEnv("MDF_PUBLIC_SITE", "0");
+  const response = await proxy(new NextRequest("http://127.0.0.1:3000/"));
+  expect(new URL(response.headers.get("location") ?? "x:").pathname).toBe(
+    "/create",
+  );
+  expect(response.headers.get("cache-control")).toContain("private");
+});

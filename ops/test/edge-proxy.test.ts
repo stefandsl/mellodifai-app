@@ -255,16 +255,35 @@ it("Next-Action on /api/v1 is refused", async () => {
   }
 });
 
+it("only forwards public site reads while the site is enabled", async () => {
+  try {
+    for (const enabled of ["1", "0"]) {
+      vi.stubEnv("MDF_PUBLIC_SITE", enabled);
+      for (const path of [
+        "/",
+        "/pricing",
+        "/recipes/song",
+        "/robots.txt",
+        "/site/brand-mark.png",
+      ]) {
+        for (const method of ["GET", "HEAD"]) {
+          expect((await send(path, {}, method)).status, path).toBe(
+            enabled === "1" ? 200 : 404,
+          );
+        }
+        expect((await send(path, {}, "POST")).status).toBe(404);
+      }
+    }
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
 it("local mode routes UI destinations to Next while production denies them", async () => {
   const local = await ready(
     createEdgeProxy({ listen: 0, next, auth, mode: "local" }),
   );
-  for (const path of [
-    "/create",
-    "/library",
-    "/",
-    "/_next/data/build/create.json",
-  ]) {
+  for (const path of ["/create", "/library", "/_next/data/build/create.json"]) {
     expect((await send(path)).status, path).toBe(404);
     const result = await send(path, {}, "GET", "", local);
     expect(result.status, path).toBe(200);
@@ -331,7 +350,6 @@ it("/rest/v1 and /_next/data return 404", async () => {
     "/rest/v1/songs",
     "/_next/data",
     "/_next/data/build/login.json",
-    "/",
     "/library",
     "/auth/v1/token",
     "/storage/v1/file",
