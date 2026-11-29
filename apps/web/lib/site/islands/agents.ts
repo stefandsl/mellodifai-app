@@ -11,7 +11,8 @@ import { initFaq } from "./faq";
 import { initShell } from "./shell";
 
 export const AGENT_THUMB_DURATION_MS = 220;
-const COPY_RESET_MS = 1800;
+
+import { createStatusAnnouncer, initCopyBoxes } from "./copy-box";
 
 type AgentStepPayload = {
   title: string;
@@ -112,34 +113,6 @@ function setButtonLabel(button: Element | null, text: string): void {
   ) {
     button.setAttribute("aria-label", text);
   }
-}
-
-function createStatusAnnouncer() {
-  let pendingRaf: number | null = null;
-  const announce = (message: string) => {
-    const region = document.querySelector<HTMLElement>(
-      '[data-agents-status="true"]',
-    );
-    if (!region) return;
-    if (pendingRaf !== null) {
-      cancelAnimationFrame(pendingRaf);
-      pendingRaf = null;
-    }
-    // Clear then write on the next frame so repeated identical actions re-announce
-    // while keeping the SSR role="status" / aria-live="polite" attributes intact.
-    region.textContent = "";
-    pendingRaf = requestAnimationFrame(() => {
-      pendingRaf = null;
-      region.textContent = message;
-    });
-  };
-  const destroy = () => {
-    if (pendingRaf !== null) {
-      cancelAnimationFrame(pendingRaf);
-      pendingRaf = null;
-    }
-  };
-  return { announce, destroy };
 }
 
 function createSwitchController(
@@ -379,42 +352,6 @@ function createSwitchController(
   };
 }
 
-async function copyTextToClipboard(text: string): Promise<boolean> {
-  if (!text) return false;
-  if (
-    typeof navigator !== "undefined" &&
-    navigator.clipboard &&
-    typeof navigator.clipboard.writeText === "function"
-  ) {
-    try {
-      await navigator.clipboard.writeText(text);
-      return true;
-    } catch {
-      // Fall through to execCommand fallback.
-    }
-  }
-  try {
-    const area = document.createElement("textarea");
-    area.value = text;
-    area.readOnly = true;
-    area.setAttribute("aria-hidden", "true");
-    area.style.position = "fixed";
-    area.style.top = "0";
-    area.style.left = "0";
-    area.style.opacity = "0";
-    area.style.pointerEvents = "none";
-    document.body.appendChild(area);
-    area.select();
-    const ok =
-      typeof document.execCommand === "function" &&
-      document.execCommand("copy");
-    area.remove();
-    return ok;
-  } catch {
-    return false;
-  }
-}
-
 function readAgentsData(): AgentsIslandData | null {
   const el = document.getElementById("site-agents-data");
   if (!el?.textContent) return null;
@@ -437,7 +374,7 @@ export function initAgents(): () => void {
   }
 
   const cleanups: Array<() => void> = [stopFaq];
-  const status = createStatusAnnouncer();
+  const status = createStatusAnnouncer("[data-agents-status]");
   cleanups.push(status.destroy);
 
   const initialAgent = parseAgentParam(
@@ -469,56 +406,9 @@ export function initAgents(): () => void {
   );
 
   // Copy buttons (step boxes + prompt composer bar)
-  const copyResetTimers = new WeakMap<
-    HTMLButtonElement,
-    ReturnType<typeof setTimeout>
-  >();
-  const resetCopyButtons = () => {
-    for (const btn of document.querySelectorAll<HTMLButtonElement>(
-      '[data-copy-button="true"]',
-    )) {
-      const prev = copyResetTimers.get(btn);
-      if (prev) {
-        clearTimeout(prev);
-        copyResetTimers.delete(btn);
-      }
-      btn.removeAttribute("data-copied");
-      setButtonLabel(btn, data.copy.copyButton);
-    }
-  };
-  cleanups.push(resetCopyButtons);
-
-  const onCopyClick = (event: MouseEvent) => {
-    const target = event.currentTarget as HTMLButtonElement | null;
-    if (!target) return;
-    const text = target.getAttribute("data-copy-text") ?? "";
-    const label =
-      target.getAttribute("data-copy-label") ?? data.copy.copyButton;
-    void copyTextToClipboard(text).then((ok) => {
-      if (ok) {
-        const prev = copyResetTimers.get(target);
-        if (prev) clearTimeout(prev);
-        target.setAttribute("data-copied", "true");
-        setButtonLabel(target, data.copy.copiedButton);
-        status.announce(data.copy.copyStatus.replace("{label}", label));
-        const timer = setTimeout(() => {
-          copyResetTimers.delete(target);
-          target.removeAttribute("data-copied");
-          setButtonLabel(target, data.copy.copyButton);
-        }, COPY_RESET_MS);
-        copyResetTimers.set(target, timer);
-      } else {
-        status.announce(data.copy.copyFailed);
-      }
-    });
-  };
-
-  for (const btn of document.querySelectorAll<HTMLButtonElement>(
-    '[data-copy-button="true"]',
-  )) {
-    btn.addEventListener("click", onCopyClick);
-    cleanups.push(() => btn.removeEventListener("click", onCopyClick));
-  }
+  const boxes = initCopyBoxes({ copy: data.copy, announce: status.announce });
+  const resetCopyButtons = boxes.resetAll;
+  cleanups.push(boxes.destroy);
 
   // Update DOM to reflect selected agent
   const renderAgent = (

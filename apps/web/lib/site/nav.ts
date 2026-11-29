@@ -13,7 +13,7 @@ export const ROUTES = {
   agents: { route: "/agents", built: true, fallback: "/#agents" },
   plans: { route: "/pricing", built: true, fallback: "/#plans" },
   changelog: { route: "/changelog", built: true, fallback: "/#steps" },
-  guides: { route: "/learn", built: false, fallback: "/#features" },
+  guides: { route: "/learn", built: true, fallback: "/#features" },
   support: { route: "/support", built: false, fallback: "/#faq" },
   privacy: { route: "/privacy", built: true, fallback: "/#faq" },
   terms: { route: "/terms", built: true, fallback: "/#faq" },
@@ -65,6 +65,10 @@ export function recipeTryHref(slug: string): string {
 
 export function recipeStartHref(slug: string): string {
   return `/create?recipe=${encodeURIComponent(slug)}`;
+}
+
+export function guideHref(slug: string): string {
+  return `/learn/${encodeURIComponent(slug)}`;
 }
 
 // Header order: songbook, desktop, agents (menu), plans, what's new.

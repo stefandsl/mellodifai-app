@@ -223,6 +223,8 @@ export function initShowcaseMarquee(): () => void {
     window.addEventListener("pointerup", onPointerReset);
     window.addEventListener("mouseup", onPointerReset);
     window.addEventListener("pointercancel", onPointerReset);
+    window.addEventListener("contextmenu", onPointerReset);
+    window.addEventListener("dragend", onPointerReset);
     window.addEventListener("blur", onPointerReset);
     window.addEventListener("keydown", onPointerReset);
     viewport.addEventListener("focusin", onFocusIn);
@@ -251,6 +253,8 @@ export function initShowcaseMarquee(): () => void {
       window.removeEventListener("pointerup", onPointerReset);
       window.removeEventListener("mouseup", onPointerReset);
       window.removeEventListener("pointercancel", onPointerReset);
+      window.removeEventListener("contextmenu", onPointerReset);
+      window.removeEventListener("dragend", onPointerReset);
       window.removeEventListener("blur", onPointerReset);
       window.removeEventListener("keydown", onPointerReset);
       viewport.removeEventListener("focusin", onFocusIn);

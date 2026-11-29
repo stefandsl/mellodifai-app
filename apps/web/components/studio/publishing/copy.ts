@@ -344,7 +344,7 @@ const en: Record<PublishKey, string> = {
   "via.oauth": "an agent (OAuth)",
 };
 
-const DICT = { it, en } as const;
+export const publishingCopy = { it, en } as const;
 
 export function pt(
   lang: "it" | "en",
@@ -352,8 +352,8 @@ export function pt(
   vars: Record<string, string | number> = {},
 ): string {
   const text =
-    (DICT[lang] as Record<string, string>)[key] ??
-    (DICT.it as Record<string, string>)[key] ??
+    (publishingCopy[lang] as Record<string, string>)[key] ??
+    (publishingCopy.it as Record<string, string>)[key] ??
     key;
   return text.replace(/\{(\w+)\}/gu, (whole, name: string) =>
     name in vars ? String(vars[name]) : whole,

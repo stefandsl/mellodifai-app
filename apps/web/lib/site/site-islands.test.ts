@@ -33,6 +33,7 @@ const {
   HERO_ROTATE_MS,
   initHome,
   initKindsStage,
+  initShowcaseMarquee,
   KIND_STAGE_DESKTOP_QUERY,
   MARQUEE_FOCUS_INSET_PX,
   MARQUEE_SPEED_PX_PER_SEC,
@@ -398,6 +399,40 @@ describe("public site vanilla islands on built static HTML", () => {
       vi.useRealTimers();
     }
   });
+
+  it.each(["pointerup", "contextmenu", "dragend", "blur", "keydown"])(
+    "keeps the marquee still during a press and reveals keyboard focus after %s",
+    (endEvent) => {
+      loadBuiltDocument(homeHtml);
+      const row = document.querySelector<HTMLElement>('[data-marquee-row="0"]');
+      const track = row?.querySelector<HTMLElement>("[data-marquee-track]");
+      const link =
+        track?.querySelector<HTMLAnchorElement>(".site-show__card a");
+      if (!row || !track || !link) throw new Error("Missing showcase card");
+      Object.defineProperty(row, "clientWidth", { value: 600 });
+      vi.spyOn(link, "matches").mockImplementation(
+        (s) => s === ":focus-visible",
+      );
+
+      const stop = initShowcaseMarquee();
+      try {
+        const initial = track.style.transform;
+        link.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+        link.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+        expect(track.style.transform).toBe(initial);
+
+        link.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+        const target = endEvent === "blur" ? window : link;
+        target.dispatchEvent(new Event(endEvent, { bubbles: true }));
+        link.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+        expect(track.style.transform).toBe(
+          `translate3d(${MARQUEE_FOCUS_INSET_PX.toFixed(2)}px, 0, 0)`,
+        );
+      } finally {
+        stop();
+      }
+    },
+  );
 
   it("home islands (motion enabled): rotates title every 6.0 s, moves marquee at 32 px/s with hover/focus pause, and steps feature reels every 5.0 s with hover pause", () => {
     vi.useFakeTimers();

@@ -25,11 +25,12 @@ export type ClipPlayerProps = {
   isVideo: boolean;
   estimatedSeconds: number;
   copy: SiteCopy["recipeDetail"]["player"];
+  priority?: boolean;
 };
 
 // Server-rendered clip player with custom accessible controls and ambient glow.
 // Never autoplays, never emits sound before an explicit click, and preloads nothing until play.
-// The vanilla island (lib/site/islands/recipe-detail.ts) wires play/pause, seek, speed,
+// The vanilla island (lib/site/islands/clip-player.ts) wires play/pause, seek, speed,
 // mute/volume, fullscreen, and keyboard controls after mount.
 export function ClipPlayer({
   slug,
@@ -40,6 +41,7 @@ export function ClipPlayer({
   isVideo,
   estimatedSeconds,
   copy,
+  priority = true,
 }: ClipPlayerProps) {
   const initialDurationLabel = formatClipTime(0);
   const playerConfig = JSON.stringify({
@@ -82,8 +84,9 @@ export function ClipPlayer({
             alt={title}
             fill
             unoptimized
-            priority
-            fetchPriority="high"
+            priority={priority}
+            fetchPriority={priority ? "high" : undefined}
+            loading={priority ? undefined : "lazy"}
             sizes={CLIP_HERO_IMAGE_SIZES}
             className="site-clip__poster"
             data-clip-poster="true"

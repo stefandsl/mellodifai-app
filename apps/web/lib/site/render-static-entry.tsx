@@ -28,6 +28,8 @@ import {
   VolumeGlyph,
   VolumeMuteGlyph,
 } from "@/components/site/icons";
+import { LearnArticle } from "@/components/site/learn-article";
+import { LearnIndex } from "@/components/site/learn-index";
 import { drafts, LegalPage } from "@/components/site/legal-page";
 import { NotFoundBody } from "@/components/site/not-found-body";
 import { PricingPlans } from "@/components/site/pricing-plans";
@@ -60,6 +62,7 @@ import {
 import { getRecipeTestFixture } from "@/lib/site/recipes.fixture";
 import { SiteHeading, SiteIcon, SiteLink } from "@/src/site-primitives";
 import fixtures from "./editor-fixtures.json";
+import { getFeaturedGuide, getPublishedGuides } from "./learn";
 import { buildMinifiedFontsCss, buildMinifiedPageCss } from "./site-static-css";
 
 export type StaticAssetUrls = {
@@ -71,6 +74,7 @@ export type StaticAssetUrls = {
     recipes: string;
     "recipe-detail": string;
     changelog: string;
+    learn: string;
     agents: string;
     auth: string;
     document: string;
@@ -86,6 +90,7 @@ const DEFAULT_ASSET_URLS: StaticAssetUrls = {
     recipes: "/site/islands/recipes.js",
     "recipe-detail": "/site/islands/recipe-detail.js",
     changelog: "/site/islands/changelog.js",
+    learn: "/site/islands/learn.js",
     auth: "/site/islands/auth.js",
     agents: "/site/islands/agents.js",
     document: "/site/islands/document.js",
@@ -175,6 +180,7 @@ function renderDocument(options: {
     | "recipe-detail"
     | "legal"
     | "changelog"
+    | "learn"
     | "auth"
     | "agents"
     | "not-found";
@@ -691,6 +697,50 @@ export function renderAllStaticPages(
   const publishedRecipes = getPublishedRecipes();
 
   for (const lang of ["en", "it"] as const) {
+    const guides = getPublishedGuides(lang);
+    const copy = SITE_COPY[lang];
+    const shared = {
+      lang,
+      page: "learn" as const,
+      fontsUrl: assets.fontsUrl,
+      scripts: [assets.islandUrls.learn],
+      extraBodyTail:
+        renderRecipeDetailTemplates() +
+        `<script type="application/json" id="learn-copy">${safeJsonForScript({
+          copyButton: copy.learn.copyButton,
+          copiedButton: copy.learn.copiedButton,
+          copyStatus: copy.learn.copyStatus,
+          copyFailed: copy.learn.copyFailed,
+        })}</script>`,
+    };
+    pages[`learn-${lang}.html`] = renderDocument({
+      ...shared,
+      ...copy.learn.meta,
+      customBody: (
+        <LearnIndex
+          guides={guides}
+          copy={copy}
+          lang={lang}
+          featuredCoverSrc={coverToDataUri(getFeaturedGuide(guides).heroCover)}
+        />
+      ),
+    }).html;
+    for (const guide of guides) {
+      pages[`guide-${guide.slug}-${lang}.html`] = renderDocument({
+        ...shared,
+        title: guide.title[lang],
+        description: guide.summary[lang],
+        customBody: (
+          <LearnArticle
+            guides={guides}
+            guide={guide}
+            copy={copy}
+            lang={lang}
+            heroCoverSrc={coverToDataUri(guide.heroCover)}
+          />
+        ),
+      }).html;
+    }
     const covers = [
       "late-night-lofi",
       "indie-duet-take",

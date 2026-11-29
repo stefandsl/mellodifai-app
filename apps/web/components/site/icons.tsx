@@ -183,3 +183,23 @@ export function MonitorGlyph(props: SVGProps<SVGSVGElement>) {
     </svg>
   );
 }
+
+export function BookGlyph(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg aria-hidden="true" {...base} {...props}>
+      <path d="M3 3.75h3.75A1.75 1.75 0 0 1 8.5 5.5v7.25a1.25 1.25 0 0 0-1.25-1.25H3z" />
+      <path d="M13 3.75H9.25A1.75 1.75 0 0 0 7.5 5.5v7.25a1.25 1.25 0 0 1 1.25-1.25H13z" />
+    </svg>
+  );
+}
+
+export function SlidersGlyph(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg aria-hidden="true" {...base} {...props}>
+      <path d="M3 4.5h10M3 8h10M3 11.5h10" />
+      <circle cx="6" cy="4.5" r="1.25" fill="currentColor" />
+      <circle cx="10.5" cy="8" r="1.25" fill="currentColor" />
+      <circle cx="5.5" cy="11.5" r="1.25" fill="currentColor" />
+    </svg>
+  );
+}

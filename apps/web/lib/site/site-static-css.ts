@@ -624,6 +624,7 @@ export function buildMinifiedPageCss(options: {
     | "recipe-detail"
     | "legal"
     | "changelog"
+    | "learn"
     | "auth"
     | "agents"
     | "not-found";
@@ -706,10 +707,15 @@ export function buildMinifiedPageCss(options: {
       "utf8",
     );
   } else if (options.page === "recipe-detail") {
-    extraPageCss = fs.readFileSync(
+    const clipCss = fs.readFileSync(
+      path.join(WEB_DIR, "components/site/clip-player.css"),
+      "utf8",
+    );
+    const detailCss = fs.readFileSync(
       path.join(WEB_DIR, "components/site/recipe-detail.css"),
       "utf8",
     );
+    extraPageCss = `${clipCss}\n${detailCss}`;
   } else if (options.page === "legal") {
     extraPageCss = fs.readFileSync(
       path.join(WEB_DIR, "components/site/legal.css"),
@@ -720,6 +726,15 @@ export function buildMinifiedPageCss(options: {
       path.join(WEB_DIR, "components/site/changelog.css"),
       "utf8",
     );
+  } else if (options.page === "learn") {
+    extraPageCss = ["learn", "copy-box", "clip-player"]
+      .map((name) =>
+        fs.readFileSync(
+          path.join(WEB_DIR, "components/site", name + ".css"),
+          "utf8",
+        ),
+      )
+      .join("\n");
   } else if (options.page === "auth") {
     extraPageCss = fs.readFileSync(
       path.join(WEB_DIR, "components/site/auth.css"),

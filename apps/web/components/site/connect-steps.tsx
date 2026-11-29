@@ -3,7 +3,6 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { type AgentProfile, REPO_AGENTS_DOCS_URL } from "@/lib/site/agents";
 import type { SiteCopy } from "@/lib/site/copy";
 import {
-  SiteButton,
   SiteButtonLink,
   SiteHeading,
   SiteIcon,
@@ -11,7 +10,8 @@ import {
   SiteText,
 } from "@/src/site-primitives";
 import { AgentSwitch } from "./agent-switch";
-import { ArrowGlyph, CopyGlyph, TerminalGlyph } from "./icons";
+import { CopyBox } from "./copy-box";
+import { ArrowGlyph, TerminalGlyph } from "./icons";
 import { StepCard } from "./step-card";
 
 function StepVisual({
@@ -134,43 +134,16 @@ export function ConnectSteps({
                     >
                       {step.docLabel ?? ""}
                     </SiteLink>
-                    <VStack
-                      className="site-copy-box"
-                      gap={2}
-                      data-step-copy-box={String(i)}
+                    <CopyBox
+                      text={step.copyText ?? ""}
+                      copyLabel={step.copyLabel ?? copy.copyButton}
+                      buttonText={copy.copyButton}
+                      kind={step.copyKind ?? "cli"}
+                      boxAttr={String(i)}
+                      codeAttr={String(i)}
+                      btnAttr={String(i)}
                       hidden={!hasCopy}
-                    >
-                      <VStack className="site-copy-box__code-wrap">
-                        <code
-                          className="site-copy-box__code"
-                          data-step-copy-code={String(i)}
-                        >
-                          {step.copyText ?? ""}
-                        </code>
-                      </VStack>
-                      <SiteButton
-                        label={step.copyLabel ?? copy.copyButton}
-                        variant="secondary"
-                        size="sm"
-                        className="site-copy-box__btn"
-                        icon={
-                          <SiteIcon
-                            icon={CopyGlyph}
-                            size="sm"
-                            color="inherit"
-                          />
-                        }
-                        data-copy-button="true"
-                        data-step-copy-btn={String(i)}
-                        data-copy-text={step.copyText ?? ""}
-                        data-copy-label={step.copyLabel ?? copy.copyButton}
-                        data-copy-kind={step.copyKind ?? "cli"}
-                      >
-                        <SiteText color="inherit" data-btn-label="true">
-                          {copy.copyButton}
-                        </SiteText>
-                      </SiteButton>
-                    </VStack>
+                    />
                   </VStack>
                 }
               />
