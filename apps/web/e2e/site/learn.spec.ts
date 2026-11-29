@@ -156,6 +156,9 @@ for (const width of [1440, 1024, 390]) {
       const second = nav.locator("[data-docs-heading-link]").nth(1);
       await second.press("Enter");
       await expect(second).toHaveAttribute("aria-current", "location");
+      const target = await second.evaluate((el: HTMLAnchorElement) => el.hash);
+      expect(new URL(page.url()).hash).toBe(target);
+      await expect(page.locator(target)).toBeFocused();
       await page.evaluate(() =>
         window.scrollTo(0, document.documentElement.scrollHeight),
       );

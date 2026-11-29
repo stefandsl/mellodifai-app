@@ -17,8 +17,8 @@ intimate acoustic folk, close-mic female vocal, gentle fingerpicked guitar, warm
 
 Apri gli stem di un brano completato e seleziona **Separa le tracce**. Durante l'elaborazione apri **Dettagli tecnici** per leggere i progressi.
 
-1. Usa **Riproduci il mix** per avviare la riproduzione.
-2. Sulla riga **Voce** usa **Solo** per isolare la voce oppure **Muto** per sentire la base.
+1. Premi l'icona a forma di triangolo per avviare il mix.
+2. Sulla riga **Voce** premi il pulsante S per isolare la voce oppure il pulsante M per sentire la base.
 3. Con **Tutte le tracce** riporti tutte e quattro le tracce nel mix.
 
 :::cards

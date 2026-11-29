@@ -23,6 +23,27 @@ function labels(text: string) {
   );
 }
 
+const unmarkedControl =
+  /\b(?:[Cc]lick|[Pp]ress|[Ss]elect|[Uu]se|[Cc]hoose|[Ss]eleziona|[Uu]sa|[Ss]cegli|[Pp]remi|[Cc]licca)\s+\p{Lu}/u;
+
+it.each([
+  "Click",
+  "Press",
+  "Select",
+  "Use",
+  "Choose",
+  "Clicca",
+  "Premi",
+  "Seleziona",
+  "Usa",
+  "Scegli",
+])("detects an unmarked control after %s", (verb) => {
+  for (const form of [verb, verb.toLowerCase()]) {
+    expect(`${form} Invented`).toMatch(unmarkedControl);
+    expect(`${form} **Invented**`).not.toMatch(unmarkedControl);
+  }
+});
+
 const dir = defaultLearnContentDir();
 for (const file of readdirSync(dir).filter((name) => name.endsWith(".md"))) {
   const lang = file.endsWith(".it.md") ? "it" : "en";
@@ -35,9 +56,7 @@ for (const file of readdirSync(dir).filter((name) => name.endsWith(".md"))) {
   it(`checks every marked studio label in ${file} against ${lang} copy`, () => {
     for (const label of labels(text))
       expect(dictionary, `${file}: ${label}`).toContain(label);
-    expect(text).not.toMatch(
-      /\b(?:[Cc]lick|[Pp]ress|[Pp]remi|[Cc]licca)\s+\p{Lu}/gu,
-    );
+    expect(text).not.toMatch(unmarkedControl);
   });
 }
 it("recognizes bold and quoted labels without treating apostrophes as controls", () => {
@@ -73,6 +92,24 @@ for (const lang of ["en", "it"] as const) {
     ]);
     expect(lastSection).toMatch(
       lang === "it" ? /in coda/u : /queues generation/u,
+    );
+  });
+
+  it(`describes the visible mixer buttons in ${lang}`, () => {
+    const file = lang === "it" ? "voice-and-stems.it.md" : "voice-and-stems.md";
+    const text = prose(readFileSync(join(dir, file), "utf8"));
+    expect(text).toMatch(
+      lang === "it" ? /icona.*triangolo/iu : /triangular play icon/iu,
+    );
+    expect(text).toMatch(
+      lang === "it"
+        ? /pulsante S .*isolare la voce/u
+        : /S button .*hear the voice alone/u,
+    );
+    expect(text).toMatch(
+      lang === "it"
+        ? /pulsante M .*sentire la base/u
+        : /M button .*hear the backing/u,
     );
   });
 

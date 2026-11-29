@@ -19,14 +19,8 @@ export function initGuideNavigation() {
   let headingMargin = 0;
   let current = -1;
   let end = Infinity;
-  function update() {
-    if (document.hidden || !headings.length) return;
-    const position = window.scrollY + headingMargin + 1;
-    let index = 0;
-    while (index + 1 < offsets.length && offsets[index + 1] <= position)
-      index++;
-    if (window.scrollY > 0 && window.scrollY >= end - 1)
-      index = headings.length - 1;
+  let selectedAt: number | undefined;
+  function markCurrent(index: number) {
     if (index === current) return;
     current = index;
     for (const link of links) {
@@ -36,6 +30,18 @@ export function initGuideNavigation() {
         link.removeAttribute("aria-current");
       }
     }
+  }
+  function update() {
+    if (document.hidden || !headings.length) return;
+    if (window.scrollY === selectedAt) return;
+    selectedAt = undefined;
+    const position = window.scrollY + headingMargin + 1;
+    let index = 0;
+    while (index + 1 < offsets.length && offsets[index + 1] <= position)
+      index++;
+    if (window.scrollY > 0 && window.scrollY >= end - 1)
+      index = headings.length - 1;
+    markCurrent(index);
   }
   function measure() {
     if (signal.aborted || document.hidden) return;
@@ -63,12 +69,45 @@ export function initGuideNavigation() {
     if (open) drawer.querySelector<HTMLElement>("button")?.focus();
     else toggle.focus();
   }
+  for (const link of links) {
+    link.addEventListener(
+      "click",
+      (event) => {
+        if (
+          event.defaultPrevented ||
+          event.button !== 0 ||
+          event.metaKey ||
+          event.ctrlKey ||
+          event.shiftKey ||
+          event.altKey
+        )
+          return;
+        const index = headings.findIndex(
+          (heading) => heading.id === link.dataset.docsHeadingLink,
+        );
+        if (index < 0) return;
+        event.preventDefault();
+        if (location.hash !== link.hash) history.pushState(null, "", link.hash);
+        if (drawer?.contains(link)) openDrawer(false);
+        const heading = headings[index];
+        heading.focus({ preventScroll: true });
+        // Complete the jump once. WebKit can replay a native fragment scroll
+        // when the deferred fonts arrive, overriding the reader's next scroll.
+        heading.scrollIntoView({ block: "start", behavior: "instant" });
+        measure();
+        selectedAt = window.scrollY;
+        markCurrent(index);
+      },
+      { signal },
+    );
+  }
   toggle?.addEventListener("click", () => openDrawer(Boolean(drawer?.hidden)), {
     signal,
   });
   drawer?.addEventListener(
     "click",
     (e) => {
+      if (e.defaultPrevented) return;
       const el = e.target instanceof Element ? e.target : null;
       const anchor = el?.closest<HTMLAnchorElement>("a");
       if (anchor || el?.closest("[data-docs-drawer-close]")) {

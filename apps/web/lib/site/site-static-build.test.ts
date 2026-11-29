@@ -342,13 +342,13 @@ describe("buildSiteStatic prerender pipeline", () => {
                   ? result.islandUrls.learn
                   : /^(privacy|terms)-/u.test(page)
                     ? result.islandUrls.document
-                  : page.startsWith("agents-")
-                    ? result.islandUrls.agents
-                    : page.startsWith("recipe-")
-                      ? result.islandUrls["recipe-detail"]
-                      : page.startsWith("not-found-")
-                        ? null
-                        : result.islandUrls.recipes;
+                    : page.startsWith("agents-")
+                      ? result.islandUrls.agents
+                      : page.startsWith("recipe-")
+                        ? result.islandUrls["recipe-detail"]
+                        : page.startsWith("not-found-")
+                          ? null
+                          : result.islandUrls.recipes;
         if (expectedIsland) {
           expect(html, page).toContain(expectedIsland);
         }

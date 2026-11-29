@@ -32,8 +32,8 @@ intimate acoustic folk, close-mic female vocal, gentle fingerpicked guitar, warm
 
 Open the stems view for a finished song. Select **Separate the tracks**. While the job runs, expand **Technical details** to read its progress.
 
-1. Use **Play the mix** to start playback.
-2. On the **Vocals** row, use **Solo** to hear the voice alone or **Mute** to hear the backing.
+1. Press the triangular play icon to start the mix.
+2. On the **Vocals** row, press the S button to hear the voice alone or the M button to hear the backing.
 3. Select **All tracks** to restore the four tracks to the mix.
 
 :::cards
