@@ -14,6 +14,7 @@ const nextPaths = new Set([
   "/.well-known/oauth-protected-resource",
   "/.well-known/oauth-protected-resource/api/mcp",
   "/login",
+  "/signup",
   "/auth/confirm",
   "/consent",
   "/api/health",
@@ -99,6 +100,10 @@ export function createEdgeProxy(opts: {
         ? auth
         : opts.mode === "local" ||
             nextPaths.has(path) ||
+            (req.method === "GET" &&
+              /^\/site\/(?:islands\/auth\.[0-9a-f]{12}\.js|styles\/fonts\.[0-9a-f]{12}\.css|fonts\/[a-z0-9-]+\.woff2|brand-mark\.png)$/u.test(
+                path,
+              )) ||
             path.startsWith("/api/v1/") ||
             path.startsWith("/_next/static/")
           ? next
@@ -126,7 +131,8 @@ export function createEdgeProxy(opts: {
     if (oauth) kinds.push("oauth");
     if (req.method === "POST" && /^\/oauth\/reg\/?$/.test(path))
       kinds.push("registration");
-    if (path === "/login" && req.method === "POST") kinds.push("login");
+    if ((path === "/login" || path === "/signup") && req.method === "POST")
+      kinds.push("login");
     if (path.startsWith("/api/")) kinds.push("api");
     for (const kind of kinds) {
       const { max, windowMs, hits } = limits[kind];

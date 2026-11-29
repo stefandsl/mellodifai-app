@@ -13,6 +13,11 @@ test("saved appearance bootstraps without a browser script error", async ({
   });
   await page.goto("/login");
   await expect(page.getByLabel("Indirizzo email")).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  expect(errors).toEqual([]);
+  await signIn(page);
+  await page.goto("/settings");
+  await expect(page).toHaveURL(/\/settings$/u);
   await expect(page.locator("html")).toHaveClass(/light/);
   await expect(page.locator("html")).toHaveClass(/glass/);
   expect(errors).toEqual([]);

@@ -20,6 +20,7 @@ import {
 } from "../../scripts/build-site-static.mjs";
 import { loadChangelogEntries } from "../../scripts/site-study/changelog-data.mjs";
 import { formatChangelogDate } from "./changelog-types";
+import { ROUTES } from "./nav";
 import {
   renderAllStaticPages,
   renderChangelogStatic,
@@ -251,6 +252,9 @@ describe("buildSiteStatic prerender pipeline", () => {
           "pricing-it.html",
           "desktop-en.html",
           "desktop-it.html",
+          ...["login", "signup", "signup-open"].flatMap((page) =>
+            ["it", "en"].map((lang) => `${page}-${lang}.html`),
+          ),
           "privacy-en.html",
           "privacy-it.html",
           "terms-en.html",
@@ -287,7 +291,7 @@ describe("buildSiteStatic prerender pipeline", () => {
       // Island and fonts filenames are content-hashed.
       expect(result.fontsFile).toMatch(/^fonts\.[0-9a-f]{12}\.css$/u);
       expect(result.fontsUrl).toBe(`/site/styles/${result.fontsFile}`);
-      expect(result.islands).toHaveLength(8);
+      expect(result.islands).toHaveLength(9);
       for (const base of [
         "home",
         "pricing",
@@ -297,6 +301,7 @@ describe("buildSiteStatic prerender pipeline", () => {
         "document",
         "changelog",
         "agents",
+        "auth",
       ] as const) {
         const hashed = result.islandFiles[base];
         expect(hashed).toMatch(
@@ -329,28 +334,55 @@ describe("buildSiteStatic prerender pipeline", () => {
         expect(html, page).not.toContain("data:image/svg+xml");
         expect(html, page).not.toContain("/_next/static/chunks/");
 
-        const expectedIsland = /^(privacy|terms)-/u.test(page)
-          ? result.islandUrls.document
-          : page.startsWith("home-")
-            ? result.islandUrls.home
-            : page.startsWith("pricing-")
-              ? result.islandUrls.pricing
-              : page.startsWith("desktop-")
-                ? result.islandUrls.desktop
-                : page.startsWith("changelog-")
-                  ? result.islandUrls.changelog
-                  : page.startsWith("agents-")
-                    ? result.islandUrls.agents
-                    : page.startsWith("recipe-")
-                      ? result.islandUrls["recipe-detail"]
-                      : page.startsWith("not-found-")
-                        ? null
-                        : result.islandUrls.recipes;
+        const expectedIsland = /^(login|signup)-/u.test(page)
+          ? result.islandUrls.auth
+          : /^(privacy|terms)-/u.test(page)
+            ? result.islandUrls.document
+            : page.startsWith("home-")
+              ? result.islandUrls.home
+              : page.startsWith("pricing-")
+                ? result.islandUrls.pricing
+                : page.startsWith("desktop-")
+                  ? result.islandUrls.desktop
+                  : page.startsWith("changelog-")
+                    ? result.islandUrls.changelog
+                    : page.startsWith("agents-")
+                      ? result.islandUrls.agents
+                      : page.startsWith("recipe-")
+                        ? result.islandUrls["recipe-detail"]
+                        : page.startsWith("not-found-")
+                          ? null
+                          : result.islandUrls.recipes;
         if (expectedIsland) {
           expect(html, page).toContain(expectedIsland);
         }
       }
 
+      for (const lang of ["it", "en"]) {
+        for (const page of ["login", "signup", "signup-open"]) {
+          const html = readFileSync(
+            join(outDir, `${page}-${lang}.html`),
+            "utf8",
+          );
+          const closed = page === "signup";
+          for (const policy of [ROUTES.privacy, ROUTES.terms]) {
+            expect(html.includes(`href="${policy.route}"`)).toBe(policy.built);
+          }
+          expect(html.match(/<form\b/gu) ?? []).toHaveLength(closed ? 0 : 1);
+          // Only email send/verify and the three demo chips are available.
+          expect(html.match(/<button\b/gu) ?? []).toHaveLength(closed ? 3 : 5);
+          if (closed) {
+            expect(html).toContain(
+              lang === "it"
+                ? "Le registrazioni sono chiuse."
+                : "Registration is closed.",
+            );
+          } else {
+            expect(html).toContain('autoComplete="one-time-code"');
+            expect(html).toContain('role="status"');
+          }
+        }
+      }
       const recipesCanvas = readFileSync(
         join(outDir, "recipes-canvas-en.html"),
         "utf8",
@@ -585,6 +617,7 @@ describe("buildSiteStatic prerender pipeline", () => {
         recipes: "/site/islands/recipes.000000000000.js",
         "recipe-detail": "/site/islands/recipe-detail.000000000000.js",
         changelog: "/site/islands/changelog.000000000000.js",
+        auth: "/site/islands/auth.000000000000.js",
         document: "/site/islands/document.000000000000.js",
         agents: "/site/islands/agents.000000000000.js",
       },
