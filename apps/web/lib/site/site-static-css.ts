@@ -621,6 +621,7 @@ export function buildMinifiedPageCss(options: {
     | "desktop"
     | "recipes"
     | "recipe-detail"
+    | "legal"
     | "changelog"
     | "agents"
     | "not-found";
@@ -700,6 +701,11 @@ export function buildMinifiedPageCss(options: {
   } else if (options.page === "recipe-detail") {
     extraPageCss = fs.readFileSync(
       path.join(WEB_DIR, "components/site/recipe-detail.css"),
+      "utf8",
+    );
+  } else if (options.page === "legal") {
+    extraPageCss = fs.readFileSync(
+      path.join(WEB_DIR, "components/site/legal.css"),
       "utf8",
     );
   } else if (options.page === "changelog") {

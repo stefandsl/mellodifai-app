@@ -35,6 +35,7 @@ export const SITE_STATIC_SOURCES = [
   "apps/web/public/site/brand-mark.png",
   "apps/web/public/site/recipes",
   "content/changelog",
+  "content/legal",
   "content/recipes",
   "ops/lib/auth-origins.ts",
   // The whole package, not only recipes/: the prerender bundles its index barrel.

@@ -16,6 +16,10 @@ export const EXPECTED_STATIC_PAGES = [
   "home-it.html",
   "pricing-en.html",
   "pricing-it.html",
+  "privacy-en.html",
+  "privacy-it.html",
+  "terms-en.html",
+  "terms-it.html",
   "desktop-en.html",
   "desktop-it.html",
   "changelog-en.html",
@@ -50,6 +54,7 @@ export const EXPECTED_STATIC_ISLANDS = [
   "recipe-detail",
   "changelog",
   "agents",
+  "document",
 ];
 
 function listPublishedRecipeSlugs() {
@@ -390,7 +395,7 @@ export async function buildSiteStatic(outDir = OUT_DIR, options = {}) {
   let fontsCss = "";
   let fontsFile = "";
   let fontsUrl = "";
-  /** @type {{ home: string; pricing: string; desktop: string; recipes: string; "recipe-detail": string; changelog: string; agents: string }} */
+  /** @type {{ home: string; pricing: string; desktop: string; recipes: string; "recipe-detail": string; changelog: string; agents: string; document: string }} */
   const islandFiles = {
     home: "",
     pricing: "",
@@ -399,8 +404,9 @@ export async function buildSiteStatic(outDir = OUT_DIR, options = {}) {
     "recipe-detail": "",
     changelog: "",
     agents: "",
+    document: "",
   };
-  /** @type {{ home: string; pricing: string; desktop: string; recipes: string; "recipe-detail": string; changelog: string; agents: string }} */
+  /** @type {{ home: string; pricing: string; desktop: string; recipes: string; "recipe-detail": string; changelog: string; agents: string; document: string }} */
   const islandUrls = {
     home: "",
     pricing: "",
@@ -409,6 +415,7 @@ export async function buildSiteStatic(outDir = OUT_DIR, options = {}) {
     "recipe-detail": "",
     changelog: "",
     agents: "",
+    document: "",
   };
 
   try {
@@ -448,7 +455,7 @@ export async function buildSiteStatic(outDir = OUT_DIR, options = {}) {
 
     for (const outputFile of islandBuild.outputFiles) {
       const base =
-        /** @type {"home" | "pricing" | "desktop" | "recipes" | "recipe-detail" | "changelog" | "agents"} */ (
+        /** @type {"home" | "pricing" | "desktop" | "recipes" | "recipe-detail" | "changelog" | "agents" | "document"} */ (
           path.basename(outputFile.path, ".js")
         );
       const hash = contentHash(outputFile.contents);
