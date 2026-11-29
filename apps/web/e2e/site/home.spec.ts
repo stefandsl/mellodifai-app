@@ -13,6 +13,14 @@ import { collectPageText } from "../../lib/site/judge/page-text";
 import { diffPngPixels } from "../../lib/site/judge/png-diff";
 import { HEADER_LINKS } from "../../lib/site/nav";
 
+import {
+  expectMarqueeMotion,
+  holdFontRequests,
+  pauseClockBeforeLoad,
+  sampleMarquee,
+  settleDeferredFonts,
+} from "./timing";
+
 // The public home page and the site shell (C02), on Chromium, Firefox and WebKit.
 const SIZES = [
   [320, 568],
@@ -281,6 +289,7 @@ test("agents menu opens on hover within 200 ms and closes on Escape", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
+  await pauseClockBeforeLoad(page);
   await open(page);
   const trigger = page.getByRole("button", { name: en.agentsMenu });
   // Timed inside the page: from the pointer entering the trigger to the menu reporting itself
@@ -310,6 +319,8 @@ test("agents menu opens on hover within 200 ms and closes on Escape", async ({
     );
   });
   await trigger.hover();
+  const budget = process.env.CI ? 800 : 200;
+  await page.clock.runFor(budget);
   await expect(
     page.getByRole("link", { name: /Claude/u }).first(),
   ).toBeVisible();
@@ -322,9 +333,6 @@ test("agents menu opens on hover within 200 ms and closes on Escape", async ({
     const w = window as unknown as { menuMs: number; menuFrames: number };
     return { menuMs: w.menuMs, menuFrames: w.menuFrames };
   });
-  // 200 ms is the budget on a developer machine. A shared CI runner renders three browsers
-  // beside a running lab, so it gets four times that; a real hover delay still fails there.
-  const budget = process.env.CI ? 800 : 200;
   expect(
     menuMs,
     `opened after ${Math.round(menuMs)} ms and ${menuFrames} frames`,
@@ -474,9 +482,7 @@ test("C04 rotating hero line changes every 6.0 s +/- 0.3 s and keeps one fixed t
   await page.setViewportSize({ width: 1440, height: 900 });
   // Paused clock, as in the feature reel test: no real time leaks into the
   // measured interval between page load and the first sample.
-  const fixedTime = Date.UTC(2026, 10, 26, 12, 0, 0);
-  await page.clock.install({ time: fixedTime });
-  await page.clock.pauseAt(fixedTime);
+  await pauseClockBeforeLoad(page);
   await page.goto("/");
   await expect(page.locator('[data-hero-rotator="true"]')).toHaveAttribute(
     "data-rotator-running",
@@ -576,54 +582,24 @@ for (const [width, height] of [
     page,
   }) => {
     await page.setViewportSize({ width, height });
-    await page.clock.install();
+    await pauseClockBeforeLoad(page);
     await page.goto("/");
     await expect(page.locator('[data-marquee-row="0"]')).toHaveAttribute(
       "data-marquee-paused",
       "false",
     );
 
-    const readX = (rowIdx: number) =>
-      page.evaluate((idx) => {
-        const card = document.querySelector(
-          `[data-marquee-row="${idx}"] [data-marquee-copy="0"] .site-show__card`,
-        );
-        return {
-          x: card ? card.getBoundingClientRect().left : Number.NaN,
-          t: performance.now(),
-        };
-      }, rowIdx);
-
-    // Prime one frame so initial transforms settle before measuring velocity.
-    await page.clock.runFor(50);
-    const a0 = await readX(0);
-    const a1 = await readX(1);
-    await page.clock.runFor(1500);
-    const b0 = await readX(0);
-    const b1 = await readX(1);
-
-    const dx0 = b0.x - a0.x;
-    const dx1 = b1.x - a1.x;
-    expect(Math.sign(dx0)).toBe(-Math.sign(dx1));
-    expect(dx0).toBeLessThan(0);
-    expect(dx1).toBeGreaterThan(0);
-
-    const speed0 = Math.abs(dx0) / ((b0.t - a0.t) / 1000);
-    const speed1 = Math.abs(dx1) / ((b1.t - a1.t) / 1000);
-    expect(speed0).toBeGreaterThanOrEqual(28);
-    expect(speed0).toBeLessThanOrEqual(36);
-    expect(speed1).toBeGreaterThanOrEqual(28);
-    expect(speed1).toBeLessThanOrEqual(36);
+    await expectMarqueeMotion(page);
 
     // Hover stops row 0; leaving resumes it.
     const row0 = page.locator('[data-marquee-row="0"]');
     await row0.scrollIntoViewIfNeeded();
     await row0.hover();
     await expect(row0).toHaveAttribute("data-marquee-paused", "true");
-    const h0 = await readX(0);
+    const h0 = await sampleMarquee(page);
     await page.clock.runFor(1000);
-    const h1 = await readX(0);
-    expect(Math.abs(h1.x - h0.x)).toBeLessThan(0.5);
+    const h1 = await sampleMarquee(page);
+    expect(Math.abs(h1.row0 - h0.row0)).toBeLessThan(0.5);
 
     await page.mouse.move(1, 1);
     await expect(row0).toHaveAttribute("data-marquee-paused", "false");
@@ -659,10 +635,10 @@ for (const [width, height] of [
     expect(focusedBounds.scrollLeft).toBe(0);
     expect(focusedBounds.insideRow).toBe(true);
     expect(focusedBounds.insideViewport).toBe(true);
-    const f0 = await readX(1);
+    const f0 = await sampleMarquee(page);
     await page.clock.runFor(1000);
-    const f1 = await readX(1);
-    expect(Math.abs(f1.x - f0.x)).toBeLessThan(0.5);
+    const f1 = await sampleMarquee(page);
+    expect(Math.abs(f1.row1 - f0.row1)).toBeLessThan(0.5);
 
     await row1Link.evaluate((el: HTMLElement) => el.blur());
     await expect(row1).toHaveAttribute("data-marquee-paused", "false");
@@ -678,7 +654,7 @@ for (const [width, height] of [
     browserName,
   }) => {
     await page.setViewportSize({ width, height });
-    await page.clock.install();
+    await pauseClockBeforeLoad(page);
     await page.goto("/");
     await page.clock.runFor(500);
 
@@ -750,9 +726,7 @@ test("C04 showcase mouse click on a card cut at the row edge does not jump and o
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  const fixedTime = Date.UTC(2026, 10, 26, 12, 0, 0);
-  await page.clock.install({ time: fixedTime });
-  await page.clock.pauseAt(fixedTime);
+  await pauseClockBeforeLoad(page);
   await page.goto("/");
   const row0 = page.locator('[data-marquee-row="0"]');
   await expect(row0).toHaveAttribute("data-marquee-paused", "false");
@@ -819,9 +793,7 @@ for (const [width, height] of [
     await page.setViewportSize({ width, height });
     // Paused clock: real time between page load and the first sample must not
     // shorten the measured step (CI saw 4579 ms under load with a running clock).
-    const fixedTime = Date.UTC(2026, 10, 26, 12, 0, 0);
-    await page.clock.install({ time: fixedTime });
-    await page.clock.pauseAt(fixedTime);
+    await pauseClockBeforeLoad(page);
     await page.goto("/");
     const reel0 = page.locator('[data-feature-reel="0"]');
     await expect(reel0).toHaveAttribute("data-reel-paused", "false");
@@ -935,6 +907,7 @@ test("C04 reduced motion: no loop runs and 0 changed pixels in the hero over 3 s
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
+  await pauseClockBeforeLoad(page);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await open(page);
 
@@ -955,38 +928,11 @@ test("C04 reduced motion: no loop runs and 0 changed pixels in the hero over 3 s
     "true",
   );
 
-  // Wait for deferred post-LCP web fonts stylesheet and font faces to settle before measuring
-  // the 3.0 s reduced-motion window, so initial font swap does not land inside the window.
-  await page.waitForFunction(() => {
-    const link = document.querySelector<HTMLLinkElement>(
-      'link[data-site-fonts="true"]',
-    );
-    return Boolean(link?.sheet);
-  });
-  await page.evaluate(async () => {
-    const nextFrame = () =>
-      new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-    await nextFrame();
-    await document.fonts.ready;
-    await nextFrame();
-    await document.fonts.ready;
-    await nextFrame();
-  });
-
-  // Measure real 3.0 s elapsed time and compare decoded hero RGBA pixels (excluding any <video>).
+  await settleDeferredFonts(page);
   const hero = page.locator(".site-hero");
-  const startState = await page.evaluate(() => ({
-    t0: performance.now(),
-    row0X:
-      document
-        .querySelector('[data-marquee-row="0"] .site-show__card')
-        ?.getBoundingClientRect().left ?? 0,
-  }));
+  const before = await sampleMarquee(page);
   const shotBefore = await hero.screenshot({ animations: "allow" });
-  await page.waitForFunction(
-    (t0) => performance.now() - t0 >= 3000,
-    startState.t0,
-  );
+  await page.clock.runFor(3000);
   const shotAfter = await hero.screenshot({ animations: "allow" });
   const videoMasks = await page.evaluate(() => {
     const heroEl = document.querySelector(".site-hero");
@@ -1016,13 +962,10 @@ test("C04 reduced motion: no loop runs and 0 changed pixels in the hero over 3 s
     "data-reel-step",
     "0",
   );
-  const endRow0X = await page.evaluate(
-    () =>
-      document
-        .querySelector('[data-marquee-row="0"] .site-show__card')
-        ?.getBoundingClientRect().left ?? 0,
-  );
-  expect(Math.abs(endRow0X - startState.row0X)).toBe(0);
+  const after = await sampleMarquee(page);
+  expect(after.t - before.t).toBe(3000);
+  expect(after.row0).toBe(before.row0);
+  expect(after.row1).toBe(before.row1);
 });
 
 for (const [width, height] of [
@@ -1624,10 +1567,8 @@ test("fonts arriving 1.2 s late move nothing; blocked fonts cut nothing", async 
   browserName,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.route(/\/site\/fonts\//u, async (route) => {
-    await new Promise((r) => setTimeout(r, 1200));
-    await route.continue();
-  });
+  await pauseClockBeforeLoad(page);
+  const heldFonts = await holdFontRequests(page, /\/site\/fonts\//u);
   if (browserName === "chromium") {
     await page.addInitScript(() => {
       (window as unknown as { cls: number }).cls = 0;
@@ -1641,23 +1582,27 @@ test("fonts arriving 1.2 s late move nothing; blocked fonts cut nothing", async 
       }).observe({ type: "layout-shift", buffered: true });
     });
   }
-  const before = await (async () => {
-    await page.goto("/");
-    return page.locator("#hero-title").boundingBox();
-  })();
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  const sampleTitle = () =>
+    page.locator("#hero-title").evaluate((el) => ({
+      height: el.getBoundingClientRect().height,
+      t: performance.now(),
+    }));
+  await heldFonts.waitForRequest();
+  const before = await sampleTitle();
+  await page.clock.runFor(1200);
+  heldFonts.release();
   await page.evaluate(() => document.fonts.ready);
-  await page.waitForTimeout(300);
-  const after = await page.locator("#hero-title").boundingBox();
-  expect(
-    Math.abs((after?.height ?? 0) - (before?.height ?? 0)),
-  ).toBeLessThanOrEqual(4);
+  await page.clock.runFor(300);
+  const after = await sampleTitle();
+  expect(after.t - before.t).toBe(1500);
+  expect(Math.abs(after.height - before.height)).toBeLessThanOrEqual(4);
   if (browserName === "chromium")
     expect(
       await page.evaluate(() => (window as unknown as { cls: number }).cls),
     ).toBeLessThan(0.05);
 
-  // A font request can still sit in the slow handler; drop it without "Route is already handled".
-  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await page.unrouteAll({ behavior: "wait" });
   await page.route(/\/site\/fonts\//u, (route) => route.abort());
   await page.goto("/");
   expect(

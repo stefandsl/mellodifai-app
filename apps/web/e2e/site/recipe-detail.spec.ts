@@ -12,6 +12,8 @@ import {
 import { collectPageText } from "../../lib/site/judge/page-text";
 import { getRecipeBySlug } from "../../lib/site/recipes";
 
+import { pauseClockBeforeLoad, settleDeferredFonts } from "./timing";
+
 // Recipe detail page (C06) on Chromium, Firefox and WebKit at 1440, 1024 and 390.
 const WIDTHS = [
   [1440, 900],
@@ -24,12 +26,19 @@ const AUDIO_SLUG = "group-chat-ballad";
 const en = SITE_COPY.en;
 const itCopy = SITE_COPY.it;
 
-async function open(page: Page, path = `/recipes/${SAMPLE_SLUG}`) {
+async function open(
+  page: Page,
+  path = `/recipes/${SAMPLE_SLUG}`,
+  clockPaused = false,
+) {
   await page.goto(path);
+  // These routes defer their script until after paint, with a 400 ms fallback.
+  if (clockPaused) await page.clock.runFor(400);
   await expect(page.locator(".site-header")).toHaveAttribute(
     "data-scrolled",
     "false",
   );
+  if (clockPaused) return settleDeferredFonts(page);
   await page.waitForFunction(() => {
     if (!document.documentElement.hasAttribute("data-site-fonts-url")) {
       return true;
@@ -144,13 +153,14 @@ test("clip player: no autoplay, no sound before click, play/pause, speed playbac
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await open(page);
+  await pauseClockBeforeLoad(page);
+  await open(page, `/recipes/${SAMPLE_SLUG}`, true);
 
   const shell = page.locator("[data-clip-player]");
   const media = page.locator("[data-clip-media]");
 
   // Wait briefly to prove nothing autoplays, fetches, or advances before user interaction.
-  await page.waitForTimeout(300);
+  await page.clock.runFor(300);
   const beforeClick = await media.evaluate((el) => {
     const m = el as HTMLVideoElement;
     return {
