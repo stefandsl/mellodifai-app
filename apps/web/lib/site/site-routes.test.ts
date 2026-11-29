@@ -7,10 +7,12 @@ import { GET as getAgents } from "@/app/(site)/agents/route";
 import { GET as getChangelog } from "@/app/(site)/changelog/route";
 import { GET as getDesktop } from "@/app/(site)/desktop/route";
 import { GET as getPricing } from "@/app/(site)/pricing/route";
+import { GET as getPrivacy } from "@/app/(site)/privacy/route";
 import { GET as getRecipeDetail } from "@/app/(site)/recipes/[slug]/route";
 import { GET as getRecipeTry } from "@/app/(site)/recipes/[slug]/try/route";
 import { GET as getRecipes } from "@/app/(site)/recipes/route";
 import { GET as getHome } from "@/app/(site)/route";
+import { GET as getTerms } from "@/app/(site)/terms/route";
 import { GET as getIsland } from "@/app/site/islands/[name]/route";
 import { GET as getStyle } from "@/app/site/styles/[name]/route";
 import { buildSiteStatic } from "../../scripts/build-site-static.mjs";
@@ -61,6 +63,8 @@ describe("public site static route handlers", () => {
     for (const [handler, url] of [
       [getHome, "http://127.0.0.1:3239/"],
       [getPricing, "http://127.0.0.1:3239/pricing"],
+      [getPrivacy, "http://127.0.0.1:3239/privacy"],
+      [getTerms, "http://127.0.0.1:3239/terms"],
       [getDesktop, "http://127.0.0.1:3239/desktop"],
       [getChangelog, "http://127.0.0.1:3239/changelog"],
       [getAgents, "http://127.0.0.1:3239/agents"],
