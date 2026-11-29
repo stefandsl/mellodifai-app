@@ -209,9 +209,14 @@ async function checkNativePlayback(browser: Browser, src: string) {
       (await response.body()).equals(fixture),
       "server returned the MP4 fixture",
     ).toBe(true);
-    await page.setContent(
-      '<video preload="none"></video><button onclick="document.querySelector(\'video\').play().catch(() => {})">Play</button>',
+    const referenceUrl = new URL("/native-clip-reference", src).href;
+    await page.route(referenceUrl, (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        body: `<video preload="none"></video><button onclick="document.querySelector('video').play().catch(() => {})">Play</button>`,
+      }),
     );
+    await page.goto(referenceUrl);
     const media = page.locator("video");
     const read = await observePlayback(media);
     await media.evaluate((el, url) => {
