@@ -3,7 +3,11 @@ import { signInLink } from "../../../ops/sign-in-link";
 import { COMPOSER_DRAFT_KEY } from "../lib/site/composer-draft";
 import { E2E_ADMIN_EMAIL, serviceClient } from "./support";
 
-test("sign in with the 6-digit code from the mail catcher", async ({
+// The opt-in lab run exercises the same provisioned-account flow through signup.
+const emailPage =
+  process.env.MELLODIFAI_SIGNUP_OPEN === "1" ? "/signup" : "/login";
+
+test(`sign in with the 6-digit code from the mail catcher on ${emailPage}`, async ({
   page,
   request,
 }) => {
@@ -21,7 +25,7 @@ test("sign in with the 6-digit code from the mail catcher", async ({
     });
     userId = data.user?.id;
     if (error || !userId) throw new Error("Could not create OTP test user");
-    await page.goto("/login?next=%2Flibrary");
+    await page.goto(`${emailPage}?next=%2Flibrary`);
     // Fail before requesting mail if the code UI is missing.
     await expect(page.getByLabel("Codice a 6 cifre")).toBeVisible({
       timeout: 5000,
