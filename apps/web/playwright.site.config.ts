@@ -14,23 +14,59 @@ const productionBuild =
   process.env.E2E_PRODUCTION_BUILD === "1";
 if (!Number.isInteger(port) || port < 1024 || port > 65535)
   throw new Error("Invalid E2E server port");
-if (
-  productionBuild &&
-  (!process.env.E2E_PORT ||
-    port === 3000 ||
-    (port >= 3210 && port <= 3212) ||
-    (port >= 44320 && port <= 44329) ||
-    (port >= 45620 && port <= 45629))
-)
+function reservedPort(value: number) {
+  return (
+    value === 3000 ||
+    (value >= 3210 && value <= 3212) ||
+    (value >= 44320 && value <= 44329) ||
+    (value >= 45620 && value <= 45629)
+  );
+}
+if (productionBuild && (!process.env.E2E_PORT || reservedPort(port)))
   throw new Error(
     "Set E2E_PORT to an available port outside the reserved stacks",
   );
 if (process.env.WORKER_FAKE !== "1")
   throw new Error("E2E requires WORKER_FAKE=1");
 assertTestWebStack(process.env);
+// Exercise the release opt-in in both the webServer and the edge fixture.
+process.env.MDF_PUBLIC_SITE ??= "1";
 const runtime =
   process.env.RUNNER_TEMP || process.env.MELLODIFAI_ROOT || "E:/mellodifai";
 
+// Set a second port to compare the same production build before and after opt-in.
+const rollbackPort = Number(process.env.SITE_ROLLBACK_PORT);
+if (
+  process.env.SITE_ROLLBACK_PORT &&
+  (!productionBuild ||
+    process.env.SITE_BASE_URL ||
+    !Number.isInteger(rollbackPort) ||
+    rollbackPort < 1024 ||
+    rollbackPort > 65535 ||
+    rollbackPort === port ||
+    reservedPort(rollbackPort))
+)
+  throw new Error("Invalid SITE_ROLLBACK_PORT");
+const webServer = {
+  command: productionBuild
+    ? `pnpm exec next start -H 127.0.0.1 -p ${port}`
+    : `pnpm --workspace-root ops e2e-server.ts ${port}`,
+  url: `http://127.0.0.1:${port}/`,
+  timeout: 240_000,
+  reuseExistingServer: false,
+  env: {
+    ...process.env,
+    TEMP: process.env.TEMP ?? runtime,
+    TMP: process.env.TMP ?? runtime,
+    TMPDIR: process.env.TMPDIR ?? runtime,
+    NEXT_PUBLIC_SUPABASE_URL: supabaseUrl,
+    NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.SUPABASE_ANON_KEY ?? "",
+    SUPABASE_INTERNAL_URL: supabaseUrl,
+    MDF_WEB_DATABASE_URL: process.env.MDF_WEB_DATABASE_URL ?? "",
+    // Discovery and bearer challenges use the stack's registered origin.
+    SITE_URL: AUTH_ORIGINS[stack].siteUrl,
+  },
+};
 export default defineConfig({
   testDir: "./e2e/site",
   outputDir: join(runtime, "test-results/web-site"),
@@ -50,24 +86,15 @@ export default defineConfig({
   ],
   webServer: process.env.SITE_BASE_URL
     ? undefined
-    : {
-        command: productionBuild
-          ? `pnpm exec next start -H 127.0.0.1 -p ${port}`
-          : `pnpm --workspace-root ops e2e-server.ts ${port}`,
-        url: `http://127.0.0.1:${port}/`,
-        timeout: 240_000,
-        reuseExistingServer: false,
-        env: {
-          ...process.env,
-          TEMP: runtime,
-          TMP: runtime,
-          TMPDIR: runtime,
-          NEXT_PUBLIC_SUPABASE_URL: supabaseUrl,
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.SUPABASE_ANON_KEY ?? "",
-          SUPABASE_INTERNAL_URL: supabaseUrl,
-          MDF_WEB_DATABASE_URL: process.env.MDF_WEB_DATABASE_URL ?? "",
-          // Discovery and bearer challenges use the stack's registered origin.
-          SITE_URL: AUTH_ORIGINS[stack].siteUrl,
-        },
-      },
+    : rollbackPort
+      ? [
+          webServer,
+          {
+            ...webServer,
+            command: `pnpm exec next start -H 127.0.0.1 -p ${rollbackPort}`,
+            url: `http://127.0.0.1:${rollbackPort}/`,
+            env: { ...webServer.env, MDF_PUBLIC_SITE: "0" },
+          },
+        ]
+      : webServer,
 });

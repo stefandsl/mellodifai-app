@@ -7,6 +7,19 @@ const importEsm = new Function("u", "return import(u)") as <T>(
 ) => Promise<T>;
 
 const nextConfig: NextConfig = {
+  async rewrites() {
+    return {
+      beforeFiles: [],
+      afterFiles: [],
+      fallback: [
+        {
+          source: "/:path*",
+          has: [{ type: "header", key: "x-mdf-public-document", value: "1" }],
+          destination: "/site/not-found",
+        },
+      ],
+    };
+  },
   compiler: {
     runAfterProductionCompile: async ({ projectDir }) => {
       const mod = await importEsm<{

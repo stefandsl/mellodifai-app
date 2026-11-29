@@ -9,15 +9,11 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { publicSiteEnabled } from "./lib/public-site.js";
+import { publicPageRoutes, ROUTES } from "./lib/site-routes.js";
 
-const publicPages = new Set([
-  "/",
-  "/recipes",
+const publicPages = new Set<string>([
+  ...publicPageRoutes,
   "/recipes.md",
-  "/pricing",
-  "/agents",
-  "/desktop",
-  "/changelog",
   "/robots.txt",
   "/llms.txt",
   "/sitemap.xml",
@@ -30,6 +26,7 @@ function publicSiteRead(method: string | undefined, path: string): boolean {
     publicSiteEnabled() &&
     (publicPages.has(path) ||
       /^\/recipes\/[a-z0-9]+(?:-[a-z0-9]+)*(?:\/try)?$/u.test(path) ||
+      /^\/learn\/[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(path) ||
       path.startsWith("/site/"))
   );
 }
@@ -119,6 +116,20 @@ export function createEdgeProxy(opts: {
       res.writeHead(403).end();
       return;
     }
+    if (
+      opts.mode === "prod" &&
+      publicSiteEnabled() &&
+      path === ROUTES.start.route &&
+      (req.method === "GET" || req.method === "HEAD")
+    ) {
+      res
+        .writeHead(307, {
+          location: ROUTES.signIn.route,
+          "cache-control": "private, no-store",
+        })
+        .end();
+      return;
+    }
     const oauth = path.startsWith("/oauth/");
     const upstream =
       oauth || authPaths.has(path)
@@ -134,7 +145,13 @@ export function createEdgeProxy(opts: {
             path.startsWith("/_next/static/")
           ? next
           : undefined;
-    if (!upstream) {
+    // Only the public error document is sent upstream for a denied browser navigation.
+    const showNotFound =
+      !upstream &&
+      publicSiteEnabled() &&
+      (req.method === "GET" || req.method === "HEAD") &&
+      req.headers.accept?.includes("text/html");
+    if (!upstream && !showNotFound) {
       res.writeHead(404).end();
       return;
     }
@@ -190,11 +207,15 @@ export function createEdgeProxy(opts: {
     delete headers["x-mdf-remote"];
     if (opts.mode === "prod") headers["x-mdf-remote"] = "1";
     const outgoing = request(
-      upstream,
-      { method: req.method, path: target, headers },
+      upstream ?? next,
+      {
+        method: req.method,
+        path: showNotFound ? "/site/not-found" : target,
+        headers,
+      },
       (incoming) => {
         res.writeHead(
-          incoming.statusCode ?? 502,
+          showNotFound ? 404 : (incoming.statusCode ?? 502),
           endToEndHeaders(incoming.headers),
         );
         incoming.on("error", () => res.destroy());

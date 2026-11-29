@@ -1,11 +1,15 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { AGENTS } from "../../lib/site/nav";
+import { edgeTest as test } from "./edge-fixture";
 
 test("visitor directory, social previews and internal links resolve", async ({
   page,
   request,
 }) => {
   test.setTimeout(180_000);
+  expect((await request.get("/library")).status()).toBe(404);
+  expect((await page.goto("/unpublished-page"))?.status()).toBe(404);
+  await expect(page.locator("main h1")).toBeVisible();
   const sitemap = await request.get("/sitemap.xml");
   expect(sitemap.status()).toBe(200);
   const urls = [
@@ -50,6 +54,10 @@ test("visitor directory, social previews and internal links resolve", async ({
       "content",
       await page.title(),
     );
+    if (path === "/login")
+      await expect(page).toHaveTitle(
+        /^(Sign in to the studio|Accedi allo studio) \| MellodifAI$/u,
+      );
     const image = new URL(
       (await page
         .locator('meta[property="og:image"]')

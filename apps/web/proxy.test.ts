@@ -115,11 +115,63 @@ it("keeps a signed-in user on pages other than the home page", async () => {
   expect(response.headers.get("location")).toBeNull();
 });
 
-it("restores the studio entry point for visitors on rollback", async () => {
-  vi.stubEnv("MDF_PUBLIC_SITE", "0");
-  const response = await proxy(new NextRequest("http://127.0.0.1:3000/"));
-  expect(new URL(response.headers.get("location") ?? "x:").pathname).toBe(
-    "/create",
-  );
-  expect(response.headers.get("cache-control")).toContain("private");
-});
+it.each([undefined, "0", "1"])(
+  "matches the session routing contract with flag %s",
+  async (flag) => {
+    vi.stubEnv("MDF_PUBLIC_SITE", flag);
+    for (const path of [
+      "/",
+      "/login",
+      "/create",
+      "/privacy",
+      "/recipes/song",
+      "/missing",
+    ]) {
+      for (const method of ["GET", "HEAD", "POST"]) {
+        for (const user of [null, { id: "member" }]) {
+          getUser.mockResolvedValue({ data: { user } });
+          const res = await proxy(
+            new NextRequest(new URL(path, "http://localhost:3000"), { method }),
+          );
+          const location = res.headers.get("location");
+          const redirects =
+            !!user &&
+            path === "/" &&
+            (method === "GET" || (method === "HEAD" && flag === "1"));
+          expect(
+            [
+              res.status,
+              location && new URL(location).pathname,
+              res.headers.get("cache-control"),
+              res.headers.get("vary"),
+            ],
+            [flag, path, method, user?.id].join(" "),
+          ).toEqual([
+            redirects ? 307 : 200,
+            redirects ? "/create" : null,
+            redirects && flag === "1" ? "private, no-store" : null,
+            redirects && flag === "1" ? "Cookie" : null,
+          ]);
+        }
+      }
+    }
+  },
+);
+
+it.each([undefined, "0", "1"])(
+  "sends disabled discovery requests through the native 404 with flag %s",
+  async (flag) => {
+    vi.stubEnv("MDF_PUBLIC_SITE", flag);
+    for (const path of ["/robots.txt", "/sitemap.xml", "/llms.txt"]) {
+      for (const method of ["GET", "HEAD", "POST"]) {
+        const res = await proxy(
+          new NextRequest(new URL(path, "http://localhost:3000"), { method }),
+        );
+        const rewrite = res.headers.get("x-middleware-rewrite");
+        expect(rewrite && new URL(rewrite).pathname).toBe(
+          flag === "1" ? null : "/_not-found",
+        );
+      }
+    }
+  },
+);

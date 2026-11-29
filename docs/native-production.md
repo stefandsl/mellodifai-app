@@ -58,7 +58,7 @@ Recovery is repeatable until complete. If interrupted while preparing the backup
 
 ## Start, stop and status
 
-The public site switches on when the owner deploys the web and edge processes from this revision. To roll back, set `MDF_PUBLIC_SITE=0` in the environment of both processes and restart them. The edge then uses the previous public allowlist and the local web root redirects visitors to `/create`. Unset the flag and restart both processes to restore the site. Set `SITE_URL` to the configured site origin when building and running the web app so social images and discovery links use that origin.
+The public site defaults to off pending the owner's D5 legal decision. Build and run the web app with an explicit `SITE_URL`. After approval, set `MDF_PUBLIC_SITE=1` on the web and edge processes and restart both. To roll back, unset it on both and restart. The web and edge then use the routing behavior from before rollout.
 
 ```powershell
 pnpm ops stack.ts start --env prod --runtime native

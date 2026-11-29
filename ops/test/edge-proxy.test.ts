@@ -257,7 +257,7 @@ it("Next-Action on /api/v1 is refused", async () => {
 
 it("only forwards public site reads while the site is enabled", async () => {
   try {
-    for (const enabled of ["1", "0"]) {
+    for (const enabled of ["1", "0", undefined]) {
       vi.stubEnv("MDF_PUBLIC_SITE", enabled);
       for (const path of [
         "/",
@@ -273,7 +273,7 @@ it("only forwards public site reads while the site is enabled", async () => {
         "/sitemap.xml",
         "/llms.txt",
         "/brand/mellodifai-logo.png",
-        "/site/brand-mark.png",
+        "/site/recipes/song/cover.jpg",
       ]) {
         for (const method of ["GET", "HEAD"]) {
           expect((await send(path, {}, method)).status, path).toBe(
@@ -486,4 +486,20 @@ it("serves the auth page assets and shares the login IP quota with signup", asyn
       200,
     );
   expect((await send("/signup", {}, "POST")).status).toBe(429);
+});
+
+it("keeps visitor studio links on the public login at the production edge", async () => {
+  vi.stubEnv("MDF_PUBLIC_SITE", "1");
+  try {
+    for (const method of ["GET", "HEAD"]) {
+      const res = await send("/create?recipe=test-song", {}, method);
+      expect([res.status, res.headers.location]).toEqual([307, "/login"]);
+    }
+    expect((await send("/create", {}, "POST")).status).toBe(404);
+    const missing = await send("/library", { accept: "text/html" });
+    expect(missing.status).toBe(404);
+    expect(JSON.parse(missing.body).url).toBe("/site/not-found");
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });
