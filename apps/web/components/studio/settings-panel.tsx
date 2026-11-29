@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useLocale } from "@/components/locale-provider";
 import { useTheme } from "@/components/theme-provider";
 import { clearComposerDraft } from "@/lib/site/composer-draft";
+import { welcomeChoice, welcomeCopy } from "@/lib/site/welcome";
 import { st } from "@/lib/studio/i18n";
 import { createClient } from "@/lib/supabase/browser";
 import { useGlass } from "./ambient-backdrop";
@@ -29,9 +30,11 @@ function Row({
 
 export function SettingsPanel({
   email,
+  welcomeAnswer,
   canManageAgents = false,
 }: {
   email: string;
+  welcomeAnswer?: unknown;
   canManageAgents?: boolean;
 }) {
   const lang = useLocale();
@@ -60,6 +63,11 @@ export function SettingsPanel({
           </Link>
         </Row>
       )}
+      <Row label={welcomeCopy[lang].settings}>
+        <a href="/welcome" className="underline">
+          {welcomeChoice(welcomeAnswer)?.[lang] ?? welcomeCopy[lang].question}
+        </a>
+      </Row>
       <Row label={st(lang, "settings.language")}>
         <Segmented
           label={st(lang, "settings.language")}

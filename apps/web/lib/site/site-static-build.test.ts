@@ -283,7 +283,7 @@ describe("buildSiteStatic prerender pipeline", () => {
       // Island and fonts filenames are content-hashed.
       expect(result.fontsFile).toMatch(/^fonts\.[0-9a-f]{12}\.css$/u);
       expect(result.fontsUrl).toBe(`/site/styles/${result.fontsFile}`);
-      expect(result.islands).toHaveLength(7);
+      expect(result.islands).toHaveLength(8);
       for (const base of [
         "home",
         "pricing",
@@ -292,6 +292,7 @@ describe("buildSiteStatic prerender pipeline", () => {
         "recipe-detail",
         "changelog",
         "agents",
+        "welcome",
       ] as const) {
         const hashed = result.islandFiles[base];
         expect(hashed).toMatch(
@@ -324,21 +325,23 @@ describe("buildSiteStatic prerender pipeline", () => {
         expect(html, page).not.toContain("data:image/svg+xml");
         expect(html, page).not.toContain("/_next/static/chunks/");
 
-        const expectedIsland = page.startsWith("home-")
-          ? result.islandUrls.home
-          : page.startsWith("pricing-")
-            ? result.islandUrls.pricing
-            : page.startsWith("desktop-")
-              ? result.islandUrls.desktop
-              : page.startsWith("changelog-")
-                ? result.islandUrls.changelog
-                : page.startsWith("agents-")
-                  ? result.islandUrls.agents
-                  : page.startsWith("recipe-")
-                    ? result.islandUrls["recipe-detail"]
-                    : page.startsWith("not-found-")
-                      ? null
-                      : result.islandUrls.recipes;
+        const expectedIsland = page.startsWith("welcome-")
+          ? result.islandUrls.welcome
+          : page.startsWith("home-")
+            ? result.islandUrls.home
+            : page.startsWith("pricing-")
+              ? result.islandUrls.pricing
+              : page.startsWith("desktop-")
+                ? result.islandUrls.desktop
+                : page.startsWith("changelog-")
+                  ? result.islandUrls.changelog
+                  : page.startsWith("agents-")
+                    ? result.islandUrls.agents
+                    : page.startsWith("recipe-")
+                      ? result.islandUrls["recipe-detail"]
+                      : page.startsWith("not-found-")
+                        ? null
+                        : result.islandUrls.recipes;
         if (expectedIsland) {
           expect(html, page).toContain(expectedIsland);
         }
@@ -579,6 +582,7 @@ describe("buildSiteStatic prerender pipeline", () => {
         "recipe-detail": "/site/islands/recipe-detail.000000000000.js",
         changelog: "/site/islands/changelog.000000000000.js",
         agents: "/site/islands/agents.000000000000.js",
+        welcome: "/site/islands/welcome.000000000000.js",
       },
     };
 

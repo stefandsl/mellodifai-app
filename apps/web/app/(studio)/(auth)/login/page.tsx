@@ -40,7 +40,7 @@ export default async function LoginPage({
             )}
           </p>
         )}
-        <LoginForm lang={lang} next={params.next ?? ""} />
+        <LoginForm lang={lang} next={params.next ?? "/welcome?first=1"} />
         {localInbox() && (
           <p className="mt-6 rounded-xl border border-dashed border-[var(--hairline)] p-3 text-sm text-muted-foreground">
             {t(lang, "auth.devInbox")}{" "}
