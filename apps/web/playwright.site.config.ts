@@ -9,8 +9,22 @@ import { localSupabaseUrl } from "./e2e/local-env";
 const supabaseUrl = localSupabaseUrl();
 const stack = new URL(supabaseUrl).port === "45621" ? "e2e" : "ci";
 const port = Number(process.env.E2E_PORT ?? 3210);
+const productionBuild =
+  process.env.SITE_PRODUCTION_BUILD === "1" ||
+  process.env.E2E_PRODUCTION_BUILD === "1";
 if (!Number.isInteger(port) || port < 1024 || port > 65535)
   throw new Error("Invalid E2E server port");
+if (
+  productionBuild &&
+  (!process.env.E2E_PORT ||
+    port === 3000 ||
+    (port >= 3210 && port <= 3212) ||
+    (port >= 44320 && port <= 44329) ||
+    (port >= 45620 && port <= 45629))
+)
+  throw new Error(
+    "Set E2E_PORT to an available port outside the reserved stacks",
+  );
 if (process.env.WORKER_FAKE !== "1")
   throw new Error("E2E requires WORKER_FAKE=1");
 assertTestWebStack(process.env);
@@ -37,7 +51,9 @@ export default defineConfig({
   webServer: process.env.SITE_BASE_URL
     ? undefined
     : {
-        command: `pnpm --workspace-root ops e2e-server.ts ${port}`,
+        command: productionBuild
+          ? `pnpm exec next start -H 127.0.0.1 -p ${port}`
+          : `pnpm --workspace-root ops e2e-server.ts ${port}`,
         url: `http://127.0.0.1:${port}/`,
         timeout: 240_000,
         reuseExistingServer: false,

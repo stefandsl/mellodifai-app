@@ -11,6 +11,7 @@ import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AgentMark } from "@/components/site/agent-switch";
 import { AgentsPage } from "@/components/site/agents-page";
+import { AuthSplit, TITLES } from "@/components/site/auth-split";
 import { ChangelogPage } from "@/components/site/changelog-page";
 import { ClosingBand } from "@/components/site/closing-band";
 import { CompareTable } from "@/components/site/compare-table";
@@ -27,6 +28,7 @@ import {
   VolumeGlyph,
   VolumeMuteGlyph,
 } from "@/components/site/icons";
+import { drafts, LegalPage } from "@/components/site/legal-page";
 import { NotFoundBody } from "@/components/site/not-found-body";
 import { PricingPlans } from "@/components/site/pricing-plans";
 import { RecipeDetail } from "@/components/site/recipe-detail";
@@ -68,6 +70,8 @@ export type StaticAssetUrls = {
     "recipe-detail": string;
     changelog: string;
     agents: string;
+    auth: string;
+    document: string;
   };
 };
 
@@ -80,7 +84,9 @@ const DEFAULT_ASSET_URLS: StaticAssetUrls = {
     recipes: "/site/islands/recipes.js",
     "recipe-detail": "/site/islands/recipe-detail.js",
     changelog: "/site/islands/changelog.js",
+    auth: "/site/islands/auth.js",
     agents: "/site/islands/agents.js",
+    document: "/site/islands/document.js",
   },
 };
 
@@ -164,7 +170,9 @@ function renderDocument(options: {
     | "desktop"
     | "recipes"
     | "recipe-detail"
+    | "legal"
     | "changelog"
+    | "auth"
     | "agents"
     | "not-found";
   title: string;
@@ -680,6 +688,25 @@ export function renderAllStaticPages(
   const publishedRecipes = getPublishedRecipes();
 
   for (const lang of ["en", "it"] as const) {
+    const covers = [
+      "late-night-lofi",
+      "indie-duet-take",
+      "synthwave-chorus-cut",
+      "piano-ballad-rework",
+      "club-tempo-lift",
+    ].map((slug) => coverToDataUri(`/site/recipes/${slug}/cover.jpg`));
+    for (const page of ["login", "signup", "signup-open"] as const) {
+      const title = TITLES[lang][page === "login" ? "login" : "signup"];
+      pages[`${page}-${lang}.html`] = renderDocument({
+        lang,
+        page: "auth",
+        title: `${title} | MellodifAI`,
+        description: title,
+        fontsUrl: assets.fontsUrl,
+        scripts: [assets.islandUrls.auth],
+        customBody: <AuthSplit lang={lang} page={page} covers={covers} />,
+      }).html;
+    }
     const home = renderHomeStatic(lang, assets);
     pages[`home-${lang}.html`] = home.html;
 
@@ -689,6 +716,20 @@ export function renderAllStaticPages(
 
     const desktop = renderDesktopStatic(lang, assets);
     pages[`desktop-${lang}.html`] = desktop.html;
+
+    for (const slug of ["privacy", "terms"] as const) {
+      const content = drafts[lang][slug];
+      pages[`${slug}-${lang}.html`] = renderDocument({
+        lang,
+        page: "legal",
+        title: `${content.title} | MellodifAI`,
+        description: content.description,
+        fontsUrl: assets.fontsUrl,
+        scripts: [assets.islandUrls.document],
+        deferScriptsUntilAfterLcp: true,
+        children: <LegalPage slug={slug} lang={lang} />,
+      }).html;
+    }
 
     const changelog = renderChangelogStatic(changelogEntries, lang, assets);
     pages[`changelog-${lang}.html`] = changelog.html;

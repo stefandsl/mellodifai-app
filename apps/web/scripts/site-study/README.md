@@ -1,8 +1,8 @@
 # Site Study Judge Scripts (J1, J2, J6)
 
 Clean-room structural layout and guard tools for public site pages (`apps/web/app/(site)/`).
-These scripts measure DOM structure and geometry only (section order, content column gutters,
-insets, and main grid). No reference text, media, logo, fonts, or code is stored or compared.
+These scripts measure page height, section order, section tops and heights, content column
+gutters, insets, and the main grid. No reference text, media, logo, fonts, or code is stored or compared.
 
 ## Scripts
 

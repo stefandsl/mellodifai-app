@@ -7,10 +7,12 @@ import { GET as getAgents } from "@/app/(site)/agents/route";
 import { GET as getChangelog } from "@/app/(site)/changelog/route";
 import { GET as getDesktop } from "@/app/(site)/desktop/route";
 import { GET as getPricing } from "@/app/(site)/pricing/route";
+import { GET as getPrivacy } from "@/app/(site)/privacy/route";
 import { GET as getRecipeDetail } from "@/app/(site)/recipes/[slug]/route";
 import { GET as getRecipeTry } from "@/app/(site)/recipes/[slug]/try/route";
 import { GET as getRecipes } from "@/app/(site)/recipes/route";
 import { GET as getHome } from "@/app/(site)/route";
+import { GET as getTerms } from "@/app/(site)/terms/route";
 import { GET as getIsland } from "@/app/site/islands/[name]/route";
 import { GET as getStyle } from "@/app/site/styles/[name]/route";
 import { buildSiteStatic } from "../../scripts/build-site-static.mjs";
@@ -61,6 +63,8 @@ describe("public site static route handlers", () => {
     for (const [handler, url] of [
       [getHome, "http://127.0.0.1:3239/"],
       [getPricing, "http://127.0.0.1:3239/pricing"],
+      [getPrivacy, "http://127.0.0.1:3239/privacy"],
+      [getTerms, "http://127.0.0.1:3239/terms"],
       [getDesktop, "http://127.0.0.1:3239/desktop"],
       [getChangelog, "http://127.0.0.1:3239/changelog"],
       [getAgents, "http://127.0.0.1:3239/agents"],
@@ -140,55 +144,17 @@ describe("public site static route handlers", () => {
   });
 
   it("serves hashed islands and fonts CSS as immutable and rejects shell.js or unhashed names with 404", async () => {
-    const homeIsland = built.islandFiles.home;
-    const okIsland = await getIsland(
-      makeRequest(`http://127.0.0.1:3239/site/islands/${homeIsland}`),
-      { params: Promise.resolve({ name: homeIsland }) },
-    );
-    expect(okIsland.status).toBe(200);
-    expect(okIsland.headers.get("cache-control")).toBe(
-      "public, max-age=31536000, immutable",
-    );
-    expect(okIsland.headers.get("content-type")).toContain("text/javascript");
-
-    const detailIsland = built.islandFiles["recipe-detail"];
-    const okDetailIsland = await getIsland(
-      makeRequest(`http://127.0.0.1:3239/site/islands/${detailIsland}`),
-      { params: Promise.resolve({ name: detailIsland }) },
-    );
-    expect(okDetailIsland.status).toBe(200);
-    expect(okDetailIsland.headers.get("cache-control")).toBe(
-      "public, max-age=31536000, immutable",
-    );
-    expect(okDetailIsland.headers.get("content-type")).toContain(
-      "text/javascript",
-    );
-
-    const changelogIsland = built.islandFiles.changelog;
-    const okChangelogIsland = await getIsland(
-      makeRequest(`http://127.0.0.1:3239/site/islands/${changelogIsland}`),
-      { params: Promise.resolve({ name: changelogIsland }) },
-    );
-    expect(okChangelogIsland.status).toBe(200);
-    expect(okChangelogIsland.headers.get("cache-control")).toBe(
-      "public, max-age=31536000, immutable",
-    );
-    expect(okChangelogIsland.headers.get("content-type")).toContain(
-      "text/javascript",
-    );
-
-    const agentsIsland = built.islandFiles.agents;
-    const okAgentsIsland = await getIsland(
-      makeRequest(`http://127.0.0.1:3239/site/islands/${agentsIsland}`),
-      { params: Promise.resolve({ name: agentsIsland }) },
-    );
-    expect(okAgentsIsland.status).toBe(200);
-    expect(okAgentsIsland.headers.get("cache-control")).toBe(
-      "public, max-age=31536000, immutable",
-    );
-    expect(okAgentsIsland.headers.get("content-type")).toContain(
-      "text/javascript",
-    );
+    for (const name of Object.values(built.islandFiles)) {
+      const response = await getIsland(
+        makeRequest(`http://127.0.0.1:3239/site/islands/${name}`),
+        { params: Promise.resolve({ name }) },
+      );
+      expect(response.status, name).toBe(200);
+      expect(response.headers.get("cache-control")).toBe(
+        "public, max-age=31536000, immutable",
+      );
+      expect(response.headers.get("content-type")).toContain("text/javascript");
+    }
 
     for (const bad of [
       "shell.js",

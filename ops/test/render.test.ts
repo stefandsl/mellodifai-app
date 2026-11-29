@@ -16,6 +16,22 @@ import { prepareStackDir, renderConfig } from "../lib/render.js";
 
 const repo = fileURLToPath(new URL("../../", import.meta.url));
 const base = readFileSync(join(repo, "supabase/config.toml"), "utf8");
+it("configures six-digit signup codes and includes the code in the confirmation mail", () => {
+  const { auth } = parse(base) as {
+    auth: {
+      email: {
+        otp_length: number;
+        template: { confirmation: { content_path: string } };
+      };
+    };
+  };
+  expect(auth.email.otp_length).toBe(6);
+  const html = readFileSync(
+    join(repo, auth.email.template.confirmation.content_path),
+    "utf8",
+  );
+  expect(html).toMatch(/>\s*\{\{ \.Token \}\}\s*</u);
+});
 it("the template renders RedirectTo, TokenHash and the 6-digit Token", () => {
   const template = readFileSync(
     join(repo, "supabase/templates/magic_link.html"),

@@ -3,11 +3,11 @@ import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { createRequire } from "node:module";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { runtimePath } from "../../../ops/lib/envs";
 import { writePrivate } from "../../../ops/lib/private-file";
+import { test } from "./auth-fixture";
 import { localSupabaseUrl } from "./local-env";
-import { E2E_ADMIN_EMAIL } from "./support";
 
 // This test handles a sign-in credential; never retain it in a browser trace.
 test.use({ trace: "off" });
@@ -15,6 +15,7 @@ test.use({ trace: "off" });
 test("sign-in-link prints a link that verifies on the target stack", async ({
   page,
   baseURL,
+  accountEmail,
 }) => {
   const repo = fileURLToPath(new URL("../../..", import.meta.url));
   const require = createRequire(join(repo, "package.json"));
@@ -55,7 +56,7 @@ test("sign-in-link prints a link that verifies on the target stack", async ({
       [
         require.resolve("tsx/cli"),
         join(copy, "ops/sign-in-link.ts"),
-        E2E_ADMIN_EMAIL,
+        accountEmail,
         baseURL ?? "",
       ],
       { encoding: "utf8", windowsHide: true, env },

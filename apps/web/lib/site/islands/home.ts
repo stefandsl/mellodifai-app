@@ -495,6 +495,7 @@ export function initKindsStage(): () => void {
   let activeIdx = 0;
   let disposed = false;
   let rafId: number | null = null;
+  let announcementFrame: number | null = null;
   let trackDocTop = 0;
   let stickyTop = 0;
   let travel = 0;
@@ -514,11 +515,19 @@ export function initKindsStage(): () => void {
   const isDesktopSticky = () => Boolean(track && sticky && desktopMatches);
   const supportsScrollEnd = () => "onscrollend" in window;
 
+  const cancelAnnouncement = () => {
+    if (announcementFrame !== null) {
+      window.cancelAnimationFrame(announcementFrame);
+      announcementFrame = null;
+    }
+  };
+
   const setActive = (nextIdx: number, announce = false) => {
     const clamped = Math.max(0, Math.min(items.length - 1, nextIdx));
     const item = items[clamped];
     if (!item) return;
     if (
+      !announce &&
       clamped === activeIdx &&
       body.getAttribute("data-kind-active") === String(clamped)
     ) {
@@ -532,8 +541,15 @@ export function initKindsStage(): () => void {
     }
     titleEl.textContent = item.name;
     lineEl.textContent = item.line;
-    if (announce && statusEl) {
-      statusEl.textContent = `${item.name}: ${item.line}`;
+    if (statusEl) {
+      cancelAnnouncement();
+      statusEl.textContent = "";
+      if (announce) {
+        announcementFrame = window.requestAnimationFrame(() => {
+          announcementFrame = null;
+          statusEl.textContent = `${item.name}: ${item.line}`;
+        });
+      }
     }
   };
 
@@ -782,6 +798,7 @@ export function initKindsStage(): () => void {
   return () => {
     disposed = true;
     unlockScroll();
+    cancelAnnouncement();
     cancelPendingFrame();
     resizeObserver?.disconnect();
     window.removeEventListener("scroll", onScroll);

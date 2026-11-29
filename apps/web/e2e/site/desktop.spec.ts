@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
@@ -17,6 +17,14 @@ import {
 } from "../../lib/site/judge/likeness";
 import { collectPageText } from "../../lib/site/judge/page-text";
 import { diffPngPixels } from "../../lib/site/judge/png-diff";
+
+import {
+  expectMarqueeMotion,
+  expectNoRunningAnimations,
+  pauseClockBeforeLoad,
+  sampleMarquee,
+  settleDeferredFonts,
+} from "./timing";
 
 // Desktop app page (C07) on Chromium, Firefox and WebKit at 1440, 1024 and 390.
 const WIDTHS = [
@@ -620,54 +628,24 @@ test("C07 showcase marquee: moves at 32 px/s +/- 4 in opposite directions and pa
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  const fixedTime = Date.UTC(2026, 10, 28, 12, 0, 0);
-  await page.clock.install({ time: fixedTime });
+  await pauseClockBeforeLoad(page);
   await page.goto("/desktop");
   await expect(page.locator('[data-marquee-row="0"]')).toHaveAttribute(
     "data-marquee-paused",
     "false",
   );
 
-  const readX = (rowIdx: number) =>
-    page.evaluate((idx) => {
-      const card = document.querySelector(
-        `[data-marquee-row="${idx}"] [data-marquee-copy="0"] .site-show__card`,
-      );
-      return {
-        x: card ? card.getBoundingClientRect().left : Number.NaN,
-        t: performance.now(),
-      };
-    }, rowIdx);
-
-  await page.clock.runFor(50);
-  const a0 = await readX(0);
-  const a1 = await readX(1);
-  await page.clock.runFor(1500);
-  const b0 = await readX(0);
-  const b1 = await readX(1);
-
-  const dx0 = b0.x - a0.x;
-  const dx1 = b1.x - a1.x;
-  expect(Math.sign(dx0)).toBe(-Math.sign(dx1));
-  expect(dx0).toBeLessThan(0);
-  expect(dx1).toBeGreaterThan(0);
-
-  const speed0 = Math.abs(dx0) / ((b0.t - a0.t) / 1000);
-  const speed1 = Math.abs(dx1) / ((b1.t - a1.t) / 1000);
-  expect(speed0).toBeGreaterThanOrEqual(28);
-  expect(speed0).toBeLessThanOrEqual(36);
-  expect(speed1).toBeGreaterThanOrEqual(28);
-  expect(speed1).toBeLessThanOrEqual(36);
+  await expectMarqueeMotion(page);
 
   // Hover pauses row 0.
   const row0 = page.locator('[data-marquee-row="0"]');
   await row0.scrollIntoViewIfNeeded();
   await row0.hover();
   await expect(row0).toHaveAttribute("data-marquee-paused", "true");
-  const h0 = await readX(0);
+  const h0 = await sampleMarquee(page);
   await page.clock.runFor(1000);
-  const h1 = await readX(0);
-  expect(Math.abs(h1.x - h0.x)).toBeLessThan(0.5);
+  const h1 = await sampleMarquee(page);
+  expect(Math.abs(h1.row0 - h0.row0)).toBeLessThan(0.5);
 
   // Keyboard focus inside row 1 pauses it and keeps the focused card in view.
   const row1 = page.locator('[data-marquee-row="1"]');
@@ -675,10 +653,10 @@ test("C07 showcase marquee: moves at 32 px/s +/- 4 in opposite directions and pa
   await page.keyboard.press("Tab");
   await row1Link.focus();
   await expect(row1).toHaveAttribute("data-marquee-paused", "true");
-  const f0 = await readX(1);
+  const f0 = await sampleMarquee(page);
   await page.clock.runFor(1000);
-  const f1 = await readX(1);
-  expect(Math.abs(f1.x - f0.x)).toBeLessThan(0.5);
+  const f1 = await sampleMarquee(page);
+  expect(Math.abs(f1.row1 - f0.row1)).toBeLessThan(0.5);
   await row1Link.evaluate((el: HTMLElement) => el.blur());
   await expect(row1).toHaveAttribute("data-marquee-paused", "false");
 });
@@ -687,6 +665,7 @@ test("C07 reduced motion: no loop runs and 0 changed pixels in the hero over 2 s
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
+  await pauseClockBeforeLoad(page);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await open(page);
 
@@ -699,27 +678,11 @@ test("C07 reduced motion: no loop runs and 0 changed pixels in the hero over 2 s
     "true",
   );
 
-  // Wait for deferred post-LCP web fonts stylesheet and faces to settle before pixel comparison.
-  await page.waitForFunction(() => {
-    const link = document.querySelector<HTMLLinkElement>(
-      'link[data-site-fonts="true"]',
-    );
-    return Boolean(link?.sheet);
-  });
-  await page.evaluate(async () => {
-    const nextFrame = () =>
-      new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-    await nextFrame();
-    await document.fonts.ready;
-    await nextFrame();
-    await document.fonts.ready;
-    await nextFrame();
-  });
-
+  await settleDeferredFonts(page);
   const hero = page.locator(".site-desk-hero");
-  const t0 = await page.evaluate(() => performance.now());
+  await expectNoRunningAnimations(page);
   const shotBefore = await hero.screenshot({ animations: "allow" });
-  await page.waitForFunction((start) => performance.now() - start >= 2000, t0);
+  await page.clock.runFor(2000);
   const shotAfter = await hero.screenshot({ animations: "allow" });
   const diff = diffPngPixels(shotBefore, shotAfter);
   expect(
@@ -757,10 +720,9 @@ test("FAQ accordion: 10 questions open one at a time, each answer is a region an
     .toBe(0);
 });
 
-test("link check: every href on /desktop answers 200 in the lab and real release/guide URL answers 200/302", async ({
+test("link check: /desktop links resolve in the lab and the Windows guide points to its file in the repo", async ({
   page,
   request,
-  browserName,
 }) => {
   await open(page);
   const links = await page.locator("a[href]").evaluateAll((as) =>
@@ -772,7 +734,13 @@ test("link check: every href on /desktop answers 200 in the lab and real release
   const hrefs = [...new Set(links.map((l) => l.href))];
   expect(hrefs.length).toBeGreaterThan(0);
   expect(hrefs.filter((h) => h === "#" || h === "#top")).toEqual([]);
-  expect(hrefs).toContain(WINDOWS_INSTALLER_GUIDE_URL);
+  const guidePath = "docs/windows-app.md";
+  const guideUrl = `https://github.com/stefandsl/mellodifai-app/blob/main/${guidePath}`;
+  expect(hrefs).toContain(guideUrl);
+  expect(
+    statSync(join(import.meta.dirname, "../../../..", guidePath)).isFile(),
+    guidePath,
+  ).toBe(true);
 
   for (const h of hrefs) {
     if (h.startsWith("#")) {
@@ -785,26 +753,10 @@ test("link check: every href on /desktop answers 200 in the lab and real release
         expect(await page.locator(`#${hash}`).count(), h).toBe(1);
       }
     } else if (h.startsWith("https://")) {
-      expect(h).toBe(WINDOWS_INSTALLER_GUIDE_URL);
+      expect(h).toBe(guideUrl);
       for (const l of links.filter((x) => x.href === h)) {
         expect(l.rel).toContain("noopener");
         expect(l.rel).toContain("noreferrer");
-      }
-      if (browserName === "chromium") {
-        let status = 0;
-        for (let attempt = 0; attempt < 2; attempt++) {
-          try {
-            const res = await request.head(h, { maxRedirects: 0 });
-            status = res.status();
-            if ([200, 301, 302].includes(status)) break;
-          } catch {
-            status = 0;
-          }
-          if (attempt === 0) {
-            await page.waitForTimeout(500);
-          }
-        }
-        expect([200, 301, 302], h).toContain(status);
       }
     }
   }
