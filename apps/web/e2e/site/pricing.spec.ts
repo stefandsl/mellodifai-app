@@ -12,6 +12,8 @@ import {
 import { collectPageText } from "../../lib/site/judge/page-text";
 import { COMPARE, PLAN_COUNT } from "../../lib/site/plans";
 
+import { pauseClockBeforeLoad, settleDeferredFonts } from "./timing";
+
 // The pricing page (C03) on Chromium, Firefox and WebKit. Each behaviour of the ticket runs at
 // 1440, 1024 and 390.
 const WIDTHS = [
@@ -125,84 +127,90 @@ for (const [width, height, perRow] of WIDTHS) {
     page,
   }) => {
     await page.setViewportSize({ width, height });
+    await pauseClockBeforeLoad(page);
     await open(page);
+    await settleDeferredFonts(page);
     await expect(radios(page)).toHaveCount(2);
     await expect(radios(page).first()).toHaveAttribute("aria-checked", "true");
     const url = page.url();
-    const boxes = () =>
-      cards(page).evaluateAll((els) =>
-        els.map((e) => {
-          const r = e.getBoundingClientRect();
+    const sampleGrid = () =>
+      page.locator(".site-price-plans__grid").evaluate((grid) => ({
+        t: performance.now(),
+        height: grid.getBoundingClientRect().height,
+        boxes: Array.from(grid.children, (card) => {
+          const r = card.getBoundingClientRect();
           return [r.x, r.y, r.width, r.height].map((v) => Math.round(v * 2));
         }),
-      );
-    const gridHeight = () =>
-      page
-        .locator(".site-price-plans__grid")
-        .evaluate((e) => e.getBoundingClientRect().height);
-    const before = await boxes();
-    const heightBefore = await gridHeight();
+      }));
+    const before = await sampleGrid();
     // The thumb's declared motion (duration plus delay) is the 400 ms design rule; the
     // wall-clock arrival depends on the machine's frame rate, so it only has to happen.
-    const { ms, declared } = await page
-      .getByRole("radiogroup", { name: en.plans.switchLabel })
-      .evaluate(async (group) => {
-        const target = group.querySelectorAll<HTMLElement>('[role="radio"]')[1];
-        const want = () => {
-          const g = group.getBoundingClientRect();
-          const t = target.getBoundingClientRect();
-          return t.left + t.width / 2 - g.left - group.clientLeft;
-        };
-        const at = () => {
-          const s = getComputedStyle(group, "::before");
-          if (s.visibility === "hidden")
-            return target.getAttribute("aria-checked") === "true" &&
-              getComputedStyle(target).backgroundColor !== "rgba(0, 0, 0, 0)"
-              ? want()
-              : Number.NaN;
-          const x = Number.parseFloat(s.translate.split(" ")[0]) || 0;
-          return Number.parseFloat(s.left) + Number.parseFloat(s.width) / 2 + x;
-        };
-        const seconds = (list: string) =>
-          list.split(",").map((v) => {
-            const n = Number.parseFloat(v);
-            return v.trim().endsWith("ms") ? n : n * 1000;
-          });
-        const motion = (style: CSSStyleDeclaration) => {
-          const durations = seconds(style.transitionDuration);
-          const delays = seconds(style.transitionDelay);
-          return Math.max(
-            ...durations.map((d, i) => d + (delays[i % delays.length] ?? 0)),
-          );
-        };
-        const thumb = getComputedStyle(group, "::before");
-        const declared =
-          thumb.visibility === "hidden"
-            ? motion(getComputedStyle(target))
-            : motion(thumb);
-        const t0 = performance.now();
-        target.click();
-        const arrived = await new Promise<number>((done) => {
-          const step = () => {
-            const now = performance.now() - t0;
-            if (Math.abs(at() - want()) <= 1) done(now);
-            else if (now > 2000) done(Number.POSITIVE_INFINITY);
-            else requestAnimationFrame(step);
+    const sampleThumb = () =>
+      page
+        .getByRole("radiogroup", { name: en.plans.switchLabel })
+        .evaluate((group) => {
+          const target =
+            group.querySelectorAll<HTMLElement>('[role="radio"]')[1];
+          const want = () => {
+            const g = group.getBoundingClientRect();
+            const t = target.getBoundingClientRect();
+            return t.left + t.width / 2 - g.left - group.clientLeft;
           };
-          requestAnimationFrame(step);
+          const at = () => {
+            const s = getComputedStyle(group, "::before");
+            if (s.visibility === "hidden")
+              return target.getAttribute("aria-checked") === "true" &&
+                getComputedStyle(target).backgroundColor !== "rgba(0, 0, 0, 0)"
+                ? want()
+                : Number.NaN;
+            const x = Number.parseFloat(s.translate.split(" ")[0]) || 0;
+            return (
+              Number.parseFloat(s.left) + Number.parseFloat(s.width) / 2 + x
+            );
+          };
+          const seconds = (list: string) =>
+            list.split(",").map((v) => {
+              const n = Number.parseFloat(v);
+              return v.trim().endsWith("ms") ? n : n * 1000;
+            });
+          const motion = (style: CSSStyleDeclaration) => {
+            const durations = seconds(style.transitionDuration);
+            const delays = seconds(style.transitionDelay);
+            return Math.max(
+              ...durations.map((d, i) => d + (delays[i % delays.length] ?? 0)),
+            );
+          };
+          const thumb = getComputedStyle(group, "::before");
+          const declared =
+            thumb.visibility === "hidden"
+              ? motion(getComputedStyle(target))
+              : motion(thumb);
+          return { x: at(), target: want(), declared, t: performance.now() };
         });
-        return { ms: arrived, declared };
-      });
-    expect(declared).toBeLessThanOrEqual(400);
-    expect(ms).toBeLessThan(Number.POSITIVE_INFINITY);
+    expect((await sampleThumb()).declared).toBeLessThanOrEqual(400);
+    await radios(page)
+      .nth(1)
+      .evaluate((target: HTMLElement) => target.click());
+    // CSS transitions use the browser compositor clock. Observe actual arrival.
+    await expect
+      .poll(
+        async () => {
+          const thumb = await sampleThumb();
+          return Math.abs(thumb.x - thumb.target);
+        },
+        { timeout: 2000 },
+      )
+      .toBeLessThanOrEqual(1);
     await expect(radios(page).nth(1)).toHaveAttribute("aria-checked", "true");
     await expect(
       page.locator('.site-plan-card__unit[data-shown="true"]').first(),
     ).toHaveText(en.plans.period.yearly);
     // Once the change has settled, every card is where it was and as big as it was.
-    await page.waitForTimeout(500);
-    expect(await boxes()).toEqual(before);
-    expect(await gridHeight()).toBe(heightBefore);
+    await page.clock.runFor(500);
+    const after = await sampleGrid();
+    expect(after.t - before.t).toBe(500);
+    expect(after.boxes).toEqual(before.boxes);
+    expect(after.height).toBe(before.height);
     expect(page.url()).toBe(url);
   });
 
