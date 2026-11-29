@@ -34,9 +34,14 @@ export function LearnArticle({
 
   return (
     <DocsLayout guides={guides} activeGuide={guide} lang={lang} copy={copy}>
-      <VStack as="article" className="site-learn-article">
+      <VStack
+        as="article"
+        className="site-learn-article"
+        {...{ lang: guide.contentLang }}
+      >
         <VStack
           as="header"
+          {...{ lang }}
           className="site-learn-article__head"
           data-ref-section="2"
           data-ref-grid
@@ -95,6 +100,7 @@ export function LearnArticle({
 
         <VStack
           as="nav"
+          {...{ lang }}
           className="site-learn-pager"
           data-ref-section="4"
           aria-label={copy.learn.pagerLabel}

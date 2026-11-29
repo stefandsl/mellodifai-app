@@ -39,9 +39,13 @@ export function initGuideNavigation() {
   }
   function measure() {
     if (signal.aborted || document.hidden) return;
-    headingMargin = headings.length
-      ? parseFloat(getComputedStyle(headings[0]).scrollMarginTop) || 0
-      : 0;
+    if (!headings.length) return;
+    const margin =
+      parseFloat(getComputedStyle(headings[0]).scrollMarginTop) || 0;
+    const padding =
+      parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) ||
+      0;
+    headingMargin = margin + padding;
     offsets = headings.map(
       (h) => h.getBoundingClientRect().top + window.scrollY,
     );

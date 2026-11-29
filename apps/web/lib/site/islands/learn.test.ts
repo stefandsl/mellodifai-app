@@ -1,0 +1,48 @@
+// @vitest-environment jsdom
+import { expect, it, vi } from "vitest";
+import { initGuideNavigation } from "./learn";
+
+it("tracks headings from cached geometry, remeasures on resize and disconnects on teardown", () => {
+  document.body.innerHTML =
+    '<a data-docs-heading-link="verse"></a><a data-docs-heading-link="chorus"></a><h2 id="verse" data-docs-heading>Verse</h2><h2 id="chorus" style="scroll-margin-top:92px" data-docs-heading>Chorus</h2>';
+  const headings = document.querySelectorAll("h2");
+  headings[0].style.scrollMarginTop = "92px";
+  document.documentElement.style.scrollPaddingTop = "68px";
+  const first = vi
+    .spyOn(headings[0], "getBoundingClientRect")
+    .mockReturnValue({ top: 100 } as DOMRect);
+  const second = vi
+    .spyOn(headings[1], "getBoundingClientRect")
+    .mockReturnValue({ top: 600 } as DOMRect);
+  vi.spyOn(document.documentElement, "scrollHeight", "get").mockReturnValue(
+    3000,
+  );
+  const stop = initGuideNavigation();
+  try {
+    expect(
+      document
+        .querySelector("[aria-current]")
+        ?.getAttribute("data-docs-heading-link"),
+    ).toBe("verse");
+    vi.stubGlobal("scrollY", 440);
+    window.dispatchEvent(new Event("scroll"));
+    expect(
+      document
+        .querySelector("[aria-current]")
+        ?.getAttribute("data-docs-heading-link"),
+    ).toBe("chorus");
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(second).toHaveBeenCalledTimes(1);
+    window.dispatchEvent(new Event("resize"));
+    expect(second).toHaveBeenCalledTimes(2);
+    stop();
+    window.dispatchEvent(new Event("resize"));
+    expect(second).toHaveBeenCalledTimes(2);
+  } finally {
+    stop();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    document.documentElement.style.removeProperty("scroll-padding-top");
+    document.body.replaceChildren();
+  }
+});
