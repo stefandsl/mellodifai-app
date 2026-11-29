@@ -16,7 +16,9 @@ for (const pageName of ["login", "signup"]) {
       await page.setViewportSize({ width, height: 900 });
       const now = Date.UTC(2026, 10, 29, 12);
       await page.clock.install({ time: now });
-      await page.clock.pauseAt(now);
+      // Pause ahead of the install time: on a slow runner the clock has already
+      // moved past `now` by the time pauseAt runs, which throws.
+      await page.clock.pauseAt(now + 60_000);
       await page.goto(`/${pageName}`);
       const chips = page.locator("[data-demo-prompt]");
       const typed = page.locator("[data-typing]");
