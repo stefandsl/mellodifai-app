@@ -700,7 +700,7 @@ export function renderAllStaticPages(
         lang,
         page: "legal",
         title: `${content.title} | MellodifAI`,
-        description: drafts[lang].banner,
+        description: content.description,
         fontsUrl: assets.fontsUrl,
         scripts: [assets.islandUrls.document],
         deferScriptsUntilAfterLcp: true,

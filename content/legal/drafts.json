@@ -4,6 +4,7 @@
     "contents": "On this page",
     "privacy": {
       "title": "Privacy in the studio",
+      "description": "How the studio stores project data and what it sends to external providers.",
       "sections": [
         [
           "In your browser",
@@ -29,6 +30,7 @@
     },
     "terms": {
       "title": "Using the studio",
+      "description": "Using reference media, choosing a generation engine and reviewing a release in the studio.",
       "sections": [
         [
           "Starting a project",
@@ -54,6 +56,7 @@
     "contents": "In questa pagina",
     "privacy": {
       "title": "Privacy nello studio",
+      "description": "Come lo studio conserva i dati dei progetti e quali informazioni invia ai fornitori esterni.",
       "sections": [
         [
           "Nel browser",
@@ -79,6 +82,7 @@
     },
     "terms": {
       "title": "Uso dello studio",
+      "description": "Come usare i contenuti di riferimento, scegliere un motore e verificare una pubblicazione nello studio.",
       "sections": [
         [
           "Avviare un progetto",

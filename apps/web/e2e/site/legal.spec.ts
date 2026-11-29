@@ -2,7 +2,9 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
-import drafts from "../../../../content/legal/drafts.json" with { type: "json" };
+import drafts from "../../../../content/legal/drafts.json" with {
+  type: "json",
+};
 import { cleanRoom } from "../../lib/site/judge/clean-room";
 import {
   compareLayout,
@@ -12,6 +14,28 @@ import {
 import { collectPageText } from "../../lib/site/judge/page-text";
 
 for (const slug of ["privacy", "terms"] as const) {
+  test(`${slug} describes the document in each locale`, async ({
+    page,
+    baseURL,
+  }) => {
+    for (const lang of ["it", "en"] as const) {
+      await page.context().addCookies([
+        {
+          name: "mellodifai_lang",
+          value: lang,
+          url: baseURL ?? "http://127.0.0.1",
+        },
+      ]);
+      await page.goto(`/${slug}`);
+      const summary = drafts[lang][slug].description;
+      expect(summary).toBeTruthy();
+      expect(summary).not.toBe(drafts[lang].banner);
+      await expect(page.locator('meta[name="description"]')).toHaveAttribute(
+        "content",
+        summary,
+      );
+    }
+  });
   test.describe(`${slug} without JavaScript`, () => {
     test.use({ javaScriptEnabled: false });
     for (const width of [390, 1024, 1440]) {
@@ -71,9 +95,7 @@ for (const slug of ["privacy", "terms"] as const) {
 
   test(`${slug} geometry follows the study at three widths`, async ({
     page,
-    browserName,
   }) => {
-    test.skip(browserName !== "chromium", "Study measurements use Chromium");
     const reference: LayoutRef = JSON.parse(
       readFileSync(
         join(import.meta.dirname, "layout-ref", `${slug}.json`),
@@ -131,16 +153,12 @@ for (const slug of ["privacy", "terms"] as const) {
 
   test(`${slug} rendered copy passes the clean-room judge`, async ({
     page,
-    browserName,
     baseURL,
   }) => {
     const folder =
       process.env.SITE_TEXT_CAPTURE ??
       "E:/mellodifai/research/2026-11-20/cardboard/text-capture";
-    test.skip(
-      browserName !== "chromium" || !existsSync(folder),
-      "Local study text comparison",
-    );
+    test.skip(!existsSync(folder), "Local study text comparison");
     const reference = readdirSync(folder).flatMap(
       (file) =>
         JSON.parse(readFileSync(join(folder, file), "utf8"))
