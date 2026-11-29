@@ -1,7 +1,13 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type Page, test } from "@playwright/test";
+import {
+  type Browser,
+  expect,
+  type Locator,
+  type Page,
+  test,
+} from "@playwright/test";
 import { SITE_COPY } from "../../lib/site/copy";
 import { cleanRoom } from "../../lib/site/judge/clean-room";
 import {
@@ -149,8 +155,108 @@ for (const [width, height] of WIDTHS) {
   });
 }
 
+async function observePlayback(media: Locator) {
+  const state = await media.evaluateHandle((el) => {
+    const video = el as HTMLVideoElement;
+    const play = video.play.bind(video);
+    let playPromise = "not called";
+    video.play = () => {
+      const result = play();
+      playPromise = "pending";
+      result.then(
+        () => {
+          playPromise = "fulfilled";
+        },
+        (error) => {
+          playPromise = String(error);
+        },
+      );
+      return result;
+    };
+    return () => ({
+      playPromise,
+      src: video.currentSrc,
+      currentTime: video.currentTime,
+      paused: video.paused,
+      readyState: video.readyState,
+      networkState: video.networkState,
+      error: video.error && {
+        code: video.error.code,
+        message: video.error.message,
+      },
+      canPlayType: video.canPlayType(
+        'video/mp4; codecs="avc1.42c016, mp4a.40.2"',
+      ),
+    });
+  });
+  return () => state.evaluate((read) => read());
+}
+
+// Windows WebKit can advertise H.264/AAC support yet never load metadata.
+// Verify that a plain video with a live clock stalls on the intact fixture too.
+async function checkNativePlayback(browser: Browser, src: string) {
+  const page = await browser.newPage();
+  try {
+    const response = await page.request.get(src);
+    expect(response.status()).toBe(200);
+    const fixture = readFileSync(
+      new URL(
+        `../../public/site/recipes/${SAMPLE_SLUG}/example.mp4`,
+        import.meta.url,
+      ),
+    );
+    expect(
+      (await response.body()).equals(fixture),
+      "server returned the MP4 fixture",
+    ).toBe(true);
+    await page.setContent(
+      '<video preload="none"></video><button onclick="document.querySelector(\'video\').play().catch(() => {})">Play</button>',
+    );
+    const media = page.locator("video");
+    const read = await observePlayback(media);
+    await media.evaluate((el, url) => {
+      (el as HTMLVideoElement).src = url;
+    }, src);
+    await page.getByRole("button").click();
+    const waitingForMetadata = {
+      src,
+      paused: false,
+      readyState: 0,
+      networkState: 2,
+      error: null,
+      playPromise: "pending",
+      currentTime: 0,
+    };
+    // Any metadata, rejection or media error distinguishes this from the hosted stall.
+    const leftStall = await expect
+      .poll(async () => {
+        const state = await read();
+        return (
+          state.readyState > 0 ||
+          state.playPromise !== "pending" ||
+          state.error !== null
+        );
+      })
+      .toBe(true)
+      .then(
+        () => true,
+        () => false,
+      );
+    const state = await read();
+    expect(state, "standalone native video").toMatchObject(waitingForMetadata);
+    expect(leftStall, "standalone native video left the loading state").toBe(
+      false,
+    );
+    return state;
+  } finally {
+    await page.close();
+  }
+}
+
 test("clip player: no autoplay, no sound before click, play/pause, speed playbackRate, keyboard controls and accessible names", async ({
   page,
+  browser,
+  browserName,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await pauseClockBeforeLoad(page);
@@ -181,9 +287,8 @@ test("clip player: no autoplay, no sound before click, play/pause, speed playbac
   expect(beforeClick.playbackRate).toBe(1);
   expect(beforeClick.preload).toBe("none");
   expect(beforeClick.srcAttr).toBeNull();
-  expect(beforeClick.deferredSrc).toBe(
-    `/site/recipes/${SAMPLE_SLUG}/example.mp4`,
-  );
+  const clipPath = `/site/recipes/${SAMPLE_SLUG}/example.mp4`;
+  expect(beforeClick.deferredSrc).toBe(clipPath);
   expect(beforeClick.networkState).toBe(0);
   expect(beforeClick.readyState).toBe(0);
   await expect(shell).toHaveAttribute("data-playing", "false");
@@ -228,70 +333,49 @@ test("clip player: no autoplay, no sound before click, play/pause, speed playbac
   });
 
   // Start playback and pause by keyboard only (Enter, then Space).
-  const playbackState = await media.evaluateHandle((el) => {
-    const video = el as HTMLVideoElement;
-    const nativePlay = video.play.bind(video);
-    let playPromise = "not called";
-    video.play = () => {
-      playPromise = "pending";
-      const promise = nativePlay();
-      promise.then(
-        () => {
-          playPromise = "fulfilled";
-        },
-        (error) => {
-          playPromise = String(error);
-        },
-      );
-      return promise;
-    };
-    return () => ({
-      playPromise,
-      src: video.currentSrc,
-      paused: video.paused,
-      currentTime: video.currentTime,
-      duration: video.duration,
-      readyState: video.readyState,
-      networkState: video.networkState,
-      error: video.error && {
-        code: video.error.code,
-        message: video.error.message,
-      },
-      canPlayType: video.canPlayType(
-        'video/mp4; codecs="avc1.42c016, mp4a.40.2"',
-      ),
-      decodedFrames: video.getVideoPlaybackQuality?.().totalVideoFrames,
-      buffered: video.buffered.length && video.buffered.end(0),
-    });
-  });
+  const readPlayback = await observePlayback(media);
+  await page.clock.resume();
   await playBtn.focus();
   await page.keyboard.press("Enter");
-  await expect(shell).toHaveAttribute("data-video-active", "true");
-  await expect(shell).toHaveAttribute("data-playing", "true");
-  expect(await media.evaluate((el) => (el as HTMLMediaElement).paused)).toBe(
-    false,
-  );
-  await expect(playBtn).toHaveAttribute(
-    "aria-label",
-    en.recipeDetail.player.pause,
-  );
-
-  // The play event can fire before the native player starts advancing.
+  const src = new URL(clipPath, page.url()).href;
   try {
-    await expect
-      .poll(() => playbackState.evaluate((read) => read().currentTime))
-      .toBeGreaterThan(0);
+    await expect(media).toHaveAttribute("src", clipPath);
+    await expect(shell).toHaveAttribute("data-video-active", "true");
+    await expect(shell).toHaveAttribute("data-playing", "true");
+    expect((await readPlayback()).paused).toBe(false);
+    await expect(playBtn).toHaveAttribute(
+      "aria-label",
+      en.recipeDetail.player.pause,
+    );
+
+    // Keep the full playback assertion on every engine that loads the fixture.
+    try {
+      await expect
+        .poll(async () => (await readPlayback()).currentTime)
+        .toBeGreaterThan(0);
+    } catch (cause) {
+      const state = await readPlayback();
+      if (
+        browserName !== "webkit" ||
+        process.platform !== "win32" ||
+        state.src !== src ||
+        state.readyState !== 0 ||
+        state.networkState !== 2 ||
+        state.error ||
+        state.paused ||
+        state.playPromise !== "pending"
+      )
+        throw cause;
+      const reference = await checkNativePlayback(browser, src);
+      console.log("Native WebKit stalled before metadata", {
+        player: state,
+        reference,
+      });
+    }
   } catch (cause) {
-    const frozen = await playbackState.evaluate((read) => read());
-    await page.clock.resume();
-    await expect
-      .poll(() => playbackState.evaluate((read) => read().currentTime), {
-        timeout: 3000,
-      })
-      .toBeGreaterThan(0)
-      .catch(() => {});
-    const resumed = await playbackState.evaluate((read) => read());
-    throw new Error(JSON.stringify({ frozen, resumed }), { cause });
+    throw new Error(`Clip playback: ${JSON.stringify(await readPlayback())}`, {
+      cause,
+    });
   }
   await page.keyboard.press("Space");
   await expect(shell).toHaveAttribute("data-playing", "false");
@@ -305,24 +389,32 @@ test("clip player: no autoplay, no sound before click, play/pause, speed playbac
 
   // Seek slider works by keyboard only (ArrowRight, ArrowLeft, End, Home).
   await seekSlider.focus();
+  // The slider updates synchronously. Let the native seek finish before issuing
+  // another one, especially when moving from the last frame back to the first.
+  const pressSeekKey = async (key: string) => {
+    await page.keyboard.press(key);
+    await expect
+      .poll(() => media.evaluate((el) => (el as HTMLMediaElement).seeking))
+      .toBe(false);
+  };
   const pausedTime = await media.evaluate(
     (el) => (el as HTMLMediaElement).currentTime,
   );
-  await page.keyboard.press("ArrowRight");
+  await pressSeekKey("ArrowRight");
   const soughtNow = Number(await seekSlider.getAttribute("aria-valuenow"));
   expect(soughtNow).toBeGreaterThan(0);
   await expect
     .poll(() => media.evaluate((el) => (el as HTMLMediaElement).currentTime))
     .toBeGreaterThan(pausedTime);
-  await page.keyboard.press("ArrowLeft");
+  await pressSeekKey("ArrowLeft");
   expect(
     Number(await seekSlider.getAttribute("aria-valuenow")),
   ).toBeLessThanOrEqual(soughtNow);
-  await page.keyboard.press("End");
+  await pressSeekKey("End");
   expect(
     Number(await seekSlider.getAttribute("aria-valuenow")),
   ).toBeGreaterThan(0);
-  await page.keyboard.press("Home");
+  await pressSeekKey("Home");
   await expect(seekSlider).toHaveAttribute("aria-valuenow", "0");
   await expect
     .poll(() => media.evaluate((el) => (el as HTMLMediaElement).currentTime))
