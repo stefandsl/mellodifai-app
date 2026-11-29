@@ -29,6 +29,7 @@ import {
 } from "@/components/site/icons";
 import { LearnArticle } from "@/components/site/learn-article";
 import { LearnIndex } from "@/components/site/learn-index";
+import { drafts, LegalPage } from "@/components/site/legal-page";
 import { NotFoundBody } from "@/components/site/not-found-body";
 import { PricingPlans } from "@/components/site/pricing-plans";
 import { RecipeDetail } from "@/components/site/recipe-detail";
@@ -72,6 +73,7 @@ export type StaticAssetUrls = {
     changelog: string;
     learn: string;
     agents: string;
+    document: string;
   };
 };
 
@@ -86,6 +88,7 @@ const DEFAULT_ASSET_URLS: StaticAssetUrls = {
     changelog: "/site/islands/changelog.js",
     learn: "/site/islands/learn.js",
     agents: "/site/islands/agents.js",
+    document: "/site/islands/document.js",
   },
 };
 
@@ -169,6 +172,7 @@ function renderDocument(options: {
     | "desktop"
     | "recipes"
     | "recipe-detail"
+    | "legal"
     | "changelog"
     | "learn"
     | "agents"
@@ -739,6 +743,20 @@ export function renderAllStaticPages(
 
     const desktop = renderDesktopStatic(lang, assets);
     pages[`desktop-${lang}.html`] = desktop.html;
+
+    for (const slug of ["privacy", "terms"] as const) {
+      const content = drafts[lang][slug];
+      pages[`${slug}-${lang}.html`] = renderDocument({
+        lang,
+        page: "legal",
+        title: `${content.title} | MellodifAI`,
+        description: content.description,
+        fontsUrl: assets.fontsUrl,
+        scripts: [assets.islandUrls.document],
+        deferScriptsUntilAfterLcp: true,
+        children: <LegalPage slug={slug} lang={lang} />,
+      }).html;
+    }
 
     const changelog = renderChangelogStatic(changelogEntries, lang, assets);
     pages[`changelog-${lang}.html`] = changelog.html;

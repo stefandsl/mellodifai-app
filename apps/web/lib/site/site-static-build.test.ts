@@ -251,6 +251,10 @@ describe("buildSiteStatic prerender pipeline", () => {
           "pricing-it.html",
           "desktop-en.html",
           "desktop-it.html",
+          "privacy-en.html",
+          "privacy-it.html",
+          "terms-en.html",
+          "terms-it.html",
           "changelog-en.html",
           "changelog-it.html",
           "agents-claude-en.html",
@@ -290,6 +294,7 @@ describe("buildSiteStatic prerender pipeline", () => {
         "desktop",
         "recipes",
         "recipe-detail",
+        "document",
         "changelog",
         "agents",
         "learn",
@@ -335,6 +340,8 @@ describe("buildSiteStatic prerender pipeline", () => {
                 ? result.islandUrls.changelog
                 : page.startsWith("learn-") || page.startsWith("guide-")
                   ? result.islandUrls.learn
+                  : /^(privacy|terms)-/u.test(page)
+                    ? result.islandUrls.document
                   : page.startsWith("agents-")
                     ? result.islandUrls.agents
                     : page.startsWith("recipe-")
@@ -582,6 +589,7 @@ describe("buildSiteStatic prerender pipeline", () => {
         "recipe-detail": "/site/islands/recipe-detail.000000000000.js",
         changelog: "/site/islands/changelog.000000000000.js",
         learn: "/site/islands/learn.000000000000.js",
+        document: "/site/islands/document.000000000000.js",
         agents: "/site/islands/agents.000000000000.js",
       },
     };

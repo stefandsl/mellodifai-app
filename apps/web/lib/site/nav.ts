@@ -15,8 +15,8 @@ export const ROUTES = {
   changelog: { route: "/changelog", built: true, fallback: "/#steps" },
   guides: { route: "/learn", built: true, fallback: "/#features" },
   support: { route: "/support", built: false, fallback: "/#faq" },
-  privacy: { route: "/privacy", built: false, fallback: "/#faq" },
-  terms: { route: "/terms", built: false, fallback: "/#faq" },
+  privacy: { route: "/privacy", built: true, fallback: "/#faq" },
+  terms: { route: "/terms", built: true, fallback: "/#faq" },
 } as const satisfies Record<string, SiteRoute>;
 
 export type RouteName = keyof typeof ROUTES;

@@ -621,6 +621,7 @@ export function buildMinifiedPageCss(options: {
     | "desktop"
     | "recipes"
     | "recipe-detail"
+    | "legal"
     | "changelog"
     | "learn"
     | "agents"
@@ -708,6 +709,11 @@ export function buildMinifiedPageCss(options: {
       "utf8",
     );
     extraPageCss = `${clipCss}\n${detailCss}`;
+  } else if (options.page === "legal") {
+    extraPageCss = fs.readFileSync(
+      path.join(WEB_DIR, "components/site/legal.css"),
+      "utf8",
+    );
   } else if (options.page === "changelog") {
     extraPageCss = fs.readFileSync(
       path.join(WEB_DIR, "components/site/changelog.css"),
