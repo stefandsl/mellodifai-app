@@ -1,7 +1,5 @@
 import { HStack } from "@astryxdesign/core/HStack";
 import { VStack } from "@astryxdesign/core/VStack";
-import type { SiteCopy } from "@/lib/site/copy";
-import { href } from "@/lib/site/nav";
 import {
   SiteButtonLink,
   SiteHeading,
@@ -11,18 +9,39 @@ import {
 import { Cover, type CoverKind } from "./art";
 import { ArrowGlyph } from "./icons";
 
-// Reference section 11 of home (and closing section on other site pages):
-// repo-owned cover mosaic behind a centred display title, brand CTA, and note.
+export const DEFAULT_CLOSING_ART: readonly CoverKind[] = [
+  "remix",
+  "cover",
+  "satire",
+  "translation",
+  "karaoke",
+  "video",
+  "pantomime",
+];
+
+export type ClosingBandAction = {
+  label: string;
+  href: string;
+  dataAttr?: string;
+};
+
+// Shared closing call-to-action band reused across Home, Recipes, and Agents.
 export function ClosingBand({
-  copy,
-  art,
   sectionIndex,
   titleId,
+  title,
+  primaryAction,
+  secondaryAction,
+  note,
+  covers = DEFAULT_CLOSING_ART,
 }: {
-  copy: SiteCopy["closing"];
-  art: readonly CoverKind[];
   sectionIndex: string;
   titleId: string;
+  title: string;
+  primaryAction: ClosingBandAction;
+  secondaryAction?: ClosingBandAction;
+  note: string;
+  covers?: readonly CoverKind[];
 }) {
   return (
     <VStack
@@ -33,7 +52,7 @@ export function ClosingBand({
     >
       <VStack className="site-close__band">
         <HStack className="site-close__mosaic" aria-hidden="true">
-          {art.map((k) => (
+          {covers.map((k) => (
             <Cover key={k} kind={k} className="site-close__cover" />
           ))}
         </HStack>
@@ -50,17 +69,41 @@ export function ClosingBand({
             justify="center"
             className="site-close__title"
           >
-            {copy.title}
+            {title}
           </SiteHeading>
-          <SiteButtonLink
-            label={copy.action}
-            href={href("start")}
-            variant="primary"
-            size="lg"
-            icon={<SiteIcon icon={ArrowGlyph} size="sm" color="inherit" />}
-          />
+          {secondaryAction ? (
+            <HStack
+              className="site-close__actions"
+              gap={2}
+              wrap="wrap"
+              justify="center"
+            >
+              <SiteButtonLink
+                label={primaryAction.label}
+                href={primaryAction.href}
+                variant="primary"
+                size="lg"
+                icon={<SiteIcon icon={ArrowGlyph} size="sm" color="inherit" />}
+                data-closing-primary={primaryAction.dataAttr}
+              />
+              <SiteButtonLink
+                label={secondaryAction.label}
+                href={secondaryAction.href}
+                variant="secondary"
+                size="lg"
+              />
+            </HStack>
+          ) : (
+            <SiteButtonLink
+              label={primaryAction.label}
+              href={primaryAction.href}
+              variant="primary"
+              size="lg"
+              icon={<SiteIcon icon={ArrowGlyph} size="sm" color="inherit" />}
+            />
+          )}
           <SiteText type="supporting" color="secondary" justify="center">
-            {copy.note}
+            {note}
           </SiteText>
         </VStack>
       </VStack>

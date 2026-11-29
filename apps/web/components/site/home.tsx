@@ -310,10 +310,12 @@ export function Home({ copy }: { copy: SiteCopy }) {
 
       {/* 11. Closing band: covers around a centred title and the main action */}
       <ClosingBand
-        copy={copy.closing}
-        art={SHOW_ART}
         sectionIndex="11"
         titleId="close-title"
+        title={copy.closing.title}
+        primaryAction={{ label: copy.closing.action, href: href("start") }}
+        note={copy.closing.note}
+        covers={SHOW_ART}
       />
     </>
   );

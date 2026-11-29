@@ -1,4 +1,4 @@
-// Shared interactive FAQ accordion island (used by home, pricing, and desktop).
+// Shared interactive FAQ accordion island (used by home, pricing, desktop, and agents).
 // Single-open exclusive accordion: each button toggles aria-expanded, data-open,
 // and panel inert state. Mouse click, Enter, and Space toggle via native button click;
 // ArrowDown/ArrowUp/Home/End move keyboard focus across triggers.
@@ -10,6 +10,12 @@ export function initFaq(): () => void {
   const cleanups: (() => void)[] = [];
 
   for (const list of lists) {
+    if (list.dataset.faqBound === "true") continue;
+    list.dataset.faqBound = "true";
+    cleanups.push(() => {
+      delete list.dataset.faqBound;
+    });
+
     const items = Array.from(
       list.querySelectorAll<HTMLElement>(".site-faq__item"),
     );
