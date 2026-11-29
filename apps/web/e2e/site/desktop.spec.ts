@@ -20,6 +20,7 @@ import { diffPngPixels } from "../../lib/site/judge/png-diff";
 
 import {
   expectMarqueeMotion,
+  expectNoRunningAnimations,
   pauseClockBeforeLoad,
   sampleMarquee,
   settleDeferredFonts,
@@ -679,6 +680,7 @@ test("C07 reduced motion: no loop runs and 0 changed pixels in the hero over 2 s
 
   await settleDeferredFonts(page);
   const hero = page.locator(".site-desk-hero");
+  await expectNoRunningAnimations(page);
   const shotBefore = await hero.screenshot({ animations: "allow" });
   await page.clock.runFor(2000);
   const shotAfter = await hero.screenshot({ animations: "allow" });

@@ -29,6 +29,7 @@ import { collectPageText } from "../../lib/site/judge/page-text";
 import { diffPngPixels } from "../../lib/site/judge/png-diff";
 
 import {
+  expectNoRunningAnimations,
   holdFontRequests,
   pauseClockBeforeLoad,
   settleDeferredFonts,
@@ -583,6 +584,7 @@ test("reduced motion: 0 changed decoded PNG pixels in hero over 3 s after deferr
   await page.emulateMedia({ reducedMotion: "reduce" });
   await open(page, "/agents?agent=claude", true);
   const hero = page.locator('[data-ref-section="0"]');
+  await expectNoRunningAnimations(page);
   const before = await hero.screenshot();
   await page.clock.runFor(3000);
   const after = await hero.screenshot();

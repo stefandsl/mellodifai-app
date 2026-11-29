@@ -15,6 +15,7 @@ import { HEADER_LINKS } from "../../lib/site/nav";
 
 import {
   expectMarqueeMotion,
+  expectNoRunningAnimations,
   holdFontRequests,
   pauseClockBeforeLoad,
   sampleMarquee,
@@ -319,7 +320,7 @@ test("agents menu opens on hover within 200 ms and closes on Escape", async ({
     );
   });
   await trigger.hover();
-  const budget = process.env.CI ? 800 : 200;
+  const budget = 200;
   await page.clock.runFor(budget);
   await expect(
     page.getByRole("link", { name: /Claude/u }).first(),
@@ -931,6 +932,7 @@ test("C04 reduced motion: no loop runs and 0 changed pixels in the hero over 3 s
   await settleDeferredFonts(page);
   const hero = page.locator(".site-hero");
   const before = await sampleMarquee(page);
+  await expectNoRunningAnimations(page);
   const shotBefore = await hero.screenshot({ animations: "allow" });
   await page.clock.runFor(3000);
   const shotAfter = await hero.screenshot({ animations: "allow" });

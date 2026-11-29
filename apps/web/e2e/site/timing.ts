@@ -7,6 +7,16 @@ export async function pauseClockBeforeLoad(page: Page) {
   await page.clock.pauseAt(start + 60_000);
 }
 
+export async function expectNoRunningAnimations(page: Page) {
+  const running = await page.evaluate(
+    () =>
+      document
+        .getAnimations()
+        .filter((animation) => animation.playState === "running").length,
+  );
+  expect(running, "running animations under reduced motion").toBe(0);
+}
+
 export async function settleDeferredFonts(page: Page) {
   // The shell loads the stylesheet after paint, with a 600 ms fallback.
   await page.clock.runFor(650);
