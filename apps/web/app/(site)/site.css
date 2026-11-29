@@ -1397,6 +1397,40 @@ html.site-menu-open {
   align-items: flex-start;
 }
 
+.site-missing .site-not-found {
+  min-height: var(--site-viewport-height);
+  align-items: center;
+  padding: 0;
+}
+.site-missing__mark {
+  position: absolute;
+  width: min(100%, var(--site-missing-mark));
+  height: var(--site-missing-mark);
+  background: currentColor;
+  opacity: 0.06;
+  mask: url("/site/brand-mark.png") center / contain no-repeat;
+}
+.site-missing .site-not-found__content {
+  width: min(
+    calc(100% - 2 * var(--site-missing-inset)),
+    var(--site-missing-column)
+  );
+  min-height: var(--site-missing-message);
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: var(--spacing-3);
+}
+.site-missing .site-title {
+  font-size: var(--font-size-2xl);
+}
+
+@media (max-width: 30em) {
+  .site-missing .site-not-found__content {
+    min-height: var(--site-missing-message-sm);
+  }
+}
+
 /* ---------- Under 80em (1024 to 1279 px) ---------- */
 @media (max-width: 79.9375em) {
   .site {

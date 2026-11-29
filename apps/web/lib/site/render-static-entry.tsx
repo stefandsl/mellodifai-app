@@ -108,7 +108,8 @@ const THEME_INIT_SCRIPT =
 
 // Ring 1 covers (slots 0..11) are tiny 2-4 KB JPEGs. Inlining them on canvas SSR avoids
 // saturating HTTP/1.1 connection slots on Slow 4G and paints the LCP cover synchronously.
-const CANVAS_INLINE_COVER_COUNT = 12;
+// These canvas slots frame the narrow viewport around the search box.
+const MOBILE_CANVAS_SLOTS = new Set([1, 2, 7, 8]);
 
 function escapeHtml(s: string): string {
   return s
@@ -504,20 +505,17 @@ export function renderRecipesStatic(
   const loaded = fixture24 ? getRecipeTestFixture() : getPublishedRecipes();
   const plainRecipes = loaded.map(toRecipeIndexItem);
 
-  const ssrRecipes =
-    view === "canvas"
-      ? plainRecipes.map((item, idx) =>
-          idx < CANVAS_INLINE_COVER_COUNT
-            ? {
-                ...item,
-                mediaUrls: {
-                  ...item.mediaUrls,
-                  cover: coverToDataUri(item.mediaUrls.cover),
-                },
-              }
-            : item,
-        )
-      : plainRecipes;
+  const ssrRecipes = plainRecipes.map((item, idx) =>
+    (view === "canvas" ? MOBILE_CANVAS_SLOTS.has(idx) : idx < 2)
+      ? {
+          ...item,
+          mediaUrls: {
+            ...item.mediaUrls,
+            cover: coverToDataUri(item.mediaUrls.cover),
+          },
+        }
+      : item,
+  );
 
   const payload = {
     recipes: plainRecipes,
@@ -675,6 +673,7 @@ export function renderAgentsStatic(
 export function renderNotFoundStatic(
   lang: SiteLang,
   assets: StaticAssetUrls = DEFAULT_ASSET_URLS,
+  standalone = false,
 ): { html: string; fontsCss: string; bodyHtml: string } {
   const copy = SITE_COPY[lang];
   return renderDocument({
@@ -684,13 +683,14 @@ export function renderNotFoundStatic(
     description: copy.notFound.meta.description,
     fontsUrl: assets.fontsUrl,
     scripts: [],
-    customBody: <NotFoundBody copy={copy} />,
+    customBody: <NotFoundBody copy={copy} standalone={standalone} />,
   });
 }
 
 export function renderAllStaticPages(
   assets: StaticAssetUrls,
   changelogEntries: readonly ChangelogEntry[],
+  authCovers: string[],
 ) {
   if (!Array.isArray(changelogEntries) || changelogEntries.length === 0) {
     throw new Error(
@@ -746,13 +746,6 @@ export function renderAllStaticPages(
         ),
       }).html;
     }
-    const covers = [
-      "late-night-lofi",
-      "indie-duet-take",
-      "synthwave-chorus-cut",
-      "piano-ballad-rework",
-      "club-tempo-lift",
-    ].map((slug) => coverToDataUri(`/site/recipes/${slug}/cover.jpg`));
     for (const page of ["login", "signup", "signup-open"] as const) {
       const title = TITLES[lang][page === "login" ? "login" : "signup"];
       pages[`${page}-${lang}.html`] = renderDocument({
@@ -762,7 +755,7 @@ export function renderAllStaticPages(
         description: title,
         fontsUrl: assets.fontsUrl,
         scripts: [assets.islandUrls.auth],
-        customBody: <AuthSplit lang={lang} page={page} covers={covers} />,
+        customBody: <AuthSplit lang={lang} page={page} covers={authCovers} />,
       }).html;
     }
     const home = renderHomeStatic(lang, assets);
@@ -799,6 +792,11 @@ export function renderAllStaticPages(
 
     const notFound = renderNotFoundStatic(lang, assets);
     pages[`not-found-${lang}.html`] = notFound.html;
+    pages[`public-not-found-${lang}.html`] = renderNotFoundStatic(
+      lang,
+      assets,
+      true,
+    ).html;
 
     for (const view of ["canvas", "grid"] as const) {
       const regular = renderRecipesStatic(lang, view, false, [], assets);

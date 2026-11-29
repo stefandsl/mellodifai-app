@@ -724,7 +724,7 @@ export function buildMinifiedPageCss(options: {
     extraPageCss = ["learn", "copy-box", "clip-player"]
       .map((name) =>
         fs.readFileSync(
-          path.join(WEB_DIR, "components/site", name + ".css"),
+          path.join(WEB_DIR, "components/site", `${name}.css`),
           "utf8",
         ),
       )
@@ -771,27 +771,10 @@ export function buildMinifiedPageCss(options: {
     `${prunedAstryx}\n${nonAstryxCss}\n${options.bodyHtml}`,
   );
 
-  let finalSiteCss = prunedSiteCss;
-  if (
-    options.page === "recipes" &&
-    finalSiteCss.includes("/site/brand-mark.png")
-  ) {
-    const brandPath = path.join(WEB_DIR, "public/site/brand-mark.png");
-    if (fs.existsSync(brandPath)) {
-      const b64 = fs.readFileSync(brandPath).toString("base64");
-      finalSiteCss =
-        `:root{--site-brand-mask:url("data:image/png;base64,${b64}")}\n` +
-        finalSiteCss.replaceAll(
-          /url\(["']?\/site\/brand-mark\.png["']?\)/gu,
-          "var(--site-brand-mask)",
-        );
-    }
-  }
-
   const combinedHead = [
     prunedAstryx,
     prunedMeshCss,
-    finalSiteCss,
+    prunedSiteCss,
     extraPageCss,
     agentsMenuCss,
   ].join("\n");
