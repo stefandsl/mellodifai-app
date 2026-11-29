@@ -40,6 +40,7 @@ export const SITE_STATIC_SOURCES = [
   "content/recipes",
   "content/learn",
   "ops/lib/auth-origins.ts",
+  "ops/lib/site-routes.ts",
   // The whole package, not only recipes/: the prerender bundles its index barrel.
   "packages/shared/src",
 ] as const;

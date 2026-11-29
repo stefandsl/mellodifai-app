@@ -255,16 +255,62 @@ it("Next-Action on /api/v1 is refused", async () => {
   }
 });
 
+it("denies unlisted site paths with the public switch on", async () => {
+  vi.stubEnv("MDF_PUBLIC_SITE", "1");
+  try {
+    for (const path of [
+      "/site/future",
+      "/site/islands/future.0123456789ab.js",
+      "/site/recipes/song/private.json",
+    ]) {
+      expect((await send(path)).status, path).toBe(404);
+      expect(
+        JSON.parse((await send(path, { accept: "text/html" })).body).url,
+      ).toBe("/site/not-found");
+    }
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
+it("only forwards public site reads while the site is enabled", async () => {
+  try {
+    for (const enabled of ["1", "0", undefined]) {
+      vi.stubEnv("MDF_PUBLIC_SITE", enabled);
+      for (const path of [
+        "/",
+        "/recipes?view=grid",
+        "/recipes.md",
+        "/pricing",
+        "/agents?agent=claude",
+        "/desktop",
+        "/changelog",
+        "/recipes/test-song",
+        "/recipes/test-song/try",
+        "/robots.txt",
+        "/sitemap.xml",
+        "/llms.txt",
+        "/brand/mellodifai-logo.png",
+        "/site/recipes/song/cover.jpg",
+      ]) {
+        for (const method of ["GET", "HEAD"]) {
+          expect((await send(path, {}, method)).status, path).toBe(
+            enabled === "1" ? 200 : 404,
+          );
+        }
+        expect((await send(path, {}, "POST")).status).toBe(404);
+      }
+    }
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
 it("local mode routes UI destinations to Next while production denies them", async () => {
   const local = await ready(
     createEdgeProxy({ listen: 0, next, auth, mode: "local" }),
   );
-  for (const path of [
-    "/create",
-    "/library",
-    "/",
-    "/_next/data/build/create.json",
-  ]) {
+  for (const path of ["/create", "/library", "/_next/data/build/create.json"]) {
     expect((await send(path)).status, path).toBe(404);
     const result = await send(path, {}, "GET", "", local);
     expect(result.status, path).toBe(200);
@@ -331,7 +377,6 @@ it("/rest/v1 and /_next/data return 404", async () => {
     "/rest/v1/songs",
     "/_next/data",
     "/_next/data/build/login.json",
-    "/",
     "/library",
     "/auth/v1/token",
     "/storage/v1/file",
@@ -459,4 +504,20 @@ it("serves the auth page assets and shares the login IP quota with signup", asyn
       200,
     );
   expect((await send("/signup", {}, "POST")).status).toBe(429);
+});
+
+it("keeps visitor studio links on the public login at the production edge", async () => {
+  vi.stubEnv("MDF_PUBLIC_SITE", "1");
+  try {
+    for (const method of ["GET", "HEAD"]) {
+      const res = await send("/create?recipe=test-song", {}, method);
+      expect([res.status, res.headers.location]).toEqual([307, "/login"]);
+    }
+    expect((await send("/create", {}, "POST")).status).toBe(404);
+    const missing = await send("/library", { accept: "text/html" });
+    expect(missing.status).toBe(404);
+    expect(JSON.parse(missing.body).url).toBe("/site/not-found");
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });

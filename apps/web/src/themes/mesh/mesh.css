@@ -270,6 +270,12 @@
     --type-brand-size: 1.5rem;
     --type-brand-size-narrow: 1.25rem;
     --type-wordmark-size: clamp(4rem, 16vw, 15rem);
+    --site-viewport-height: 100svh;
+    --site-missing-mark: 31.25rem;
+    --site-missing-column: 24rem;
+    --site-missing-inset: 1.3125rem;
+    --site-missing-message: 13.875rem;
+    --site-missing-message-sm: 14.9375rem;
     --auth-ink: #fff;
     --auth-column: 25rem;
     --auth-fan: 39.5rem;
@@ -287,7 +293,7 @@
     --auth-button-height: 2.4375rem;
     --auth-card-gap: 0.625rem;
     --auth-title: clamp(2rem, 4vw, 2.75rem);
-    --auth-viewport: 100svh;
+    --auth-viewport: var(--site-viewport-height);
     --auth-half: 50vw;
     --auth-tracking: -.025em;
     --auth-prompt-height: 3em;

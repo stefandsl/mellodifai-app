@@ -1,6 +1,8 @@
+import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { beforeEach, expect, it, vi } from "vitest";
+import { publicSiteEnabled } from "../lib/public-site.js";
 import { realRunner } from "../lib/run.js";
 import { runtimeRoot } from "../lib/runtime.js";
 import { launchHostedService } from "../services.js";
@@ -56,6 +58,53 @@ it("starts the assigned account and waits for its supervisor readiness", async (
     expect.anything(),
   );
 });
+
+it.each(["web", "edge"] as const)(
+  "gives %s the same live site switch despite a conflicting local flag",
+  async (service) => {
+    await launchHostedService({ ...options, service });
+    const manifest = JSON.parse(
+      String(vi.mocked(writeFileSync).mock.calls[0]?.[1]),
+    );
+    expect(manifest.publicSiteFile).toBe(
+      join(options.root, "deploy/public-site.flag"),
+    );
+    let file = manifest.publicSiteFile;
+    if (process.platform === "win32") {
+      file = execFileSync(
+        "powershell.exe",
+        [
+          "-NoProfile",
+          "-NonInteractive",
+          "-ExecutionPolicy",
+          "Bypass",
+          "-Command",
+          "& ./native-service-env.ps1 (ConvertFrom-Json ([Console]::In.ReadToEnd())); [Console]::Write($env:MDF_PUBLIC_SITE_FILE)",
+        ],
+        {
+          input: JSON.stringify(manifest),
+          encoding: "utf8",
+          env: { ...process.env, MDF_PUBLIC_SITE_FILE: "stale" },
+        },
+      );
+    }
+    expect(file).toBe(manifest.publicSiteFile);
+    vi.stubEnv("MDF_PUBLIC_SITE_FILE", file);
+    try {
+      for (const state of ["1", "0"]) {
+        vi.stubEnv("MDF_PUBLIC_SITE", state === "1" ? "0" : "1");
+        vi.mocked(readFileSync).mockReturnValue(state);
+        expect(publicSiteEnabled()).toBe(state === "1");
+        expect(readFileSync).toHaveBeenCalledWith(
+          manifest.publicSiteFile,
+          "utf8",
+        );
+      }
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  },
+);
 
 it("refuses a supervisor that exits before readiness", async () => {
   vi.mocked(realRunner).mockResolvedValueOnce({

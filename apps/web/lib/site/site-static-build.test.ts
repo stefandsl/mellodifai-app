@@ -354,7 +354,7 @@ describe("buildSiteStatic prerender pipeline", () => {
                         ? result.islandUrls.agents
                         : page.startsWith("recipe-")
                           ? result.islandUrls["recipe-detail"]
-                          : page.startsWith("not-found-")
+                          : /^(?:public-)?not-found-/u.test(page)
                             ? null
                             : result.islandUrls.recipes;
         if (expectedIsland) {
@@ -394,7 +394,33 @@ describe("buildSiteStatic prerender pipeline", () => {
       expect(recipesCanvas).toContain(
         '<link rel="alternate" type="text/markdown" href="/recipes.md"/>',
       );
-      expect(recipesCanvas).toContain("data:image/jpeg;base64,");
+      expect
+        .soft(recipesCanvas.includes("--site-brand-mask:url(data:"))
+        .toBe(false);
+      const publicMissing = readFileSync(
+        join(outDir, "public-not-found-en.html"),
+        "utf8",
+      );
+      expect(publicMissing).toContain('data-ref-section="0"');
+      expect(publicMissing).toContain('data-ref-section="1"');
+      const login = readFileSync(join(outDir, "login-en.html"), "utf8");
+      expect
+        .soft(login.match(/<title>([^<]+)<\/title>/u)?.[1])
+        .toBe("Sign in to the studio | MellodifAI");
+      expect
+        .soft(login.match(/<img[^>]*src="data:image\/webp;base64,/gu))
+        .toHaveLength(5);
+      expect
+        .soft(recipesCanvas)
+        .not.toMatch(/<link rel="preload" as="image" href="\/site\/recipes\//u);
+      for (const [html, covers] of [
+        [recipesCanvas, 4],
+        [readFileSync(join(outDir, "recipes-grid-en.html"), "utf8"), 2],
+      ] as const) {
+        expect
+          .soft(html.match(/<img[^>]*src="data:image\/webp;base64,/gu))
+          .toHaveLength(covers);
+      }
 
       // Changelog HTML checks: localized short dates on ruler chips (EN and IT),
       // and WCAG 3.1.2 lang="en" on English release note containers on the Italian page.
@@ -629,7 +655,7 @@ describe("buildSiteStatic prerender pipeline", () => {
     };
 
     expect(() => renderChangelogStatic([], "en")).toThrow(/must not be empty/u);
-    expect(() => renderAllStaticPages(dummyUrls, [])).toThrow(
+    expect(() => renderAllStaticPages(dummyUrls, [], [])).toThrow(
       /must be non-empty/u,
     );
     expect(() =>

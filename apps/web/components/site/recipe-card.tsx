@@ -76,6 +76,7 @@ export function RecipeCard({
           fill
           unoptimized
           sizes={variant === "canvas" ? CANVAS_IMAGE_SIZES : GRID_IMAGE_SIZES}
+          loading={priority ? undefined : "lazy"}
           priority={priority}
           fetchPriority={priority ? "high" : undefined}
           draggable={false}

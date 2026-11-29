@@ -58,6 +58,24 @@ Recovery is repeatable until complete. If interrupted while preparing the backup
 
 ## Start, stop and status
 
+The public site defaults to off pending the owner's D5 legal decision. Build and run web with an explicit `SITE_URL`. Deploy this release and start both services with the updated native host. The host gives web and edge the same file under the deploy directory, where their service account has read access. Both read it at request time. A missing, unreadable or invalid file turns the site off.
+
+From PowerShell in the native deploy checkout, after approval, turn the site on and check the two running processes:
+
+```powershell
+Set-Content -LiteralPath .\public-site.flag -Value 1 -Encoding ascii -NoNewline
+pnpm ops site-switch-probe.ts
+```
+
+To turn it off immediately:
+
+```powershell
+Set-Content -LiteralPath .\public-site.flag -Value 0 -Encoding ascii -NoNewline
+pnpm ops site-switch-probe.ts
+```
+
+The probe reports `web` and `edge` as `on`, `off` or `unknown` and exits nonzero on a mismatch or unknown state. Neither toggle requires a restart.
+
 ```powershell
 pnpm ops stack.ts start --env prod --runtime native
 pnpm ops probe.ts --env prod

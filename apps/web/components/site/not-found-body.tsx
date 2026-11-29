@@ -12,23 +12,41 @@ import {
 
 // Shared 404 body rendered by both app/global-not-found.tsx and the prerendered
 // static not-found-{en,it}.html pages so their copy and structure cannot drift.
-export function NotFoundBody({ copy }: { copy: SiteCopy }) {
+export function NotFoundBody({
+  copy,
+  standalone = false,
+}: {
+  copy: SiteCopy;
+  standalone?: boolean;
+}) {
   return (
-    <VStack className="site">
+    <VStack className={standalone ? "site site-missing" : "site"}>
       <SiteLink href="#main" className="site-skip" color="inherit">
         {copy.skip}
       </SiteLink>
-      <HStack as="header" className="site-not-found__bar">
-        <Brand label={copy.brandHome} />
-      </HStack>
+      {!standalone && (
+        <HStack as="header" className="site-not-found__bar">
+          <Brand label={copy.brandHome} />
+        </HStack>
+      )}
       <VStack
         as="main"
         id="main"
         className="site-main site-not-found"
         tabIndex={-1}
       >
-        <VStack className="site-mesh site-mesh--sky" aria-hidden="true" />
-        <VStack className="site-not-found__content" gap={5}>
+        <VStack
+          className={
+            standalone ? "site-missing__mark" : "site-mesh site-mesh--sky"
+          }
+          data-ref-section={standalone ? 0 : undefined}
+          aria-hidden="true"
+        />
+        <VStack
+          className="site-not-found__content"
+          data-ref-section={standalone ? 1 : undefined}
+          gap={5}
+        >
           <SiteText className="site-eyebrow" color="secondary">
             {copy.notFound.code}
           </SiteText>
@@ -46,7 +64,7 @@ export function NotFoundBody({ copy }: { copy: SiteCopy }) {
           />
         </VStack>
       </VStack>
-      <SiteFooter copy={copy} />
+      {!standalone && <SiteFooter copy={copy} />}
     </VStack>
   );
 }
