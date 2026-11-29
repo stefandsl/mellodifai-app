@@ -15,6 +15,7 @@ import {
   extractCliCommands,
   getAgentProfile,
   hasForbiddenSecret,
+  LAUNCHED_MCP_URL,
   PUBLIC_MCP_URL,
 } from "../../lib/site/agents";
 import { SITE_COPY } from "../../lib/site/copy";
@@ -455,9 +456,10 @@ test("content truth: real 38 MCP tools, no dead copied addresses, lab MCP metada
           ).toBe(true);
           expect(knownOrigins.has(parsed.origin), rawUrl).toBe(true);
         } else {
-          // Post-launch: any public URL in a copy box must answer over HTTP.
-          const live = await request.get(rawUrl);
-          expect(live.status(), rawUrl).toBeLessThan(500);
+          const expectedUrl = text.includes("mellodifai login")
+            ? AUTH_ORIGINS.prod.siteUrl
+            : LAUNCHED_MCP_URL;
+          expect(rawUrl, agent).toBe(expectedUrl);
         }
       }
     }
