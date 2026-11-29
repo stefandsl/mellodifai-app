@@ -13,14 +13,14 @@ heroAlt: Cover art for Acoustic voice swap
 heroAlt_it: Copertina di Cover acustica nuova voce
 ---
 
-## Guide the vocal delivery in Create
+## Give the singer a reference
 
-In `/create`, open the Audio card and More options card to steer how the track is sung before you generate takes.
+In **Create**, open **Audio**. The available modes depend on your engine.
 
-1. In the Audio card, choose `reference`, `cover`, or `extend`, then upload a local audio file or pick an existing clip from your library.
-2. If you want to start from the words of an uploaded recording, click Transcribe in the Audio card to pull the lyrics directly into the Lyrics box.
-3. Open More options and set Vocal gender to Male or Female (or clear it to let the engine decide).
-4. Adjust Style influence and Weirdness sliders for cloud engines, or lock a Fixed seed on local engines when iterating on vocal phrasing.
+1. Choose **Reference**, **Cover** or **Extend**. Select **Upload** for a local file or **From library** for an existing recording.
+2. Use **Transcribe into lyrics** if you want to start the lyrics box with words from the recording.
+3. In **More options**, set **Vocal gender** to **Male** or **Female** when available.
+4. Adjust **Style influence** and **Weirdness** on supported engines. On a local engine, set **Seed** to **Fixed** and reuse the same value to compare changes.
 
 ```prompt label="Clear vocal direction in the Styles field"
 intimate acoustic folk, close-mic female vocal, gentle fingerpicked guitar, warm room reverb, minimal percussion
@@ -28,23 +28,22 @@ intimate acoustic folk, close-mic female vocal, gentle fingerpicked guitar, warm
 
 :::clip acoustic-voice-swap
 
-## Separate a song into four stems
+## Listen to the separated tracks
 
-Open `/stems/[id]` from any finished song card or details panel to run stem separation. The worker splits the chosen take into four aligned tracks: vocals, drums, bass, and other instruments.
+Open the stems view for a finished song. Select **Separate the tracks**. While the job runs, expand **Technical details** to read its progress.
 
-1. Click Start separation and follow the progress bar and expandable job log while the worker runs.
-2. Once finished, press the main Play button to hear all four stems synchronized on one master clock.
-3. Click `S` (Solo) on Vocals to inspect pronunciation and timing on their own, or click `M` (Mute) on Vocals to audition a clean backing track.
-4. Press a stem row's individual play button to toggle straight to that track, or click All to return to the full mix.
+1. Use **Play the mix** to start playback.
+2. On the **Vocals** row, use **Solo** to hear the voice alone or **Mute** to hear the backing.
+3. Select **All tracks** to restore the four tracks to the mix.
 
 :::cards
-- Per-stem MP3 export | Download any single track (Vocals, Drums, Bass, or Other) directly from its row button.
-- Full ZIP archive | Click Download all to bundle all four separated MP3 files into one ZIP archive in the browser.
+- Single track | Use the download control on the row for the instrument or vocal you want as an MP3.
+- All four files | Select **Download all (ZIP)** to package the separated tracks in one archive.
 :::
 
-## Reuse isolated audio in a new take
+## Start a new take with a stem
 
-Because the Audio card in `/create` accepts library clips and uploaded audio files, you can download a stem from its row and upload that file as a `cover` or `reference` source for a fresh vocal take.
+Download the individual track. In **Create**, open **Audio**, choose **Cover** or **Reference**, then use **Upload** to select that MP3.
 
 ```bash label="List songs in your workspace from the CLI"
 mellodifai songs --json

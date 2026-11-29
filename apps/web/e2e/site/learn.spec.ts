@@ -106,8 +106,8 @@ for (const width of [1440, 1024, 390]) {
         await expect(
           page.locator(".site-docs-sidebar__nav [aria-current=page]"),
         ).toHaveAttribute("href", `/learn/${slug}`);
-        await expect(page.locator(".site-prose")).toHaveAttribute("lang", "en");
-        await expect(page.locator("article")).toHaveAttribute("lang", "en");
+        await expect(page.locator(".site-prose strong").first()).toBeVisible();
+        await expect(page.locator("article")).toHaveAttribute("lang", "it");
         await expect(page.locator("article > header")).toHaveAttribute(
           "lang",
           "it",

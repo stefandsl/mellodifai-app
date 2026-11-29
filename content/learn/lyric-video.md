@@ -13,33 +13,28 @@ heroAlt: Cover art for Club tempo lift
 heroAlt_it: Copertina di Rilancio da club
 ---
 
-## Open Video Studio from any song
+## Preview a finished song
 
-Any song whose chosen take has finished audio can open the Video Studio modal from its song card, details panel, or the Create panel's Video card.
+Open **Video Studio** for a song with a finished audio take. The setup view in the creation form lets you save a look for a future song.
 
-1. Pick the output aspect ratio above the preview stage: 16:9 for widescreen video or 9:16 for vertical clips.
-2. Choose `1080p` or `4K` quality depending on where you plan to publish.
-3. Press Play under the preview canvas to hear the track while the visualizer reacts live to the audio frequency tap.
+1. In **Format**, choose "16:9" for widescreen or **9:16 Shorts** for a vertical video.
+2. Set **Quality** to 1080p or 4K.
+3. Use **Play the song** to hear the take as you watch the preview.
 
-## Customize preset, style, text, and effects
-
-The left panel holds four focused tabs so you can shape the look without leaving the live preview.
+## Build the look
 
 :::cards
-- Preset tab | Start from a ready visual layout and color palette tuned for contrast behind lyric lines.
-- Style tab | Tune background artwork, surface motion, and bar or spectrum density.
-- Text tab | Adjust lyric typography, line positioning, and active karaoke highlight behavior.
-- Effects tab | Add subtle grain, glow, or reactive motion that stays legible on small phone screens.
+- **Presets** | Try **Spectrum** for bars that move up from the bottom.
+- **Style** | Choose a background and change the primary and secondary colours.
+- **Text** | Use **Add text layer** to place your own text over the image.
+- **Effects** | Try **Film grain** and adjust the intensity while you watch the preview.
 :::
 
 :::clip club-tempo-lift
 
-## Start the render and verify QA
+## Export the video
 
-When the preview looks right, click Render at the bottom right of Video Studio. The button tracks queue position and render percentage live, even if you close the modal or reload the page.
-
-- Once complete, use the download link next to the Render button to grab the finished MP4 for that aspect ratio.
-- Before publishing to YouTube, MellodifAI records a render QA check. If a render fails QA, publishing stays blocked until you run a clean new render.
+Select **Render video (MP4)** in the song's studio. Follow the queue position and render progress. Once the file is ready, use the download link for the selected format. Review the finished video before approving it for publication.
 
 ```bash label="Trigger a video render via the CLI"
 mellodifai video <song_id>

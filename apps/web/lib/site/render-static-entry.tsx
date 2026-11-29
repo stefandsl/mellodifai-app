@@ -686,7 +686,7 @@ export function renderAllStaticPages(
   const publishedRecipes = getPublishedRecipes();
 
   for (const lang of ["en", "it"] as const) {
-    const guides = getPublishedGuides();
+    const guides = getPublishedGuides(lang);
     const copy = SITE_COPY[lang];
     const shared = {
       lang,

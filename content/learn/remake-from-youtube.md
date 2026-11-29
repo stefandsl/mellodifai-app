@@ -6,8 +6,8 @@ featured: true
 icon: spark
 title: Remake a song from YouTube
 title_it: Rifai una canzone da YouTube
-summary: Paste a YouTube link in Create, review the four analysis stages, tune line syllables and jury notes, and accept your remake into the studio.
-summary_it: Incolla un link YouTube in Crea, segui le quattro fasi di analisi, rifinisci sillabe e note della giuria e accetta il rifacimento in studio.
+summary: Turn a YouTube song into new lyrics, review the jury notes and queue your version.
+summary_it: Parti da un video YouTube, rivedi i versi con la giuria e metti in coda il tuo brano.
 readTime: 4 min
 heroCover: /site/recipes/synthwave-chorus-cut/cover.jpg
 heroAlt: Cover art for Synthwave chorus cut
@@ -16,41 +16,41 @@ heroAlt_it: Copertina di Ritornello synthwave
 
 ## Start a remake from a YouTube link
 
-Open `/create` in the studio and expand the Remake card. The studio accepts standard YouTube watch and short links, extracts the song structure, and drafts fresh lyrics in your chosen language while keeping the musical pacing.
+In **Create**, open **Remake from YouTube**. Use a video with sung lyrics, up to eight minutes long. The studio uses the original pacing and meaning to draft lyrics in the language you choose.
 
-1. Paste a public YouTube link into the URL input and confirm the target language from the language selector.
-2. Optionally pick a regional flavor from the country menu when you want idioms and phrasing tuned for a specific audience.
-3. Press Start to queue the remake job. You can follow progress or cancel at any point while the worker runs.
+1. Paste the video address into **YouTube link**. Set **Lyrics language** to the language you want to sing in.
+2. Use **Country** to adapt images and idioms for a particular audience, or leave **No country** selected.
+3. Press **Analyse**. If another job is ahead of yours, the card shows your position in the queue.
 
 ## Follow the four analysis stages
 
-Every remake moves through four visible stages in the Remake card progress bar: `ingest`, `analyse`, `rewrite`, and `review`. While a job is queued, the studio shows your queue position and updates automatically without reloading.
+The progress bar reads **Download**, **Analysis**, **Lyrics** and **Review**. Watch the active step for details, then use the results to check the draft against the source.
 
 :::cards
-- Tempo and meter | Detects BPM, time signature (beats per bar), and full track duration before writing a single line.
-- Musical key | Estimates tonic and major or minor mode so the generated arrangement matches the feel of the source.
-- Vocal profile | Labels lead vocals as female, male, mixed, or none alongside mood and genre tags.
-- Section map | Splits the arrangement into verses, pre-chorus, chorus, and bridge so each part keeps its count.
-- Originality check | Flags lines that stay too close to the source wording so you can rewrite them before accepting.
-- Syllable meter | Compares each rewritten line against the target syllable range (`max/target`) to prevent rushed singing.
-- Jury review | Scores the draft across quality criteria with a 0.70 pass mark and highlights must-fix objections.
-- Section regen | Regenerates a single section when you accept a jury objection without discarding the rest of the song.
-- Studio handoff | Accepting loads the approved title, style tags, and lyrics straight into the Create form for generation.
+- Tempo | Compare the detected beats per minute with the pulse of the original recording.
+- Meter | Read the number of beats per bar alongside the duration of the source track.
+- Musical key | Check the tonic and mode before you adjust the description of the new arrangement.
+- Vocal profile | Read the detected vocal type alongside the mood and genre of the original song.
+- Section map | Follow the lyrics one section at a time to see where a verse ends and the refrain begins.
+- Originality | Look for flagged lines that still echo the source wording and give them a fresh phrasing.
+- Syllable count | A warning shows the estimated maximum and the target as `max/target` beside the line.
+- Jury feedback | Read the verdict and open the notes to see which lines the jury suggests changing.
+- Section revision | Regenerate a section to try new wording while keeping the rest of the draft.
 :::
 
 ## Edit lines and resolve jury notes
 
-When the remake reaches the `review` stage, click any lyric line to edit it inline. Pressing Enter saves the line and runs a fresh originality and syllable check; pressing Escape restores the previous text.
+Select a lyric line to edit it. Enter saves the change and starts a check. Escape leaves the previous wording in place. Wait for the check to finish before accepting the result.
 
-- Look for the warning badge next to a line when its syllable count exceeds the target range.
-- Expand the Jury notes section to read line-specific feedback and click Accept on an objection to regenerate only that section.
-- Check the style tags and title fields before accepting so your first generated takes start close to the genre you want.
+- Open **Jury notes** when the jury has feedback. Use **Accept** on a line objection to regenerate its section.
+- Check flagged lines again after each edit. Lines too close to the source can block generation.
+- Review **New title** and **Styles**. These fields describe the song you are about to generate.
 
 :::clip synthwave-chorus-cut
 
-## Accept and generate takes
+## Generate the song
 
-Once all blockers are cleared, click Accept in the Remake card. The studio copies the title, style tags, and lyrics into `/create`, where you choose your engine and generate takes.
+Press **Accept and generate** when the checks are clear. This queues generation immediately. Find the song in **Library**, or use **Open the song** on the confirmation card to open its project.
 
 ```bash label="Watch remake progress in the terminal"
 mellodifai remake-status <remake_id> --watch

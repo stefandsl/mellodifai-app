@@ -17,6 +17,7 @@ import { useAction } from "@/components/use-action";
 import type { ActionResult } from "@/lib/action-result";
 import type { AgentToken, PairingStatus } from "@/lib/ops/defs/admin-agents";
 import { createToken, openPairing, revokeToken, setRemoteMcp } from "./actions";
+import { tokenButtons } from "./token-buttons";
 
 function DateTime({ value }: { value: string | null }) {
   return value ? (
@@ -164,7 +165,7 @@ export function AgentsPanel({
           });
         }}
       >
-        <h2 className="text-xl font-medium">Nuovo token</h2>
+        <h2 className="text-xl font-medium">{tokenButtons.create}</h2>
         <Label className="block space-y-2">
           Nome
           <Input name="name" required maxLength={60} autoComplete="off" />
@@ -231,7 +232,7 @@ export function AgentsPanel({
         </Label>
         {error && <p role="alert">{error}</p>}
         <Button type="submit" disabled={pending || token !== null}>
-          Nuovo token
+          {tokenButtons.create}
         </Button>
       </form>
       <section
@@ -317,7 +318,7 @@ export function AgentsPanel({
             luogo sicuro.
           </DialogDescription>
           <code className="break-all select-all">{token}</code>
-          <Button onClick={() => setToken(null)}>Ho salvato il token</Button>
+          <Button onClick={() => setToken(null)}>{tokenButtons.saved}</Button>
         </DialogContent>
       </Dialog>
     </div>

@@ -13,33 +13,29 @@ heroAlt: Cover art for Monday office satire
 heroAlt_it: Copertina di Satira sul lunedi d'ufficio
 ---
 
-## Create a draft plan on the Publish dashboard
+## Prepare the YouTube draft
 
-Open the Publish dashboard for a song with a completed video render. If the dashboard shows a publishing-disabled notice, follow its instructions in Your Keys to configure your own engine and YouTube credentials, enable publishing, and restart the desktop app.
+Open **Publish** for a project whose video has been approved. On the YouTube dashboard, select **Prepare the publication**.
 
-1. Click Start plan to create a draft publication plan for YouTube with default metadata.
-2. Fill in the four draft fields: `title` (1 to 100 characters, no `<` or `>`), `thumbnail_text` (up to 60 characters), `description` (up to 5000 characters), and comma-separated `tags` (up to 500 characters total).
-3. Choose a cover frame from the extracted candidate frames or keep the default thumbnail, then inspect the phone preview card on the right to check mobile title truncation.
+1. Enter **Title** and **Thumbnail text**. Use the phone preview to check that the two phrases work together at thumbnail size.
+2. Fill in **Description** and **Tags, comma separated**. Resolve the errors beside the draft before scheduling.
+3. In **Cover**, choose a candidate frame if one is available or use **Default thumbnail**. Select **Save draft** to keep the edits.
 
 :::cards
-- Live pairing lint | Flags empty fields, oversized tags, or titles that clash with the thumbnail text before you request approval.
-- Automatic chapters | When a song has at least three chapters of 10 seconds or more starting at 0:00, requesting approval appends the chapter list once to the frozen description.
+- Title and thumbnail | Give the viewer a reason to read both. The editor flags repeated wording.
+- Phone preview | Inspect the small image and title before requesting approval.
 :::
 
-## Set the slot and approve in the app
+## Schedule and approve
 
-Pick a future date and time in the Slot field (always interpreted in `Europe/Rome` time regardless of browser timezone) and click Schedule.
+Set a future date and time in **Publication slot (Rome time)**, then select **Schedule**. This saves your edits and requests approval for that slot.
 
-- Every plan requires explicit owner approval in `/projects/[id]/publish` or `/settings/publishing` (or an active standing rule whose platform, price cap, and veto window all match).
-- Any edit to title, description, tags, thumbnail text, or slot automatically cancels a pending approval card so the approved payload never drifts.
-- After approval, the video uploads as **private** first and switches to public only at the scheduled slot by MellodifAI's own clock.
+- Review the approval card in the dashboard or publishing settings. Choose **Approve** to authorize the plan or **Reject** to decline it.
+- The approved video uploads privately. It becomes public at the scheduled time.
 
-## Use the veto window or recover a held plan
+## Stop or revise a release
 
-While a plan is `scheduled`, the dashboard displays the veto deadline countdown. You or any token with `create` scope can veto the release right up until provider handoff begins.
-
-- If the worker misses a slot by more than six hours, or a render fails QA, MellodifAI fails closed: the video stays private and the plan moves to `held` with a clear reason.
-- From a `held` state (when no handoff reached YouTube), click Reopen in the dashboard to move the plan back to `draft` and request a fresh approval.
+Use **Veto** before provider handoff to stop a scheduled release. If the plan is held, check the reason. When the handoff has not reached YouTube, **Back to draft** returns it to draft for a fresh approval.
 
 ```bash label="Prepare and preview a publish plan with the CLI"
 mellodifai publish-plan <version_id>

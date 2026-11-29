@@ -412,6 +412,7 @@ export function parseGuideMarkdown(raw: string): {
 }
 
 export type LoadGuidesOptions = {
+  lang?: SiteLang;
   contentDir?: string;
   validateClips?: boolean;
 };
@@ -451,6 +452,12 @@ export function loadGuides(options: LoadGuidesOptions = {}): GuideEntry[] {
     }
     const raw = readFileSync(join(contentDir, fileName), "utf8");
     const parsed = parseGuideMarkdown(raw);
+    const lang = options.lang ?? "en";
+    const translation = join(contentDir, `${fileSlug}.${lang}.md`);
+    const translated = lang !== "en" && existsSync(translation);
+    const body = translated
+      ? parseGuideMarkdown(readFileSync(translation, "utf8"))
+      : parsed;
     const meta = parsed.meta;
 
     const slug = meta.slug || fileSlug;
@@ -494,12 +501,12 @@ export function loadGuides(options: LoadGuidesOptions = {}): GuideEntry[] {
       );
     }
 
-    if (parsed.headings.length === 0) {
+    if (body.headings.length === 0) {
       throw new Error(`Guide "${slug}" must contain at least one ## heading`);
     }
 
     if (validateClips) {
-      for (const block of parsed.blocks) {
+      for (const block of body.blocks) {
         if (block.type === "clip") {
           const recipe = getRecipeBySlug(block.recipeSlug);
           if (!recipe) {
@@ -531,9 +538,9 @@ export function loadGuides(options: LoadGuidesOptions = {}): GuideEntry[] {
         en: meta.heroAlt || titleEn,
         it: meta.heroAlt_it || meta.heroAlt || titleEn,
       },
-      contentLang: "en",
-      headings: parsed.headings,
-      blocks: parsed.blocks,
+      contentLang: translated ? lang : "en",
+      headings: body.headings,
+      blocks: body.blocks,
     });
   }
 
@@ -542,17 +549,18 @@ export function loadGuides(options: LoadGuidesOptions = {}): GuideEntry[] {
   );
 }
 
-let cachedGuides: GuideEntry[] | null = null;
+const cachedGuides = new Map<SiteLang, GuideEntry[]>();
 
-export function getPublishedGuides(): GuideEntry[] {
-  if (!cachedGuides) {
-    cachedGuides = loadGuides();
-  }
-  return cachedGuides;
+export function getPublishedGuides(lang: SiteLang = "en"): GuideEntry[] {
+  const existing = cachedGuides.get(lang);
+  if (existing) return existing;
+  const guides = loadGuides({ lang });
+  cachedGuides.set(lang, guides);
+  return guides;
 }
 
 export function resetGuidesCache(): void {
-  cachedGuides = null;
+  cachedGuides.clear();
 }
 
 export function getGuideBySlug(slug: string): GuideEntry | null {

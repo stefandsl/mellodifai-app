@@ -13,22 +13,22 @@ heroAlt: Cover art for Phonetic chorus twin
 heroAlt_it: Copertina di Ritornello a rima gemella
 ---
 
-## Pick the take and mark the section
+## Find the phrase
 
-Open any generated song in `/editor/[id]` and switch to the Rewrite panel. If the song has multiple takes, click the take chip you want to patch before setting a range.
+Open the song in the audio editor and select **Rewrite a part**. Under **Version to rewrite**, choose the version you want to edit.
 
-1. Drag the start and end handles on the waveform, or type exact timestamps into the `From` and `To` clock fields.
-2. Press Play part to verify the boundaries cover the exact phrase you want to replace.
-3. Keep the selection inside the allowed section limits: at least the minimum clip length and no longer than half the total track duration.
+1. Drag across the waveform or enter the boundaries in **From** and **To**.
+2. Press **Play the part**. Listen for the first and last syllables you want to replace.
+3. Keep the range between 10 and 30 seconds and within half the length of the song.
 
 :::cards
-- Timed line highlight | When word timing is present, moving the waveform handles automatically lights up the sung lines inside that window.
-- Manual line toggle | Click any line in the lyrics list to include or exclude it from the section box if a pickup word sits near the edge.
+- Timed lyrics | Lines sung during the selection are highlighted when timing is available.
+- Manual selection | Select or deselect individual lines to include a pickup or remove a line outside the phrase.
 :::
 
-## Edit the lyrics and keep the rhythm
+## Write the replacement
 
-The highlighted lines populate the editable part text box automatically until you start typing. Match the syllable count and vowel stress of the original lines so the singer stays locked to the beat.
+Edit **Lyrics of the part**. Keep the stressed syllables near the same beats so the new words fit the phrase. Use **Undo the changes** to refill the box from the selected lines.
 
 ```prompt label="Four-line chorus swap preserving syllable count"
 We left the station in the pouring rain,
@@ -37,19 +37,14 @@ Now every streetlight hums that old refrain,
 And brings the chorus back to you and me.
 ```
 
-- Use the Reset button in the part panel header if you want to pull the currently highlighted original lines back into the editor.
-- Keep punctuation clear; commas and line breaks help the vocal engine breathe naturally between phrases.
-
 :::clip phonetic-chorus-twin
 
-## Choose an engine and generate alternatives
+## Compare the alternatives
 
-Under the lyrics editor, choose between the cloud replace engine (which displays the exact credit cost before confirmation) or the local `ace-step` engine when your local worker is online and supports the song language.
-
-1. Click Create to review the confirmation summary and submit the section edit job.
-2. Wait for the progress bar to finish; the panel polls the open edit automatically while the worker generates alternatives.
-3. Play the original and each alternative back to back. Audition playback includes a short pre-roll and post-roll around your edited window so you can hear the splice seams clearly.
-4. Click Keep on the alternative you prefer, or Discard to leave the original take untouched.
+1. Under **Engine**, choose an available engine. The cloud option displays its credit cost.
+2. Press **Recreate the part**. Review the engine and cost, then confirm with **Recreate the part**.
+3. When **Alternatives** appears, listen to **Original** and each replacement in context.
+4. Press **Keep this one** on your preferred version. Use **Discard all** to discard the alternatives.
 
 ```bash label="Check a running studio job status"
 mellodifai status <job_id> --watch

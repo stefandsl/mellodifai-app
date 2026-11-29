@@ -13,14 +13,12 @@ heroAlt: Cover art for Indie studio duet
 heroAlt_it: Copertina di Duetto indie in studio
 ---
 
-## Create a token and sign in with the CLI
+## Sign in with a local token
 
-MellodifAI exposes its studio tools through both the local `mellodifai mcp` stdio bridge and the Streamable HTTP endpoint at `<origin>/api/mcp`. Start by creating a Personal Access Token (PAT) inside the studio at `/settings/agents`.
-
-1. From the repository root, install dependencies, build the CLI and install the local binary.
-2. Export your token in the `MELLODIFAI_PAT` environment variable instead of pasting it into config files.
-3. Pipe the token over stdin into `mellodifai login` pointing at your running studio origin (for example `http://127.0.0.1:46300` for the local Windows desktop stack).
-4. Run `mellodifai tools` to confirm the connection and list every read and write tool your token can call.
+1. Open `/settings/agents`. The token form uses Italian in both interfaces. Give the token a name and choose its permissions. For local access, leave remote use off.
+2. Select **Nuovo token**. Save the token before choosing **Ho salvato il token**. The studio shows it once.
+3. From the repository root, build and install the local CLI. Set `MELLODIFAI_PAT` to your saved token in the shell running the sign-in command.
+4. Pipe the token to the CLI on standard input. Use your studio's origin in place of the Windows desktop example below. List the tools to verify the connection.
 
 ```bash label="Build the CLI from the repository"
 pnpm install
@@ -33,9 +31,9 @@ node -e "process.stdout.write(process.env.MELLODIFAI_PAT || '')" | mellodifai lo
 mellodifai tools
 ```
 
-## Register the stdio bridge in your agent client
+## Register the stdio bridge
 
-Using `mellodifai mcp` over stdio reuses the credentials stored by `mellodifai login` and works locally without exposing any network port.
+Choose the command for your agent. The bridge uses the credentials saved by the CLI.
 
 ```bash label="Add MellodifAI MCP to Claude Code"
 claude mcp add mellodifai -- mellodifai mcp
@@ -49,7 +47,7 @@ codex mcp add mellodifai -- mellodifai mcp
 gemini mcp add -s user mellodifai mellodifai mcp
 ```
 
-For Cursor, add the stdio entry to `.cursor/mcp.json` or `~/.cursor/mcp.json`:
+For Cursor, add the server entry to the project's `.cursor/mcp.json` or your user configuration.
 
 ```json label="Cursor .cursor/mcp.json stdio config"
 {
@@ -62,9 +60,9 @@ For Cursor, add the stdio entry to `.cursor/mcp.json` or `~/.cursor/mcp.json`:
 }
 ```
 
-## Optional HTTP transport and safety guardrails
+## Connect over HTTP
 
-If your agent connects to your studio over HTTP, keep a distinct server name such as `mellodifai-http` alongside the stdio server, pass `Authorization: Bearer` via an environment variable, and keep `trust: false` in Gemini settings so tool calls stay visible.
+For remote access, enable remote MCP in the studio and create a remote token with an expiry. Point the client at the studio's `/api/mcp` endpoint. Give the HTTP connection a distinct name if you also use stdio.
 
 ```json label="Gemini settings.json with distinct stdio and HTTP names"
 {
@@ -79,6 +77,6 @@ If your agent connects to your studio over HTTP, keep a distinct server name suc
 ```
 
 :::cards
-- Owner approval gate | Agents can draft, lint, schedule, and request approval, but only the signed-in owner can approve a publication in the app.
-- Idempotency keys | Every mutating HTTP or MCP call accepts an `idempotency_key` so retries never duplicate songs or publish plans.
+- Approval | An agent can request publication. Review the approval card in the studio.
+- Retrying a write | Reuse the same `idempotency_key` when retrying a tool call that accepts one.
 :::
