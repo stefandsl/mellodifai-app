@@ -144,55 +144,17 @@ describe("public site static route handlers", () => {
   });
 
   it("serves hashed islands and fonts CSS as immutable and rejects shell.js or unhashed names with 404", async () => {
-    const homeIsland = built.islandFiles.home;
-    const okIsland = await getIsland(
-      makeRequest(`http://127.0.0.1:3239/site/islands/${homeIsland}`),
-      { params: Promise.resolve({ name: homeIsland }) },
-    );
-    expect(okIsland.status).toBe(200);
-    expect(okIsland.headers.get("cache-control")).toBe(
-      "public, max-age=31536000, immutable",
-    );
-    expect(okIsland.headers.get("content-type")).toContain("text/javascript");
-
-    const detailIsland = built.islandFiles["recipe-detail"];
-    const okDetailIsland = await getIsland(
-      makeRequest(`http://127.0.0.1:3239/site/islands/${detailIsland}`),
-      { params: Promise.resolve({ name: detailIsland }) },
-    );
-    expect(okDetailIsland.status).toBe(200);
-    expect(okDetailIsland.headers.get("cache-control")).toBe(
-      "public, max-age=31536000, immutable",
-    );
-    expect(okDetailIsland.headers.get("content-type")).toContain(
-      "text/javascript",
-    );
-
-    const changelogIsland = built.islandFiles.changelog;
-    const okChangelogIsland = await getIsland(
-      makeRequest(`http://127.0.0.1:3239/site/islands/${changelogIsland}`),
-      { params: Promise.resolve({ name: changelogIsland }) },
-    );
-    expect(okChangelogIsland.status).toBe(200);
-    expect(okChangelogIsland.headers.get("cache-control")).toBe(
-      "public, max-age=31536000, immutable",
-    );
-    expect(okChangelogIsland.headers.get("content-type")).toContain(
-      "text/javascript",
-    );
-
-    const agentsIsland = built.islandFiles.agents;
-    const okAgentsIsland = await getIsland(
-      makeRequest(`http://127.0.0.1:3239/site/islands/${agentsIsland}`),
-      { params: Promise.resolve({ name: agentsIsland }) },
-    );
-    expect(okAgentsIsland.status).toBe(200);
-    expect(okAgentsIsland.headers.get("cache-control")).toBe(
-      "public, max-age=31536000, immutable",
-    );
-    expect(okAgentsIsland.headers.get("content-type")).toContain(
-      "text/javascript",
-    );
+    for (const name of Object.values(built.islandFiles)) {
+      const response = await getIsland(
+        makeRequest(`http://127.0.0.1:3239/site/islands/${name}`),
+        { params: Promise.resolve({ name }) },
+      );
+      expect(response.status, name).toBe(200);
+      expect(response.headers.get("cache-control")).toBe(
+        "public, max-age=31536000, immutable",
+      );
+      expect(response.headers.get("content-type")).toContain("text/javascript");
+    }
 
     for (const bad of [
       "shell.js",
