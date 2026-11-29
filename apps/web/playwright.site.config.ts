@@ -1,11 +1,13 @@
 import { join } from "node:path";
 import { defineConfig, devices } from "@playwright/test";
+import { AUTH_ORIGINS } from "../../ops/lib/auth-origins";
 import { assertTestWebStack } from "../../ops/test-db-guard";
 import { localSupabaseUrl } from "./e2e/local-env";
 
 // The public site on three browser engines. The site needs no sign-in, so only the web server
 // runs (on E2E_PORT, the same guarded test stack as e2e/, never the owner's server on 3000).
 const supabaseUrl = localSupabaseUrl();
+const stack = new URL(supabaseUrl).port === "45621" ? "e2e" : "ci";
 const port = Number(process.env.E2E_PORT ?? 3210);
 if (!Number.isInteger(port) || port < 1024 || port > 65535)
   throw new Error("Invalid E2E server port");
@@ -48,7 +50,8 @@ export default defineConfig({
           NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.SUPABASE_ANON_KEY ?? "",
           SUPABASE_INTERNAL_URL: supabaseUrl,
           MDF_WEB_DATABASE_URL: process.env.MDF_WEB_DATABASE_URL ?? "",
-          SITE_URL: `http://127.0.0.1:${port}`,
+          // Discovery and bearer challenges use the stack's registered origin.
+          SITE_URL: AUTH_ORIGINS[stack].siteUrl,
         },
       },
 });
