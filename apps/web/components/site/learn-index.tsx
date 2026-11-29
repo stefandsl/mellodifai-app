@@ -4,9 +4,9 @@ import Image from "next/image";
 import type { ComponentType, SVGProps } from "react";
 import type { SiteCopy, SiteLang } from "@/lib/site/copy";
 import {
-  getFeaturedGuide,
   type GuideEntry,
   type GuideIconName,
+  getFeaturedGuide,
 } from "@/lib/site/learn";
 import { guideHref } from "@/lib/site/nav";
 import {
@@ -26,7 +26,10 @@ import {
   VolumeGlyph,
 } from "./icons";
 
-const ICON_MAP: Record<GuideIconName, ComponentType<SVGProps<SVGSVGElement>>> = {
+const ICON_MAP: Record<
+  GuideIconName,
+  ComponentType<SVGProps<SVGSVGElement>>
+> = {
   spark: SparkGlyph,
   sliders: SlidersGlyph,
   volume: VolumeGlyph,
@@ -121,7 +124,11 @@ export function LearnIndex({
               justify="between"
               gap={6}
             >
-              <VStack className="site-learn-featured__icon" align="center" justify="center">
+              <VStack
+                className="site-learn-featured__icon"
+                align="center"
+                justify="center"
+              >
                 <SiteIcon icon={FeaturedIcon} size="md" color="primary" />
               </VStack>
 
@@ -145,7 +152,11 @@ export function LearnIndex({
                 </SiteText>
               </VStack>
 
-              <HStack align="center" gap={2} className="site-learn-featured__cta">
+              <HStack
+                align="center"
+                gap={2}
+                className="site-learn-featured__cta"
+              >
                 <SiteText type="supporting" weight="medium" color="primary">
                   {copy.learn.featuredAction}
                 </SiteText>
@@ -173,7 +184,11 @@ export function LearnIndex({
               const IconComp = ICON_MAP[guide.icon];
               return (
                 <li key={guide.slug} className="site-learn-card">
-                  <VStack className="site-learn-card__icon" align="center" justify="center">
+                  <VStack
+                    className="site-learn-card__icon"
+                    align="center"
+                    justify="center"
+                  >
                     <SiteIcon icon={IconComp} size="md" color="primary" />
                   </VStack>
                   <VStack className="site-learn-card__copy" gap={2}>
@@ -219,7 +234,11 @@ export function LearnIndex({
               const IconComp = ICON_MAP[guide.icon];
               return (
                 <li key={guide.slug} className="site-learn-card">
-                  <VStack className="site-learn-card__icon" align="center" justify="center">
+                  <VStack
+                    className="site-learn-card__icon"
+                    align="center"
+                    justify="center"
+                  >
                     <SiteIcon icon={IconComp} size="md" color="primary" />
                   </VStack>
                   <VStack className="site-learn-card__copy" gap={2}>
@@ -265,7 +284,11 @@ export function LearnIndex({
               const IconComp = ICON_MAP[item.icon];
               return (
                 <li key={item.href} className="site-learn-card">
-                  <VStack className="site-learn-card__icon" align="center" justify="center">
+                  <VStack
+                    className="site-learn-card__icon"
+                    align="center"
+                    justify="center"
+                  >
                     <SiteIcon icon={IconComp} size="md" color="primary" />
                   </VStack>
                   <VStack className="site-learn-card__copy" gap={2}>

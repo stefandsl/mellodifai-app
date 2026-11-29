@@ -42,9 +42,9 @@ When the preview looks right, click Render at the bottom right of Video Studio. 
 - Before publishing to YouTube, MellodifAI records a render QA check. If a render fails QA, publishing stays blocked until you run a clean new render.
 
 ```bash label="Trigger a video render via the CLI"
-mellodifai video <version_id>
+mellodifai video <song_id>
 ```
 
 ```bash label="Approve the finished video render via the CLI"
-mellodifai approve-video <version_id>
+mellodifai approve-video <song_id>
 ```

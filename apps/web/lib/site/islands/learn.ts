@@ -1,0 +1,114 @@
+import { initClipPlayer } from "./clip-player";
+import { createStatusAnnouncer, initCopyBoxes } from "./copy-box";
+import { initShell } from "./shell";
+
+export function initGuideNavigation() {
+  const links = Array.from(
+    document.querySelectorAll<HTMLAnchorElement>("[data-docs-heading-link]"),
+  );
+  const headings = Array.from(
+    document.querySelectorAll<HTMLElement>("[data-docs-heading]"),
+  );
+  const toggle = document.querySelector<HTMLButtonElement>(
+    "[data-docs-drawer-toggle]",
+  );
+  const drawer = document.querySelector<HTMLElement>("[data-docs-drawer]");
+  const controller = new AbortController();
+  const { signal } = controller;
+  let offsets: number[] = [];
+  let headingMargin = 0;
+  let current = -1;
+  let end = Infinity;
+  function update() {
+    if (document.hidden || !headings.length) return;
+    const position = window.scrollY + headingMargin + 1;
+    let index = 0;
+    while (index + 1 < offsets.length && offsets[index + 1] <= position)
+      index++;
+    if (window.scrollY > 0 && window.scrollY >= end - 1)
+      index = headings.length - 1;
+    if (index === current) return;
+    current = index;
+    for (const link of links) {
+      if (link.dataset.docsHeadingLink === headings[index].id) {
+        link.setAttribute("aria-current", "location");
+      } else {
+        link.removeAttribute("aria-current");
+      }
+    }
+  }
+  function measure() {
+    if (signal.aborted || document.hidden) return;
+    headingMargin = headings.length
+      ? parseFloat(getComputedStyle(headings[0]).scrollMarginTop) || 0
+      : 0;
+    offsets = headings.map(
+      (h) => h.getBoundingClientRect().top + window.scrollY,
+    );
+    end = document.documentElement.scrollHeight - window.innerHeight;
+    update();
+  }
+  function openDrawer(open: boolean) {
+    if (!drawer || !toggle) return;
+    drawer.hidden = !open;
+    toggle.setAttribute("aria-expanded", String(open));
+    toggle.setAttribute(
+      "aria-label",
+      (open ? toggle.dataset.labelClose : toggle.dataset.labelOpen) ?? "",
+    );
+    if (open) drawer.querySelector<HTMLElement>("button")?.focus();
+    else toggle.focus();
+  }
+  toggle?.addEventListener("click", () => openDrawer(Boolean(drawer?.hidden)), {
+    signal,
+  });
+  drawer?.addEventListener(
+    "click",
+    (e) => {
+      const el = e.target instanceof Element ? e.target : null;
+      const anchor = el?.closest<HTMLAnchorElement>("a");
+      if (anchor || el?.closest("[data-docs-drawer-close]")) {
+        openDrawer(false);
+        if (anchor?.hash)
+          document
+            .getElementById(anchor.hash.slice(1))
+            ?.focus({ preventScroll: true });
+      }
+    },
+    { signal },
+  );
+  document.addEventListener(
+    "keydown",
+    (e) => {
+      if (e.key === "Escape" && drawer && !drawer.hidden) openDrawer(false);
+    },
+    { signal },
+  );
+  const resize =
+    typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
+  resize?.observe(document.body);
+  window.addEventListener("resize", measure, { signal });
+  window.addEventListener("scroll", update, { signal, passive: true });
+  document.addEventListener("visibilitychange", measure, { signal });
+  document.fonts?.addEventListener("loadingdone", measure, { signal });
+  measure();
+  return () => {
+    controller.abort();
+    resize?.disconnect();
+  };
+}
+
+if (
+  typeof window !== "undefined" &&
+  !("__SITE_ISLAND_MANUAL_INIT__" in window)
+) {
+  initShell();
+  initGuideNavigation();
+  initClipPlayer();
+  const data = document.getElementById("learn-copy");
+  if (data?.textContent)
+    initCopyBoxes({
+      copy: JSON.parse(data.textContent),
+      announce: createStatusAnnouncer("[data-learn-status]").announce,
+    });
+}

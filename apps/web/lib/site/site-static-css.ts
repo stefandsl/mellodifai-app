@@ -622,6 +622,7 @@ export function buildMinifiedPageCss(options: {
     | "recipes"
     | "recipe-detail"
     | "changelog"
+    | "learn"
     | "agents"
     | "not-found";
   bodyHtml: string;
@@ -712,6 +713,15 @@ export function buildMinifiedPageCss(options: {
       path.join(WEB_DIR, "components/site/changelog.css"),
       "utf8",
     );
+  } else if (options.page === "learn") {
+    extraPageCss = ["learn", "copy-box", "clip-player"]
+      .map((name) =>
+        fs.readFileSync(
+          path.join(WEB_DIR, "components/site", name + ".css"),
+          "utf8",
+        ),
+      )
+      .join("\n");
   } else if (options.page === "agents") {
     const rawPartsCss = fs.readFileSync(
       path.join(WEB_DIR, "components/site/parts.css"),

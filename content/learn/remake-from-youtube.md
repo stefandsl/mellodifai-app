@@ -22,10 +22,6 @@ Open `/create` in the studio and expand the Remake card. The studio accepts stan
 2. Optionally pick a regional flavor from the country menu when you want idioms and phrasing tuned for a specific audience.
 3. Press Start to queue the remake job. You can follow progress or cancel at any point while the worker runs.
 
-```bash label="Start a remake from the CLI"
-mellodifai remake "https://www.youtube.com/watch?v=VIDEO_ID" --lang en
-```
-
 ## Follow the four analysis stages
 
 Every remake moves through four visible stages in the Remake card progress bar: `ingest`, `analyse`, `rewrite`, and `review`. While a job is queued, the studio shows your queue position and updates automatically without reloading.

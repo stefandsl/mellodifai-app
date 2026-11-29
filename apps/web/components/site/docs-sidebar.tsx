@@ -9,7 +9,7 @@ import {
   SiteLink,
   SiteText,
 } from "@/src/site-primitives";
-import { BrandMark } from "./brand";
+import { Brand } from "./brand";
 import { CloseGlyph, MenuGlyph } from "./icons";
 
 export type DocsSidebarProps = {
@@ -49,7 +49,9 @@ export function DocsSidebar({
               <ul
                 className="site-docs-sidebar__toc"
                 aria-label={copy.learn.tocLabel}
-                lang={lang !== guide.contentLang ? guide.contentLang : undefined}
+                lang={
+                  lang !== guide.contentLang ? guide.contentLang : undefined
+                }
                 data-docs-toc="true"
               >
                 {h2Headings.map((heading, idx) => (
@@ -140,14 +142,7 @@ export function DocsSidebar({
         gap={3}
       >
         <HStack align="center" gap={2} className="site-docs-sidebar__brand">
-          <SiteLink
-            href={href("home")}
-            label={copy.brandHome}
-            color="inherit"
-            className="site-docs-sidebar__home"
-          >
-            <BrandMark />
-          </SiteLink>
+          <Brand label={copy.brandHome} />
           <SiteText color="secondary" aria-hidden="true">
             /
           </SiteText>

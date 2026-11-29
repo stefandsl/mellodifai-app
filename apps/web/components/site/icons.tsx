@@ -184,15 +184,6 @@ export function MonitorGlyph(props: SVGProps<SVGSVGElement>) {
   );
 }
 
-export function CopyGlyph(props: SVGProps<SVGSVGElement>) {
-  return (
-    <svg aria-hidden="true" {...base} {...props}>
-      <rect x="5.5" y="5.5" width="7.5" height="7.5" rx="1.25" />
-      <path d="M10.5 5.5V4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v5.5a1 1 0 0 0 1 1h1.5" />
-    </svg>
-  );
-}
-
 export function BookGlyph(props: SVGProps<SVGSVGElement>) {
   return (
     <svg aria-hidden="true" {...base} {...props}>
@@ -209,23 +200,6 @@ export function SlidersGlyph(props: SVGProps<SVGSVGElement>) {
       <circle cx="6" cy="4.5" r="1.25" fill="currentColor" />
       <circle cx="10.5" cy="8" r="1.25" fill="currentColor" />
       <circle cx="5.5" cy="11.5" r="1.25" fill="currentColor" />
-    </svg>
-  );
-}
-
-export function SparkGlyph(props: SVGProps<SVGSVGElement>) {
-  return (
-    <svg aria-hidden="true" {...base} {...props}>
-      <path d="M8 2.25 9.4 6.6 13.75 8 9.4 9.4 8 13.75 6.6 9.4 2.25 8 6.6 6.6z" />
-    </svg>
-  );
-}
-
-export function TerminalGlyph(props: SVGProps<SVGSVGElement>) {
-  return (
-    <svg aria-hidden="true" {...base} {...props}>
-      <rect x="2.25" y="3" width="11.5" height="10" rx="1.5" />
-      <path d="M5 6.25 7.25 8 5 9.75M8.5 9.75h2.5" />
     </svg>
   );
 }

@@ -123,11 +123,10 @@ export function Prose({
               <SiteHeading
                 key={key}
                 id={block.id}
+                tabIndex={-1}
                 level={block.level}
                 className={
-                  block.level === 2
-                    ? "site-prose__h2"
-                    : "site-prose__h3"
+                  block.level === 2 ? "site-prose__h2" : "site-prose__h3"
                 }
                 data-docs-heading={block.level === 2 ? block.id : undefined}
               >
@@ -203,11 +202,13 @@ export function Prose({
                 <ClipPlayer
                   slug={recipe.slug}
                   title={recipe.title[lang]}
-                  lyricLine={recipe.highlights[lang]}
+                  lyricLine={
+                    recipe.highlights[0]?.[lang] ?? recipe.summary[lang]
+                  }
                   coverSrc={recipe.mediaUrls.cover}
                   mediaSrc={recipe.mediaUrls.example}
                   isVideo={isVideo}
-                  estimatedSeconds={recipe.lengthSeconds}
+                  estimatedSeconds={recipe.estimate.seconds}
                   copy={copy.recipeDetail.player}
                   priority={false}
                 />

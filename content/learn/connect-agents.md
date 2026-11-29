@@ -17,17 +17,19 @@ heroAlt_it: Schema di connessione MCP tra bridge stdio della CLI e strumenti del
 
 MellodifAI exposes its studio tools through both the local `mellodifai mcp` stdio bridge and the Streamable HTTP endpoint at `<origin>/api/mcp`. Start by creating a Personal Access Token (PAT) inside the studio at `/settings/agents`.
 
-1. Build the CLI from your local checkout so the `mellodifai` binary is available on your machine.
+1. From the repository root, install dependencies, build the CLI and install the local binary.
 2. Export your token in the `MELLODIFAI_PAT` environment variable instead of pasting it into config files.
 3. Pipe the token over stdin into `mellodifai login` pointing at your running studio origin (for example `http://127.0.0.1:46300` for the local Windows desktop stack).
 4. Run `mellodifai tools` to confirm the connection and list every read and write tool your token can call.
 
 ```bash label="Build the CLI from the repository"
+pnpm install
 pnpm --filter @mellodifai/cli build
+npm install --global --install-links ./packages/cli
 ```
 
 ```bash label="Sign in to your local studio with stdin"
-printf %s "$MELLODIFAI_PAT" | mellodifai login --url http://127.0.0.1:46300
+node -e "process.stdout.write(process.env.MELLODIFAI_PAT || '')" | mellodifai login --url http://127.0.0.1:46300
 mellodifai tools
 ```
 

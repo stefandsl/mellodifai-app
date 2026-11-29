@@ -283,7 +283,7 @@ describe("buildSiteStatic prerender pipeline", () => {
       // Island and fonts filenames are content-hashed.
       expect(result.fontsFile).toMatch(/^fonts\.[0-9a-f]{12}\.css$/u);
       expect(result.fontsUrl).toBe(`/site/styles/${result.fontsFile}`);
-      expect(result.islands).toHaveLength(7);
+      expect(result.islands).toHaveLength(8);
       for (const base of [
         "home",
         "pricing",
@@ -292,6 +292,7 @@ describe("buildSiteStatic prerender pipeline", () => {
         "recipe-detail",
         "changelog",
         "agents",
+        "learn",
       ] as const) {
         const hashed = result.islandFiles[base];
         expect(hashed).toMatch(
@@ -332,13 +333,15 @@ describe("buildSiteStatic prerender pipeline", () => {
               ? result.islandUrls.desktop
               : page.startsWith("changelog-")
                 ? result.islandUrls.changelog
-                : page.startsWith("agents-")
-                  ? result.islandUrls.agents
-                  : page.startsWith("recipe-")
-                    ? result.islandUrls["recipe-detail"]
-                    : page.startsWith("not-found-")
-                      ? null
-                      : result.islandUrls.recipes;
+                : page.startsWith("learn-") || page.startsWith("guide-")
+                  ? result.islandUrls.learn
+                  : page.startsWith("agents-")
+                    ? result.islandUrls.agents
+                    : page.startsWith("recipe-")
+                      ? result.islandUrls["recipe-detail"]
+                      : page.startsWith("not-found-")
+                        ? null
+                        : result.islandUrls.recipes;
         if (expectedIsland) {
           expect(html, page).toContain(expectedIsland);
         }
@@ -578,6 +581,7 @@ describe("buildSiteStatic prerender pipeline", () => {
         recipes: "/site/islands/recipes.000000000000.js",
         "recipe-detail": "/site/islands/recipe-detail.000000000000.js",
         changelog: "/site/islands/changelog.000000000000.js",
+        learn: "/site/islands/learn.000000000000.js",
         agents: "/site/islands/agents.000000000000.js",
       },
     };

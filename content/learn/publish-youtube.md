@@ -42,7 +42,7 @@ While a plan is `scheduled`, the dashboard displays the veto deadline countdown.
 - From a `held` state (when no handoff reached YouTube), click Reopen in the dashboard to move the plan back to `draft` and request a fresh approval.
 
 ```bash label="Prepare and preview a publish plan with the CLI"
-mellodifai publish-plan <version_id>
+mellodifai publish-plan <song_id>
 mellodifai publish-preview <schedule_id>
 ```
 

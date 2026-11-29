@@ -2,7 +2,7 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { VStack } from "@astryxdesign/core/VStack";
 import Image from "next/image";
 import type { SiteCopy, SiteLang } from "@/lib/site/copy";
-import { getGuideNeighbors, type GuideEntry } from "@/lib/site/learn";
+import { type GuideEntry, getGuideNeighbors } from "@/lib/site/learn";
 import { guideHref, href } from "@/lib/site/nav";
 import {
   SiteButtonLink,
@@ -119,7 +119,9 @@ export function LearnArticle({
                   variant="secondary"
                   size="md"
                   className="site-button--inverted site-learn-pager__next"
-                  icon={<SiteIcon icon={ArrowGlyph} size="sm" color="inherit" />}
+                  icon={
+                    <SiteIcon icon={ArrowGlyph} size="sm" color="inherit" />
+                  }
                   data-learn-next="true"
                 >
                   {copy.learn.nextAction}
@@ -143,11 +145,7 @@ export function LearnArticle({
                 data-learn-prev="true"
               >
                 <HStack align="center" gap={1.5}>
-                  <SiteIcon
-                    icon={ChevronLeftGlyph}
-                    size="sm"
-                    color="inherit"
-                  />
+                  <SiteIcon icon={ChevronLeftGlyph} size="sm" color="inherit" />
                   <SiteText color="inherit">
                     {`${copy.learn.previousLabel}: ${previous.title[lang]}`}
                   </SiteText>
@@ -161,11 +159,7 @@ export function LearnArticle({
                 data-learn-all="true"
               >
                 <HStack align="center" gap={1.5}>
-                  <SiteIcon
-                    icon={ChevronLeftGlyph}
-                    size="sm"
-                    color="inherit"
-                  />
+                  <SiteIcon icon={ChevronLeftGlyph} size="sm" color="inherit" />
                   <SiteText color="inherit">{copy.learn.allGuides}</SiteText>
                 </HStack>
               </SiteLink>

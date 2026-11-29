@@ -117,7 +117,7 @@ export function defaultLearnContentDir(): string {
  */
 export function sanitizeGuideHref(rawHref: string): string | null {
   const trimmed = rawHref.trim();
-  if (!trimmed) return null;
+  if (!trimmed || trimmed.includes("\\")) return null;
   for (let idx = 0; idx < trimmed.length; idx += 1) {
     const code = trimmed.charCodeAt(idx);
     if (code <= 0x1f || code === 0x7f) return null;
@@ -390,7 +390,8 @@ export function parseGuideMarkdown(raw: string): {
       continue;
     }
 
-    const paraLines: string[] = [];
+    const paraLines: string[] = [trimmed];
+    i += 1;
     while (
       i < lines.length &&
       lines[i].trim() &&

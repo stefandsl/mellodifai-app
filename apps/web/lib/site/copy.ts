@@ -17,6 +17,37 @@ type Question = { q: string; a: string };
 type Kind = { name: string; line: string };
 
 export type SiteCopy = {
+  learn: {
+    meta: { title: string; description: string };
+    groups: { fundamentals: string; production: string; explore: string };
+    exploreItems: {
+      title: string;
+      summary: string;
+      href: string;
+      icon: "spark" | "sliders" | "book";
+    }[];
+    sectionName: string;
+    sidebarLabel: string;
+    tocLabel: string;
+    breadcrumbLabel: string;
+    menuOpenLabel: string;
+    menuCloseLabel: string;
+    openStudio: string;
+    title: string;
+    line: string;
+    featuredHeading: string;
+    featuredAction: string;
+    englishBodyNote: string;
+    copyButton: string;
+    copiedButton: string;
+    copyStatus: string;
+    copyFailed: string;
+    pagerLabel: string;
+    previousLabel: string;
+    nextLabel: string;
+    nextAction: string;
+    allGuides: string;
+  };
   meta: { title: string; description: string };
   skip: string;
   brandHome: string;
