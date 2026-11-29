@@ -1,0 +1,126 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test } from "@playwright/test";
+import fixtures from "../../lib/site/editor-fixtures.json" with {
+  type: "json",
+};
+
+const slug = "group-chat-ballad";
+const fixture = fixtures[slug];
+
+for (const width of [390, 1024, 1440]) {
+  test(`audition the recorded substitution at ${width}px without writes or provider traffic`, async ({
+    page,
+    baseURL,
+    context,
+  }) => {
+    if (!baseURL) throw new Error("Missing site origin");
+    await context.addCookies([
+      { name: "mellodifai_lang", value: "en", url: baseURL },
+    ]);
+    await page.setViewportSize({ width, height: 900 });
+    const unexpected: string[] = [];
+    await context.route("**/*", async (route) => {
+      const req = route.request();
+      if (
+        new URL(req.url()).origin !== new URL(baseURL).origin ||
+        !["GET", "HEAD"].includes(req.method())
+      ) {
+        unexpected.push(`${req.method()} ${req.url()}`);
+        return route.abort();
+      }
+      return route.continue();
+    });
+    await page.goto(`/recipes/${slug}/try`);
+    await expect(page.getByText("Example. No credits used.")).toBeVisible();
+    const steps = page.locator(".example-steps li");
+    await expect(steps).toHaveCount(5);
+    for (const [index, ms] of Object.values(fixture.stepsMs).entries()) {
+      await expect(steps.nth(index)).toContainText(
+        index === 0 ? "Skipped" : "Completed",
+      );
+      await expect(steps.nth(index).locator("time")).toHaveText(`${ms} ms`);
+    }
+    const audio = page.locator("audio");
+    await expect(audio).toHaveJSProperty("paused", true);
+    const replace = page.getByRole("button", { name: "Replace with note" });
+    await expect(replace).toBeDisabled();
+    const word = page.getByRole("button", { name: "heart", exact: true });
+    await page.waitForFunction(() =>
+      document.querySelector(".site-header")?.hasAttribute("data-scrolled"),
+    );
+    await word.focus();
+    await page.keyboard.press("Space");
+    await expect(word).toHaveAttribute("aria-pressed", "true");
+    await page.keyboard.press("Tab");
+    await expect(replace).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(
+      page.getByRole("status").filter({ hasText: "Rewritten take ready." }),
+    ).toBeVisible();
+    await expect(audio).toHaveAttribute(
+      "src",
+      `/site/recipes/${slug}/rewrite.mp3`,
+    );
+    await expect
+      .poll(() => audio.evaluate((el) => (el as HTMLAudioElement).currentTime))
+      .toBeGreaterThan(0);
+    const restore = page.getByRole("button", { name: "Restore original" });
+    await expect(page.locator("[data-word]")).toHaveText(fixture.replacement);
+    await expect(restore).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(word).toBeFocused();
+    await expect(audio).toHaveAttribute(
+      "src",
+      `/site/recipes/${slug}/source.mp3`,
+    );
+    await expect(audio).toHaveJSProperty("paused", true);
+    expect(unexpected).toEqual([]);
+  });
+}
+test("a rejected playback request is announced and the original can be restored", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  if (!baseURL) throw new Error("Missing site origin");
+  await context.addCookies([
+    { name: "mellodifai_lang", value: "en", url: baseURL },
+  ]);
+  await page.addInitScript(() => {
+    HTMLMediaElement.prototype.play = () =>
+      Promise.reject(
+        new DOMException("Playback is blocked", "NotAllowedError"),
+      );
+  });
+  await page.goto(`/recipes/${slug}/try`);
+  await expect(page.locator(".site-header")).toHaveAttribute(
+    "data-scrolled",
+    "false",
+  );
+  await page.getByRole("button", { name: "heart" }).press("Enter");
+  await page.getByRole("button", { name: "Replace with note" }).press("Enter");
+  const status = page.locator("[data-example-panel] [role=status]");
+  await expect(status).toHaveText("Playback failed.");
+  await page.getByRole("button", { name: "Restore original" }).press("Enter");
+  await expect(status).toHaveText("Original take ready.");
+});
+
+for (const width of [390, 1440]) {
+  test(`accessible editor and header menu at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`/recipes/${slug}/try`);
+    const check = async () =>
+      expect(
+        (await new AxeBuilder({ page }).analyze()).violations.filter(
+          (v) => v.impact === "critical" || v.impact === "serious",
+        ),
+      ).toEqual([]);
+    await check();
+    const menu = page.locator(
+      width === 390 ? ".site-menu__open" : "[data-site-agents-menu] button",
+    );
+    await menu.press("Enter");
+    await expect(menu).toHaveAttribute("aria-expanded", "true");
+    await check();
+  });
+}

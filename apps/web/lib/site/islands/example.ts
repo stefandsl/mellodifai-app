@@ -40,8 +40,11 @@ export function initExample(): void {
     );
     (changed ? restore : word).focus();
     if (changed)
-      void audio.play().catch(() => {
-        if (!restore.disabled && audio.error)
+      void audio.play().catch((error: unknown) => {
+        if (
+          !restore.disabled &&
+          !(error instanceof DOMException && error.name === "AbortError")
+        )
           status.textContent = status.dataset.failed ?? "";
       });
   };

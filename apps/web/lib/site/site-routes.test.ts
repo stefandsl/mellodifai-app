@@ -278,7 +278,7 @@ describe("public site static route handlers", () => {
     }
   });
 
-  it("redirects /recipes/<slug>/try (307) to /create?recipe=<slug> and returns site 404 for unknown slugs", async () => {
+  it("serves the public recipe example and returns site 404 for unknown slugs", async () => {
     for (const slug of ["acoustic-voice-swap", "group-chat-ballad"]) {
       const res = await getRecipeTry(
         makeRequest(
@@ -287,9 +287,9 @@ describe("public site static route handlers", () => {
         ),
         { params: Promise.resolve({ slug }) },
       );
-      expect(res.status, `${slug} try`).toBe(307);
-      expect(res.headers.get("location"), `${slug} location`).toBe(
-        `/create?recipe=${slug}`,
+      expect(res.status, `${slug} try`).toBe(200);
+      expect(await res.text()).toContain(
+        encodeURIComponent(`/create?recipe=${slug}`),
       );
       expect(res.headers.get("cache-control")).toBe("private, no-cache");
       expect(res.headers.get("vary")).toBe("Cookie");
