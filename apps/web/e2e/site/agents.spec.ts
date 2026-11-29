@@ -28,6 +28,13 @@ import {
 import { collectPageText } from "../../lib/site/judge/page-text";
 import { diffPngPixels } from "../../lib/site/judge/png-diff";
 
+import {
+  expectNoRunningAnimations,
+  holdFontRequests,
+  pauseClockBeforeLoad,
+  settleDeferredFonts,
+} from "./timing";
+
 // Agents page (C08) on Chromium, Firefox and WebKit at 1440, 1024 and 390.
 const WIDTHS = [
   [1440, 900],
@@ -38,7 +45,7 @@ const WIDTHS = [
 const en = SITE_COPY.en;
 const itCopy = SITE_COPY.it;
 
-async function open(page: Page, path = "/agents") {
+async function open(page: Page, path = "/agents", clockPaused = false) {
   await page.goto(path);
   await expect(page.locator(".site-header")).toHaveAttribute(
     "data-scrolled",
@@ -48,6 +55,7 @@ async function open(page: Page, path = "/agents") {
     "data-enhanced",
     "true",
   );
+  if (clockPaused) return settleDeferredFonts(page);
   await page.waitForFunction(() => {
     if (!document.documentElement.hasAttribute("data-site-fonts-url")) {
       return true;
@@ -215,54 +223,28 @@ test("[timing] sliding thumb moves and arrives within 400 ms under a paused page
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  // Install and pause the clock BEFORE page load (PR 81 / 85 rule: never a running clock).
-  await page.clock.install({ time: new Date("2026-11-28T12:00:00Z") });
-  await page.clock.pauseAt(new Date("2026-11-28T12:00:00Z"));
+  await pauseClockBeforeLoad(page);
+  await open(page, "/agents?agent=claude", true);
 
-  await page.goto("/agents?agent=claude", { waitUntil: "domcontentloaded" });
-  // Step paused clock until island initializes AND deferred fonts finish loading.
-  for (let i = 0; i < 60; i++) {
-    const ready = await page.evaluate(() => {
-      const sw = document.querySelector('[data-agent-switch="hero"]');
-      const link = document.querySelector<HTMLLinkElement>(
-        'link[data-site-fonts="true"]',
+  const sampleThumb = () =>
+    page.locator('[data-agent-switch="hero"]').evaluate((root) => {
+      const thumb = root.querySelector<HTMLElement>(
+        '[data-agent-thumb="true"]',
       );
-      return (
-        sw?.getAttribute("data-enhanced") === "true" &&
-        (!document.documentElement.hasAttribute("data-site-fonts-url") ||
-          Boolean(link?.sheet))
-      );
-    });
-    if (ready) break;
-    await page.clock.runFor(25);
-  }
-  await expect(page.locator('[data-agent-switch="hero"]')).toHaveAttribute(
-    "data-enhanced",
-    "true",
-  );
-  await page.evaluate(() => document.fonts.ready);
-  await page.clock.runFor(25);
-
-  const readThumbX = async () =>
-    page
-      .locator('[data-agent-switch="hero"] [data-agent-thumb="true"]')
-      .evaluate((el) => {
-        const m = /translate3d\(([-\d.]+)px/u.exec(el.style.transform || "");
-        return m ? Number.parseFloat(m[1]) : Number.NaN;
-      });
-
-  const targetX = await page
-    .locator('[data-agent-switch="hero"]')
-    .evaluate((root) => {
       const shell = root.querySelector(".site-agent-switch__shell");
       const tab = root.querySelector('a[data-agent-tab="cursor"]');
-      if (!shell || !tab) return Number.NaN;
-      return (
-        tab.getBoundingClientRect().left - shell.getBoundingClientRect().left
-      );
+      if (!thumb || !shell || !tab)
+        throw new Error("Missing agent switch geometry");
+      const match = /translate3d\(([-\d.]+)px/u.exec(thumb.style.transform);
+      return {
+        x: match ? Number.parseFloat(match[1]) : Number.NaN,
+        targetX:
+          tab.getBoundingClientRect().left - shell.getBoundingClientRect().left,
+        t: performance.now(),
+      };
     });
 
-  const startX = await readThumbX();
+  const { x: startX, targetX, t: startTime } = await sampleThumb();
   expect(Number.isFinite(startX)).toBe(true);
   expect(Number.isFinite(targetX)).toBe(true);
   expect(targetX).toBeGreaterThan(startX + 100);
@@ -277,7 +259,8 @@ test("[timing] sliding thumb moves and arrives within 400 ms under a paused page
 
   // Mid-flight at 110 ms: thumb is moving between start and target.
   await page.clock.runFor(110);
-  const midX = await readThumbX();
+  const { x: midX, t: midTime } = await sampleThumb();
+  expect(midTime - startTime).toBe(110);
   expect(midX).toBeGreaterThan(startX + 10);
   expect(midX).toBeLessThan(targetX - 5);
 
@@ -286,8 +269,9 @@ test("[timing] sliding thumb moves and arrives within 400 ms under a paused page
   await expect(
     page.locator('[data-agent-switch="hero"] [data-agent-thumb="true"]'),
   ).toHaveAttribute("data-animating", "false");
-  const endX = await readThumbX();
-  expect(Math.abs(endX - targetX)).toBeLessThanOrEqual(2);
+  const { x: endX, targetX: endTargetX, t: endTime } = await sampleThumb();
+  expect(endTime - startTime).toBe(400);
+  expect(Math.abs(endX - endTargetX)).toBeLessThanOrEqual(2);
 });
 
 test("keyboard navigation uses replaceState (never floods Back history) and copy buttons announce to screen readers", async ({
@@ -596,18 +580,13 @@ test("reduced motion: 0 changed decoded PNG pixels in hero over 3 s after deferr
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
+  await pauseClockBeforeLoad(page);
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await open(page, "/agents?agent=claude");
-  // Wait an extra double rAF after fonts.ready so deferred font paint settles cleanly.
-  await page.evaluate(
-    () =>
-      new Promise<void>((resolve) =>
-        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-      ),
-  );
+  await open(page, "/agents?agent=claude", true);
   const hero = page.locator('[data-ref-section="0"]');
+  await expectNoRunningAnimations(page);
   const before = await hero.screenshot();
-  await page.waitForTimeout(3000);
+  await page.clock.runFor(3000);
   const after = await hero.screenshot();
   const diff = diffPngPixels(before, after);
   expect(diff.changedPixels).toBe(0);
@@ -642,33 +621,29 @@ for (const lang of ["en", "it"] as const) {
       }).observe({ type: "layout-shift", buffered: true });
     });
 
-    await page.route("**/site/styles/fonts.*.css", async (route) => {
-      await new Promise((r) => setTimeout(r, 400));
-      await route.continue();
-    });
-
+    await pauseClockBeforeLoad(page);
+    const heldFonts = await holdFontRequests(
+      page,
+      "**/site/styles/fonts.*.css",
+    );
     await page.goto("/agents?agent=claude", { waitUntil: "domcontentloaded" });
-    const h1Before = await page
-      .locator("h1")
-      .evaluate((el) => el.getBoundingClientRect().height);
-
-    await page.waitForFunction(() => {
-      const link = document.querySelector<HTMLLinkElement>(
-        'link[data-site-fonts="true"]',
-      );
-      return Boolean(link?.sheet);
-    });
-    await page.evaluate(() => document.fonts.ready);
-    await page.waitForTimeout(150);
-
-    const h1After = await page
-      .locator("h1")
-      .evaluate((el) => el.getBoundingClientRect().height);
+    const sampleHeading = () =>
+      page.locator("h1").evaluate((el) => ({
+        height: el.getBoundingClientRect().height,
+        t: performance.now(),
+      }));
+    await heldFonts.waitForRequest();
+    const before = await sampleHeading();
+    await page.clock.runFor(400);
+    heldFonts.release();
+    await settleDeferredFonts(page);
+    const after = await sampleHeading();
     const cls = await page.evaluate(
       () => (window as unknown as { __cls?: number }).__cls ?? 0,
     );
 
-    expect(Math.abs(h1After - h1Before)).toBeLessThanOrEqual(4);
+    expect(after.t - before.t).toBeGreaterThanOrEqual(400);
+    expect(Math.abs(after.height - before.height)).toBeLessThanOrEqual(4);
     expect(cls).toBeLessThan(0.05);
   });
 }

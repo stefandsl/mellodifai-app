@@ -624,6 +624,7 @@ export function buildMinifiedPageCss(options: {
     | "legal"
     | "changelog"
     | "learn"
+    | "auth"
     | "agents"
     | "not-found";
   bodyHtml: string;
@@ -728,6 +729,11 @@ export function buildMinifiedPageCss(options: {
         ),
       )
       .join("\n");
+  } else if (options.page === "auth") {
+    extraPageCss = fs.readFileSync(
+      path.join(WEB_DIR, "components/site/auth.css"),
+      "utf8",
+    );
   } else if (options.page === "agents") {
     const rawPartsCss = fs.readFileSync(
       path.join(WEB_DIR, "components/site/parts.css"),
@@ -745,9 +751,9 @@ export function buildMinifiedPageCss(options: {
     extraPageCss = `${prunedPartsCss}\n${agentsCss}`;
   }
 
-  const nonAstryxCss = [prunedSiteCss, extraPageCss, AGENTS_MENU_CSS].join(
-    "\n",
-  );
+  // Auth pages render their own shell without the shared header's Agents menu.
+  const agentsMenuCss = options.page === "auth" ? "" : AGENTS_MENU_CSS;
+  const nonAstryxCss = [prunedSiteCss, extraPageCss, agentsMenuCss].join("\n");
 
   const { prunedMeshCss: initialMesh, definedMeshVars } = pruneMeshCssVars(
     meshCss,
@@ -787,7 +793,7 @@ export function buildMinifiedPageCss(options: {
     prunedMeshCss,
     finalSiteCss,
     extraPageCss,
-    AGENTS_MENU_CSS,
+    agentsMenuCss,
   ].join("\n");
 
   const inlineCss = esbuild.transformSync(combinedHead, {

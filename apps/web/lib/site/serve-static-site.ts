@@ -25,6 +25,7 @@ export const SITE_STATIC_SOURCES = [
   "apps/web/app/actions/schemas.ts",
   "apps/web/lib/theme.ts",
   "apps/web/components/site",
+  "apps/web/components/login-form.tsx",
   "apps/web/app/(site)/site.css",
   "apps/web/src/site-primitives.tsx",
   "apps/web/src/site-table-primitives.tsx",

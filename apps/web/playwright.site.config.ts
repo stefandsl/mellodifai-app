@@ -9,7 +9,9 @@ import { localSupabaseUrl } from "./e2e/local-env";
 const supabaseUrl = localSupabaseUrl();
 const stack = new URL(supabaseUrl).port === "45621" ? "e2e" : "ci";
 const port = Number(process.env.E2E_PORT ?? 3210);
-const productionBuild = process.env.SITE_PRODUCTION_BUILD === "1";
+const productionBuild =
+  process.env.SITE_PRODUCTION_BUILD === "1" ||
+  process.env.E2E_PRODUCTION_BUILD === "1";
 if (!Number.isInteger(port) || port < 1024 || port > 65535)
   throw new Error("Invalid E2E server port");
 if (

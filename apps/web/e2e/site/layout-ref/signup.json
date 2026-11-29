@@ -1,0 +1,110 @@
+{
+  "slug": "signup",
+  "route": "/signup",
+  "sections": ["Account access", "Song edit demo"],
+  "widths": {
+    "390": {
+      "pageHeight": 844,
+      "sections": [
+        {
+          "name": "Account access",
+          "present": true,
+          "y": 0,
+          "h": 844,
+          "blocks": 4,
+          "contentLeft": 0,
+          "contentRight": 0,
+          "topInset": 0,
+          "bottomInset": 40,
+          "grid": null
+        },
+        {
+          "name": "Song edit demo",
+          "present": true,
+          "y": 60,
+          "h": 400,
+          "blocks": 1,
+          "contentLeft": 0,
+          "contentRight": 0,
+          "topInset": 0,
+          "bottomInset": 0,
+          "grid": null
+        }
+      ]
+    },
+    "1024": {
+      "pageHeight": 768,
+      "sections": [
+        {
+          "name": "Account access",
+          "present": true,
+          "y": 16,
+          "h": 736,
+          "blocks": 1,
+          "contentLeft": 56,
+          "contentRight": 568,
+          "topInset": 0,
+          "bottomInset": 0,
+          "grid": null
+        },
+        {
+          "name": "Song edit demo",
+          "present": true,
+          "y": 16,
+          "h": 736,
+          "blocks": 1,
+          "contentLeft": 512,
+          "contentRight": 16,
+          "topInset": 0,
+          "bottomInset": 0,
+          "grid": {
+            "items": 5,
+            "perRow": 1,
+            "colGap": 0,
+            "rowGap": 0,
+            "itemW": 493,
+            "x": 512,
+            "w": 496
+          }
+        }
+      ]
+    },
+    "1440": {
+      "pageHeight": 900,
+      "sections": [
+        {
+          "name": "Account access",
+          "present": true,
+          "y": 16,
+          "h": 868,
+          "blocks": 1,
+          "contentLeft": 160,
+          "contentRight": 880,
+          "topInset": 0,
+          "bottomInset": 0,
+          "grid": null
+        },
+        {
+          "name": "Song edit demo",
+          "present": true,
+          "y": 16,
+          "h": 868,
+          "blocks": 1,
+          "contentLeft": 720,
+          "contentRight": 16,
+          "topInset": 0,
+          "bottomInset": 0,
+          "grid": {
+            "items": 5,
+            "perRow": 2,
+            "colGap": 10,
+            "rowGap": 10,
+            "itemW": 96,
+            "x": 756,
+            "w": 632
+          }
+        }
+      ]
+    }
+  }
+}

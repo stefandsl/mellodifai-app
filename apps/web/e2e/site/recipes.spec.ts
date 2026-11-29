@@ -17,6 +17,8 @@ import {
 } from "../../lib/site/recipe-canvas-layout";
 import { buildRecipeTestFixture } from "../../lib/site/recipes.fixture";
 
+import { pauseClockBeforeLoad, settleDeferredFonts } from "./timing";
+
 // Recipes index (C05) on Chromium, Firefox and WebKit at 1440, 1024 and 390.
 // Tests both the real 12 C14 recipes and the 24-recipe test fixture (for DOM cap & dense columns).
 const WIDTHS = [
@@ -28,8 +30,10 @@ const WIDTHS = [
 const en = SITE_COPY.en;
 const itCopy = SITE_COPY.it;
 
-async function open(page: Page, path = "/recipes") {
+async function open(page: Page, path = "/recipes", clockPaused = false) {
   await page.goto(path);
+  // These routes defer their script until after paint, with a 400 ms fallback.
+  if (clockPaused) await page.clock.runFor(400);
   await expect(page.locator(".site-header")).toHaveAttribute(
     "data-scrolled",
     "false",
@@ -39,6 +43,7 @@ async function open(page: Page, path = "/recipes") {
       page.locator('[data-recipes-canvas-stage="true"]'),
     ).toHaveAttribute("data-ready", "true");
   }
+  if (clockPaused) return settleDeferredFonts(page);
   await page.waitForFunction(() => {
     if (!document.documentElement.hasAttribute("data-site-fonts-url")) {
       return true;
@@ -51,9 +56,10 @@ async function open(page: Page, path = "/recipes") {
   await page.evaluate(() => document.fonts.ready);
 }
 
-async function cardBoxes(page: Page) {
-  return page.locator('[data-recipe-card="canvas"]').evaluateAll((els) =>
-    els.map((el) => {
+async function sampleCards(page: Page) {
+  return page.locator('[data-recipe-card="canvas"]').evaluateAll((els) => ({
+    t: performance.now(),
+    cards: els.map((el) => {
       const r = el.getBoundingClientRect();
       return {
         slug: el.getAttribute("data-recipe-slug") ?? "",
@@ -63,7 +69,11 @@ async function cardBoxes(page: Page) {
         height: r.height,
       };
     }),
-  );
+  }));
+}
+
+async function cardBoxes(page: Page) {
+  return (await sampleCards(page)).cards;
 }
 
 test.beforeEach(async ({ context, baseURL }) => {
@@ -92,7 +102,8 @@ for (const [width, height] of [
       }
     });
 
-    await open(page, "/recipes");
+    await pauseClockBeforeLoad(page);
+    await open(page, "/recipes", true);
     await expect(page.locator("h1")).toHaveCount(1);
     await expect(page.locator("h1")).toHaveText(en.recipes.title);
 
@@ -131,7 +142,7 @@ for (const [width, height] of [
     const startX = width - 40;
     const startY = 150;
 
-    const before = await cardBoxes(page);
+    const { cards: before } = await sampleCards(page);
     expect(before.length).toBeGreaterThan(0);
 
     await page.mouse.move(startX, startY);
@@ -143,7 +154,7 @@ for (const [width, height] of [
     await page.mouse.move(startX + dragDx, startY + dragDy, { steps: 4 });
     await page.mouse.up();
 
-    const atRelease = await cardBoxes(page);
+    const { cards: atRelease, t: releasedAt } = await sampleCards(page);
     const beforeBySlug = new Map(before.map((c) => [c.slug, c]));
     let compared = 0;
     for (const card of atRelease) {
@@ -156,12 +167,14 @@ for (const [width, height] of [
     expect(compared).toBeGreaterThan(0);
 
     // Zero inertia: positions 200 ms and 400 ms after release match release exactly.
-    await page.waitForTimeout(220);
-    const after200 = await cardBoxes(page);
-    await page.waitForTimeout(200);
-    const after400 = await cardBoxes(page);
+    await page.clock.runFor(200);
+    const after200 = await sampleCards(page);
+    await page.clock.runFor(200);
+    const after400 = await sampleCards(page);
     const releaseBySlug = new Map(atRelease.map((c) => [c.slug, c]));
-    for (const snap of [after200, after400]) {
+    expect(after200.t - releasedAt).toBe(200);
+    expect(after400.t - releasedAt).toBe(400);
+    for (const snap of [after200.cards, after400.cards]) {
       for (const card of snap) {
         const rel = releaseBySlug.get(card.slug);
         if (!rel) continue;
@@ -171,11 +184,11 @@ for (const [width, height] of [
     }
 
     // Wheel pan keeps document scroll at 0 and moves cards 1:1.
-    const preWheel = await cardBoxes(page);
+    const { cards: preWheel } = await sampleCards(page);
     await page.mouse.move(startX, startY);
     await page.mouse.wheel(100, 80);
-    await page.waitForTimeout(50);
-    const postWheel = await cardBoxes(page);
+    await page.clock.runFor(50);
+    const { cards: postWheel } = await sampleCards(page);
     const scrollAfterWheel = await page.evaluate(() => window.scrollY);
     expect(scrollAfterWheel).toBe(0);
     const preWheelBySlug = new Map(preWheel.map((c) => [c.slug, c]));
@@ -976,8 +989,9 @@ test("reduced motion disables canvas transitions and preview video autoplay", as
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await open(page, "/recipes");
-  await page.waitForTimeout(350);
+  await pauseClockBeforeLoad(page);
+  await open(page, "/recipes", true);
+  await page.clock.runFor(350);
   await expect(page.locator(".site-recipe-card__video")).toHaveCount(0);
   const durations = await page
     .locator('[data-recipe-card="canvas"]')

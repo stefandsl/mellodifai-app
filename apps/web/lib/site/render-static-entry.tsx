@@ -11,6 +11,7 @@ import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AgentMark } from "@/components/site/agent-switch";
 import { AgentsPage } from "@/components/site/agents-page";
+import { AuthSplit, TITLES } from "@/components/site/auth-split";
 import { ChangelogPage } from "@/components/site/changelog-page";
 import { ClosingBand } from "@/components/site/closing-band";
 import { CompareTable } from "@/components/site/compare-table";
@@ -73,6 +74,7 @@ export type StaticAssetUrls = {
     changelog: string;
     learn: string;
     agents: string;
+    auth: string;
     document: string;
   };
 };
@@ -87,6 +89,7 @@ const DEFAULT_ASSET_URLS: StaticAssetUrls = {
     "recipe-detail": "/site/islands/recipe-detail.js",
     changelog: "/site/islands/changelog.js",
     learn: "/site/islands/learn.js",
+    auth: "/site/islands/auth.js",
     agents: "/site/islands/agents.js",
     document: "/site/islands/document.js",
   },
@@ -175,6 +178,7 @@ function renderDocument(options: {
     | "legal"
     | "changelog"
     | "learn"
+    | "auth"
     | "agents"
     | "not-found";
   title: string;
@@ -732,6 +736,25 @@ export function renderAllStaticPages(
             heroCoverSrc={coverToDataUri(guide.heroCover)}
           />
         ),
+      }).html;
+    }
+    const covers = [
+      "late-night-lofi",
+      "indie-duet-take",
+      "synthwave-chorus-cut",
+      "piano-ballad-rework",
+      "club-tempo-lift",
+    ].map((slug) => coverToDataUri(`/site/recipes/${slug}/cover.jpg`));
+    for (const page of ["login", "signup", "signup-open"] as const) {
+      const title = TITLES[lang][page === "login" ? "login" : "signup"];
+      pages[`${page}-${lang}.html`] = renderDocument({
+        lang,
+        page: "auth",
+        title: `${title} | MellodifAI`,
+        description: title,
+        fontsUrl: assets.fontsUrl,
+        scripts: [assets.islandUrls.auth],
+        customBody: <AuthSplit lang={lang} page={page} covers={covers} />,
       }).html;
     }
     const home = renderHomeStatic(lang, assets);
