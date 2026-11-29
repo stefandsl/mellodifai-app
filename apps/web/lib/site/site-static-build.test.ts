@@ -287,8 +287,7 @@ describe("buildSiteStatic prerender pipeline", () => {
       // Island and fonts filenames are content-hashed.
       expect(result.fontsFile).toMatch(/^fonts\.[0-9a-f]{12}\.css$/u);
       expect(result.fontsUrl).toBe(`/site/styles/${result.fontsFile}`);
-      expect(result.islands).toHaveLength(8);
-      for (const base of [
+      const expectedIslands = [
         "home",
         "pricing",
         "desktop",
@@ -298,7 +297,9 @@ describe("buildSiteStatic prerender pipeline", () => {
         "changelog",
         "agents",
         "learn",
-      ] as const) {
+      ] as const;
+      expect(result.islands).toHaveLength(expectedIslands.length);
+      for (const base of expectedIslands) {
         const hashed = result.islandFiles[base];
         expect(hashed).toMatch(
           new RegExp(`^${base}\\.[0-9a-f]{12}\\.js$`, "u"),
