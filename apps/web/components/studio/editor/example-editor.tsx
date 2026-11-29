@@ -109,7 +109,7 @@ export function ExampleAudioEditor(props: ExampleProps) {
         <JobSteps lang={lang} durations={fixture.stepsMs} />
       </section>
       <SiteButtonLink
-        href={`/login?next=${encodeURIComponent(recipeStartHref(recipe.slug))}`}
+        href={`/signup?next=${encodeURIComponent(recipeStartHref(recipe.slug))}`}
         label={it ? "Crea la tua versione" : "Make it mine"}
         variant="primary"
       />

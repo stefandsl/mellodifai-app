@@ -647,6 +647,12 @@ test("open the public editor and retain the recipe through the login handoff", a
   await page.getByRole("link", { name: "Make it mine" }).click();
   await expect(page).toHaveURL(
     (url) =>
+      url.pathname === "/signup" &&
+      url.searchParams.get("next") === `/create?recipe=${SAMPLE_SLUG}`,
+  );
+  await page.locator("[data-auth-switch]").click();
+  await expect(page).toHaveURL(
+    (url) =>
       url.pathname === "/login" &&
       url.searchParams.get("next") === `/create?recipe=${SAMPLE_SLUG}`,
   );
