@@ -1271,11 +1271,11 @@ test("C04 kind stage at 1440x900: mouse and keyboard selection scrolls to step a
   await expect(body).toHaveAttribute("data-kind-active", "5");
   await expect(btn5).toHaveAttribute("aria-pressed", "true");
 
-  // Scroll to step 6: scroll-driven change never writes to status region or sets aria-live.
+  // Scroll to step 6 clears the previous click announcement.
   await page.evaluate((y) => window.scrollTo(0, y), kind6Y);
   await expect(body).toHaveAttribute("data-kind-active", "6");
   await expect(captionLine).not.toHaveAttribute("aria-live");
-  await expect(statusEl).toHaveText(expectedKind5Announcement);
+  await expect(statusEl).toHaveText("");
 
   // Return to step 0 and test keyboard selection (Tab to kind 5, press Space, then scroll 40 px).
   await page.evaluate((y) => window.scrollTo(0, y), kind0Y);
@@ -1324,11 +1324,11 @@ test("C04 kind stage at 1440x900: mouse and keyboard selection scrolls to step a
   await expect(body).toHaveAttribute("data-kind-active", "5");
   await expect(btn5).toHaveAttribute("aria-pressed", "true");
 
-  // Scroll to step 6 again: scroll-driven change never writes to status region or sets aria-live.
+  // Scroll to step 6 clears the keyboard announcement too.
   await page.evaluate((y) => window.scrollTo(0, y), kind6Y);
   await expect(body).toHaveAttribute("data-kind-active", "6");
   await expect(captionLine).not.toHaveAttribute("aria-live");
-  await expect(statusEl).toHaveText(expectedKind5Announcement);
+  await expect(statusEl).toHaveText("");
 });
 
 test("C04 kind stage at 390x844: not sticky and supports mouse and keyboard selection", async ({
