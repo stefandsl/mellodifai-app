@@ -622,6 +622,7 @@ export function buildMinifiedPageCss(options: {
     | "recipes"
     | "recipe-detail"
     | "changelog"
+    | "auth"
     | "agents"
     | "not-found";
   bodyHtml: string;
@@ -705,6 +706,11 @@ export function buildMinifiedPageCss(options: {
   } else if (options.page === "changelog") {
     extraPageCss = fs.readFileSync(
       path.join(WEB_DIR, "components/site/changelog.css"),
+      "utf8",
+    );
+  } else if (options.page === "auth") {
+    extraPageCss = fs.readFileSync(
+      path.join(WEB_DIR, "components/site/auth.css"),
       "utf8",
     );
   } else if (options.page === "agents") {

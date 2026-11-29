@@ -1,8 +1,5 @@
-"use server";
-
 import { t } from "@mellodifai/shared";
 import { headers } from "next/headers";
-import { redirect } from "next/navigation";
 import { z } from "zod";
 import type { ActionResult } from "@/lib/action-result";
 import { getLocale } from "@/lib/locale";
@@ -88,12 +85,13 @@ async function requestLink(
   );
 }
 
-export async function verifySignInCode(
+export async function verifyEmailCode(
   email: string,
   code: string,
   next: string,
-): Promise<ActionResult> {
-  return remoteAction(
+): Promise<ActionResult & { destination?: string }> {
+  let verifiedDestination: string | undefined;
+  const result = await remoteAction(
     {
       unauthenticated: true,
       input: input.extend({ code: z.string().regex(/^\d{6}$/u) }),
@@ -122,9 +120,13 @@ export async function verifySignInCode(
             error: t(await getLocale(), "auth.unavailable"),
           };
         }
-        redirect(destination);
+        verifiedDestination = destination;
+        return { ok: true };
       },
     },
     { email, code, next },
   );
+  return verifiedDestination
+    ? { ...result, destination: verifiedDestination }
+    : result;
 }

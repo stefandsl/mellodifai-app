@@ -11,6 +11,7 @@ import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AgentMark } from "@/components/site/agent-switch";
 import { AgentsPage } from "@/components/site/agents-page";
+import { AuthSplit, TITLES } from "@/components/site/auth-split";
 import { ChangelogPage } from "@/components/site/changelog-page";
 import { ClosingBand } from "@/components/site/closing-band";
 import { CompareTable } from "@/components/site/compare-table";
@@ -68,6 +69,7 @@ export type StaticAssetUrls = {
     "recipe-detail": string;
     changelog: string;
     agents: string;
+    auth: string;
   };
 };
 
@@ -80,6 +82,7 @@ const DEFAULT_ASSET_URLS: StaticAssetUrls = {
     recipes: "/site/islands/recipes.js",
     "recipe-detail": "/site/islands/recipe-detail.js",
     changelog: "/site/islands/changelog.js",
+    auth: "/site/islands/auth.js",
     agents: "/site/islands/agents.js",
   },
 };
@@ -165,6 +168,7 @@ function renderDocument(options: {
     | "recipes"
     | "recipe-detail"
     | "changelog"
+    | "auth"
     | "agents"
     | "not-found";
   title: string;
@@ -680,6 +684,25 @@ export function renderAllStaticPages(
   const publishedRecipes = getPublishedRecipes();
 
   for (const lang of ["en", "it"] as const) {
+    const covers = [
+      "late-night-lofi",
+      "indie-duet-take",
+      "synthwave-chorus-cut",
+      "piano-ballad-rework",
+      "club-tempo-lift",
+    ].map((slug) => coverToDataUri(`/site/recipes/${slug}/cover.jpg`));
+    for (const page of ["login", "signup", "signup-open"] as const) {
+      const title = TITLES[lang][page === "login" ? "login" : "signup"];
+      pages[`${page}-${lang}.html`] = renderDocument({
+        lang,
+        page: "auth",
+        title: `${title} | MellodifAI`,
+        description: title,
+        fontsUrl: assets.fontsUrl,
+        scripts: [assets.islandUrls.auth],
+        customBody: <AuthSplit lang={lang} page={page} covers={covers} />,
+      }).html;
+    }
     const home = renderHomeStatic(lang, assets);
     pages[`home-${lang}.html`] = home.html;
 
