@@ -1,5 +1,6 @@
-import { AUTH_ORIGINS } from "../../../../ops/lib/auth-origins";
-
 export function publicUrl(path: string): string {
-  return new URL(path, process.env.SITE_URL || AUTH_ORIGINS.prod.siteUrl).href;
+  const origin = process.env.SITE_URL;
+  if (!origin && process.env.NODE_ENV === "production")
+    throw new Error("SITE_URL is required for production site metadata");
+  return new URL(path, origin || "http://localhost").href;
 }
