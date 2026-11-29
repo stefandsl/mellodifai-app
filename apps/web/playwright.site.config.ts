@@ -37,7 +37,10 @@ export default defineConfig({
   webServer: process.env.SITE_BASE_URL
     ? undefined
     : {
-        command: `pnpm --workspace-root ops e2e-server.ts ${port}`,
+        command:
+          process.env.E2E_SITE_BUILD === "1"
+            ? `pnpm exec next start -H 127.0.0.1 -p ${port}`
+            : `pnpm --workspace-root ops e2e-server.ts ${port}`,
         url: `http://127.0.0.1:${port}/`,
         timeout: 240_000,
         reuseExistingServer: false,
