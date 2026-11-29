@@ -18,7 +18,7 @@ vi.mock("@/lib/supabase/server", () => ({
   }),
 }));
 
-import { sendSignInLink, verifySignInCode } from "./sign-in";
+import { sendSignInLink, sendSignupLink, verifySignInCode } from "./sign-in";
 
 let sequence = 0;
 let email: string;
@@ -137,4 +137,18 @@ it("validates and rate limits code guesses separately from sending", async () =>
   });
   expect(await sendSignInLink(email, "/create")).toEqual({ ok: true });
   expect(mock.redirect).not.toHaveBeenCalled();
+});
+
+it("checks the signup flag on each call and leaves login existing-user-only", async () => {
+  for (const value of ["", "0", "true"]) {
+    vi.stubEnv("MELLODIFAI_SIGNUP_OPEN", value);
+    expect((await sendSignupLink(email, "/library")).ok).toBe(false);
+  }
+  expect(mock.send).not.toHaveBeenCalled();
+  vi.stubEnv("MELLODIFAI_SIGNUP_OPEN", "1");
+  expect((await sendSignupLink(email, "/library")).ok).toBe(true);
+  await sendSignInLink(email, "/library");
+  expect(
+    mock.send.mock.calls.map(([args]) => args.options.shouldCreateUser),
+  ).toEqual([true, false]);
 });
