@@ -1,0 +1,249 @@
+{
+  "slug": "learn-article",
+  "route": "/learn/remake-from-youtube",
+  "sections": [
+    "Guide navigation",
+    "Guide header",
+    "Article introduction",
+    "Guide body",
+    "Guide sequence"
+  ],
+  "widths": {
+    "390": {
+      "pageHeight": 4571,
+      "sections": [
+        {
+          "name": "Guide navigation",
+          "present": true,
+          "y": 0,
+          "h": 68,
+          "blocks": 1,
+          "contentLeft": 0,
+          "contentRight": 0,
+          "topInset": 0,
+          "bottomInset": 0,
+          "grid": null
+        },
+        {
+          "name": "Guide header",
+          "present": true,
+          "y": 68,
+          "h": 68,
+          "blocks": 1,
+          "contentLeft": 16,
+          "contentRight": 16,
+          "topInset": 0,
+          "bottomInset": 0,
+          "grid": null
+        },
+        {
+          "name": "Article introduction",
+          "present": true,
+          "y": 176,
+          "h": 371,
+          "blocks": 1,
+          "contentLeft": 16,
+          "contentRight": 16,
+          "topInset": 0,
+          "bottomInset": 0,
+          "grid": {
+            "items": 3,
+            "perRow": 1,
+            "colGap": 24,
+            "rowGap": 24,
+            "itemW": 358,
+            "x": 16,
+            "w": 358
+          }
+        },
+        {
+          "name": "Guide body",
+          "present": true,
+          "y": 603,
+          "h": 3579,
+          "blocks": 1,
+          "contentLeft": 16,
+          "contentRight": 16,
+          "topInset": 0,
+          "bottomInset": 0,
+          "grid": null
+        },
+        {
+          "name": "Guide sequence",
+          "present": true,
+          "y": 4238,
+          "h": 237,
+          "blocks": 1,
+          "contentLeft": 16,
+          "contentRight": 16,
+          "topInset": 0,
+          "bottomInset": 0,
+          "grid": null
+        }
+      ]
+    },
+    "1024": {
+      "pageHeight": 5485,
+      "sections": [
+        {
+          "name": "Guide navigation",
+          "present": true,
+          "y": 0,
+          "h": 5485,
+          "blocks": 1,
+          "contentLeft": 0,
+          "contentRight": 715,
+          "topInset": 0,
+          "bottomInset": 0,
+          "grid": null
+        },
+        {
+          "name": "Guide header",
+          "present": true,
+          "y": 0,
+          "h": 68,
+          "blocks": 1,
+          "contentLeft": 341,
+          "contentRight": 24,
+          "topInset": 0,
+          "bottomInset": 0,
+          "grid": null
+        },
+        {
+          "name": "Article introduction",
+          "present": true,
+          "y": 132,
+          "h": 504,
+          "blocks": 1,
+          "contentLeft": 341,
+          "contentRight": 32,
+          "topInset": 0,
+          "bottomInset": 0,
+          "grid": {
+            "items": 3,
+            "perRow": 1,
+            "colGap": 24,
+            "rowGap": 24,
+            "itemW": 651,
+            "x": 341,
+            "w": 651
+          }
+        },
+        {
+          "name": "Guide body",
+          "present": true,
+          "y": 692,
+          "h": 4416,
+          "blocks": 1,
+          "contentLeft": 341,
+          "contentRight": 32,
+          "topInset": 0,
+          "bottomInset": 0,
+          "grid": {
+            "items": 9,
+            "perRow": 2,
+            "colGap": 17,
+            "rowGap": 26,
+            "itemW": 296,
+            "x": 363,
+            "w": 608
+          }
+        },
+        {
+          "name": "Guide sequence",
+          "present": true,
+          "y": 5164,
+          "h": 225,
+          "blocks": 1,
+          "contentLeft": 341,
+          "contentRight": 32,
+          "topInset": 0,
+          "bottomInset": 0,
+          "grid": null
+        }
+      ]
+    },
+    "1440": {
+      "pageHeight": 5735,
+      "sections": [
+        {
+          "name": "Guide navigation",
+          "present": true,
+          "y": 0,
+          "h": 5735,
+          "blocks": 1,
+          "contentLeft": 0,
+          "contentRight": 1131,
+          "topInset": 0,
+          "bottomInset": 0,
+          "grid": null
+        },
+        {
+          "name": "Guide header",
+          "present": true,
+          "y": 0,
+          "h": 68,
+          "blocks": 1,
+          "contentLeft": 341,
+          "contentRight": 24,
+          "topInset": 0,
+          "bottomInset": 0,
+          "grid": null
+        },
+        {
+          "name": "Article introduction",
+          "present": true,
+          "y": 132,
+          "h": 540,
+          "blocks": 1,
+          "contentLeft": 515,
+          "contentRight": 206,
+          "topInset": 0,
+          "bottomInset": 0,
+          "grid": {
+            "items": 3,
+            "perRow": 3,
+            "colGap": 6,
+            "rowGap": 6,
+            "itemW": 116,
+            "x": 641,
+            "w": 468
+          }
+        },
+        {
+          "name": "Guide body",
+          "present": true,
+          "y": 728,
+          "h": 4630,
+          "blocks": 1,
+          "contentLeft": 515,
+          "contentRight": 206,
+          "topInset": 0,
+          "bottomInset": 0,
+          "grid": {
+            "items": 9,
+            "perRow": 2,
+            "colGap": 17,
+            "rowGap": 26,
+            "itemW": 328,
+            "x": 539,
+            "w": 672
+          }
+        },
+        {
+          "name": "Guide sequence",
+          "present": true,
+          "y": 5414,
+          "h": 225,
+          "blocks": 1,
+          "contentLeft": 515,
+          "contentRight": 206,
+          "topInset": 0,
+          "bottomInset": 0,
+          "grid": null
+        }
+      ]
+    }
+  },
+  "repairs": []
+}

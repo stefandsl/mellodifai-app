@@ -9,8 +9,8 @@ summary: Guide the singer with audio references and vocal gender options in Crea
 summary_it: Guida la voce con riferimenti audio e opzioni vocali in Crea, poi isola voce, batteria, basso e strumenti nel mixer degli stem.
 readTime: 4 min
 heroCover: /site/recipes/acoustic-voice-swap/cover.jpg
-heroAlt: Four-track stems mixer showing vocals, drums, bass, and other layers
-heroAlt_it: Mixer a quattro tracce con voce, batteria, basso e altri strumenti
+heroAlt: Cover art for Acoustic voice swap
+heroAlt_it: Copertina di Cover acustica nuova voce
 ---
 
 ## Guide the vocal delivery in Create
@@ -44,7 +44,7 @@ Open `/stems/[id]` from any finished song card or details panel to run stem sepa
 
 ## Reuse isolated audio in a new take
 
-Because the Audio card in `/create` accepts library clips and uploaded audio files, you can download an isolated instrumental or vocal stem, trim it in `/editor/[id]`, and bring it back as a `cover` or `reference` source for a fresh vocal take.
+Because the Audio card in `/create` accepts library clips and uploaded audio files, you can download a stem from its row and upload that file as a `cover` or `reference` source for a fresh vocal take.
 
 ```bash label="List songs in your workspace from the CLI"
 mellodifai songs --json

@@ -40,6 +40,7 @@ export function LearnArticle({
           className="site-learn-article__head"
           data-ref-section="2"
           data-ref-grid
+          data-ref-grid-widths="1024,390"
         >
           <SiteHeading level={1} className="site-learn-article__title">
             {guide.title[lang]}
@@ -67,6 +68,20 @@ export function LearnArticle({
                 className="site-learn-article__img"
               />
             </VStack>
+            <HStack
+              as="figcaption"
+              className="site-learn-article__details"
+              data-ref-grid
+              data-ref-grid-widths="1440"
+            >
+              <SiteText>{guide.readTime}</SiteText>
+              <SiteText>{copy.learn.groups[guide.group]}</SiteText>
+              <SiteText>
+                {new Intl.DisplayNames([lang], { type: "language" }).of(
+                  guide.contentLang,
+                )}
+              </SiteText>
+            </HStack>
           </VStack>
         </VStack>
 

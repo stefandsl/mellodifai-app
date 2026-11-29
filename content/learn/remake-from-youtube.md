@@ -10,8 +10,8 @@ summary: Paste a YouTube link in Create, review the four analysis stages, tune l
 summary_it: Incolla un link YouTube in Crea, segui le quattro fasi di analisi, rifinisci sillabe e note della giuria e accetta il rifacimento in studio.
 readTime: 4 min
 heroCover: /site/recipes/synthwave-chorus-cut/cover.jpg
-heroAlt: Waveform and chorus structure preview for a YouTube song remake
-heroAlt_it: Anteprima della forma d'onda e della struttura del ritornello per un rifacimento da YouTube
+heroAlt: Cover art for Synthwave chorus cut
+heroAlt_it: Copertina di Ritornello synthwave
 ---
 
 ## Start a remake from a YouTube link

@@ -80,13 +80,38 @@ export function initGuideNavigation() {
   document.addEventListener(
     "keydown",
     (e) => {
-      if (e.key === "Escape" && drawer && !drawer.hidden) openDrawer(false);
+      if (!drawer || drawer.hidden) return;
+      if (e.key === "Escape") openDrawer(false);
+      if (e.key !== "Tab") return;
+      const controls = drawer.querySelectorAll<HTMLElement>("button, a[href]");
+      const first = controls[0];
+      const last = controls[controls.length - 1];
+      const boundary = e.shiftKey ? first : last;
+      if (document.activeElement === boundary) {
+        e.preventDefault();
+        (e.shiftKey ? last : first)?.focus();
+      }
     },
     { signal },
   );
   const resize =
     typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
   resize?.observe(document.body);
+  const phone = window.matchMedia?.("(max-width: 47.9375em)");
+  phone?.addEventListener(
+    "change",
+    () => {
+      if (!phone.matches && drawer && !drawer.hidden) {
+        openDrawer(false);
+        document
+          .querySelector<HTMLElement>(
+            ".site-docs-sidebar__nav [aria-current=page], .site-docs-sidebar__section",
+          )
+          ?.focus();
+      }
+    },
+    { signal },
+  );
   window.addEventListener("resize", measure, { signal });
   window.addEventListener("scroll", update, { signal, passive: true });
   document.addEventListener("visibilitychange", measure, { signal });

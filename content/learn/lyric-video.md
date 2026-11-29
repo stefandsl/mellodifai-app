@@ -9,15 +9,15 @@ summary: Style an audio-reactive lyric video in Video Studio across 16:9 or 9:16
 summary_it: Configura un video del testo reattivo all'audio in Video Studio in 16:9 o 9:16, guarda l'anteprima dal vivo con il brano ed esporta in 1080p o 4K.
 readTime: 3 min
 heroCover: /site/recipes/club-tempo-lift/cover.jpg
-heroAlt: Live preview of a widescreen lyric video with synchronized captions
-heroAlt_it: Anteprima dal vivo di un video del testo panoramico con strofe sincronizzate
+heroAlt: Cover art for Club tempo lift
+heroAlt_it: Copertina di Rilancio da club
 ---
 
 ## Open Video Studio from any song
 
 Any song whose chosen take has finished audio can open the Video Studio modal from its song card, details panel, or the Create panel's Video card.
 
-1. Pick the output aspect ratio above the preview stage: `16:9` (wide for YouTube) or `9:16` (tall for vertical clips).
+1. Pick the output aspect ratio above the preview stage: 16:9 for widescreen video or 9:16 for vertical clips.
 2. Choose `1080p` or `4K` quality depending on where you plan to publish.
 3. Press Play under the preview canvas to hear the track while the visualizer reacts live to the audio frequency tap.
 

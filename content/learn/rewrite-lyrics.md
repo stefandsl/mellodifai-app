@@ -9,8 +9,8 @@ summary: Select a time range on the waveform in the audio editor, edit only the 
 summary_it: Seleziona un intervallo sulla forma d'onda nell'editor audio, modifica solo i versi evidenziati e ascolta le alternative nel contesto prima di confermare.
 readTime: 4 min
 heroCover: /site/recipes/phonetic-chorus-twin/cover.jpg
-heroAlt: Section waveform selector and timed lyrics lines in the audio editor
-heroAlt_it: Selettore della forma d'onda e versi sincronizzati nell'editor audio
+heroAlt: Cover art for Phonetic chorus twin
+heroAlt_it: Copertina di Ritornello a rima gemella
 ---
 
 ## Pick the take and mark the section

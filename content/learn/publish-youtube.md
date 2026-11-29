@@ -9,13 +9,13 @@ summary: Build a YouTube publishing plan, lint title and thumbnail pairing, sche
 summary_it: Prepara un piano di pubblicazione YouTube, verifica titolo e miniatura, fissa uno slot orario e mantieni aperta la finestra di veto fino all'invio.
 readTime: 4 min
 heroCover: /site/recipes/office-monday-satire/cover.jpg
-heroAlt: Publishing dashboard preview showing title, thumbnail text, and approval status
-heroAlt_it: Anteprima della dashboard di pubblicazione con titolo, testo miniatura e stato approvazione
+heroAlt: Cover art for Monday office satire
+heroAlt_it: Copertina di Satira sul lunedi d'ufficio
 ---
 
 ## Create a draft plan on the Publish dashboard
 
-Open `/projects/[id]/publish` for a song with a completed video render. YouTube is active today; other platforms are listed in the dashboard as coming soon behind the same provider interface.
+Open the Publish dashboard for a song with a completed video render. If the dashboard shows a publishing-disabled notice, follow its instructions in Your Keys to configure your own engine and YouTube credentials, enable publishing, and restart the desktop app.
 
 1. Click Start plan to create a draft publication plan for YouTube with default metadata.
 2. Fill in the four draft fields: `title` (1 to 100 characters, no `<` or `>`), `thumbnail_text` (up to 60 characters), `description` (up to 5000 characters), and comma-separated `tags` (up to 500 characters total).
@@ -42,11 +42,11 @@ While a plan is `scheduled`, the dashboard displays the veto deadline countdown.
 - From a `held` state (when no handoff reached YouTube), click Reopen in the dashboard to move the plan back to `draft` and request a fresh approval.
 
 ```bash label="Prepare and preview a publish plan with the CLI"
-mellodifai publish-plan <song_id>
+mellodifai publish-plan <version_id>
 mellodifai publish-preview <schedule_id>
 ```
 
 ```bash label="Schedule a slot and request owner approval"
-mellodifai publish-schedule <schedule_id> "2026-12-01T18:00:00+01:00"
+mellodifai publish-schedule <schedule_id> "<future-slot-in-ISO-8601-format>"
 mellodifai publish-request <schedule_id>
 ```

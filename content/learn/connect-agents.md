@@ -9,8 +9,8 @@ summary: Create a personal access token, sign in with the local CLI over stdin, 
 summary_it: Crea un token personale, accedi con la CLI locale via stdin e collega Claude Code, Codex CLI, Gemini CLI o Cursor al server MCP dello studio.
 readTime: 5 min
 heroCover: /site/recipes/indie-duet-take/cover.jpg
-heroAlt: Agent MCP transport diagram connecting CLI stdio and local studio tools
-heroAlt_it: Schema di connessione MCP tra bridge stdio della CLI e strumenti dello studio locale
+heroAlt: Cover art for Indie studio duet
+heroAlt_it: Copertina di Duetto indie in studio
 ---
 
 ## Create a token and sign in with the CLI
