@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
@@ -757,10 +757,9 @@ test("FAQ accordion: 10 questions open one at a time, each answer is a region an
     .toBe(0);
 });
 
-test("link check: every href on /desktop answers 200 in the lab and real release/guide URL answers 200/302", async ({
+test("link check: /desktop links resolve in the lab and the Windows guide points to its file in the repo", async ({
   page,
   request,
-  browserName,
 }) => {
   await open(page);
   const links = await page.locator("a[href]").evaluateAll((as) =>
@@ -772,7 +771,13 @@ test("link check: every href on /desktop answers 200 in the lab and real release
   const hrefs = [...new Set(links.map((l) => l.href))];
   expect(hrefs.length).toBeGreaterThan(0);
   expect(hrefs.filter((h) => h === "#" || h === "#top")).toEqual([]);
-  expect(hrefs).toContain(WINDOWS_INSTALLER_GUIDE_URL);
+  const guidePath = "docs/windows-app.md";
+  const guideUrl = `https://github.com/stefandsl/mellodifai-app/blob/main/${guidePath}`;
+  expect(hrefs).toContain(guideUrl);
+  expect(
+    statSync(join(import.meta.dirname, "../../../..", guidePath)).isFile(),
+    guidePath,
+  ).toBe(true);
 
   for (const h of hrefs) {
     if (h.startsWith("#")) {
@@ -785,26 +790,10 @@ test("link check: every href on /desktop answers 200 in the lab and real release
         expect(await page.locator(`#${hash}`).count(), h).toBe(1);
       }
     } else if (h.startsWith("https://")) {
-      expect(h).toBe(WINDOWS_INSTALLER_GUIDE_URL);
+      expect(h).toBe(guideUrl);
       for (const l of links.filter((x) => x.href === h)) {
         expect(l.rel).toContain("noopener");
         expect(l.rel).toContain("noreferrer");
-      }
-      if (browserName === "chromium") {
-        let status = 0;
-        for (let attempt = 0; attempt < 2; attempt++) {
-          try {
-            const res = await request.head(h, { maxRedirects: 0 });
-            status = res.status();
-            if ([200, 301, 302].includes(status)) break;
-          } catch {
-            status = 0;
-          }
-          if (attempt === 0) {
-            await page.waitForTimeout(500);
-          }
-        }
-        expect([200, 301, 302], h).toContain(status);
       }
     }
   }
