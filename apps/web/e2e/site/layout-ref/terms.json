@@ -1,0 +1,171 @@
+{
+  "slug": "terms",
+  "route": "/terms",
+  "sections": ["Document heading", "Draft sections", "Footer"],
+  "widths": {
+    "390": {
+      "pageHeight": 43160,
+      "sections": [
+        {
+          "name": "Document heading",
+          "present": true,
+          "y": 0,
+          "h": 237,
+          "blocks": 1,
+          "contentLeft": 34,
+          "contentRight": 34,
+          "topInset": 112,
+          "bottomInset": 40,
+          "grid": null
+        },
+        {
+          "name": "Draft sections",
+          "present": true,
+          "y": 244,
+          "h": 41515,
+          "blocks": 2,
+          "contentLeft": 28,
+          "contentRight": 28,
+          "topInset": 0,
+          "bottomInset": 0,
+          "grid": null
+        },
+        {
+          "name": "Footer",
+          "present": true,
+          "y": 41885,
+          "h": 1275,
+          "blocks": 1,
+          "contentLeft": 0,
+          "contentRight": 0,
+          "topInset": 0,
+          "bottomInset": 0,
+          "grid": {
+            "items": 2,
+            "perRow": 1,
+            "colGap": 42,
+            "rowGap": 42,
+            "itemW": 348,
+            "x": 21,
+            "w": 348
+          }
+        }
+      ]
+    },
+    "1024": {
+      "pageHeight": 22581,
+      "sections": [
+        {
+          "name": "Document heading",
+          "present": true,
+          "y": 0,
+          "h": 339,
+          "blocks": 1,
+          "contentLeft": 34,
+          "contentRight": 34,
+          "topInset": 169,
+          "bottomInset": 56,
+          "grid": null
+        },
+        {
+          "name": "Draft sections",
+          "present": true,
+          "y": 339,
+          "h": 21261,
+          "blocks": 1,
+          "contentLeft": 304,
+          "contentRight": 28,
+          "topInset": 21,
+          "bottomInset": 84,
+          "grid": {
+            "items": 2,
+            "perRow": 2,
+            "colGap": 56,
+            "rowGap": 56,
+            "itemW": 220,
+            "x": 28,
+            "w": 968
+          }
+        },
+        {
+          "name": "Footer",
+          "present": true,
+          "y": 21642,
+          "h": 939,
+          "blocks": 1,
+          "contentLeft": 0,
+          "contentRight": 0,
+          "topInset": 0,
+          "bottomInset": 0,
+          "grid": {
+            "items": 2,
+            "perRow": 2,
+            "colGap": 0,
+            "rowGap": 0,
+            "itemW": 324,
+            "x": 35,
+            "w": 954
+          }
+        }
+      ]
+    },
+    "1440": {
+      "pageHeight": 22071,
+      "sections": [
+        {
+          "name": "Document heading",
+          "present": true,
+          "y": 0,
+          "h": 339,
+          "blocks": 1,
+          "contentLeft": 34,
+          "contentRight": 34,
+          "topInset": 169,
+          "bottomInset": 56,
+          "grid": null
+        },
+        {
+          "name": "Draft sections",
+          "present": true,
+          "y": 339,
+          "h": 20733,
+          "blocks": 1,
+          "contentLeft": 420,
+          "contentRight": 300,
+          "topInset": 21,
+          "bottomInset": 84,
+          "grid": {
+            "items": 2,
+            "perRow": 2,
+            "colGap": 56,
+            "rowGap": 56,
+            "itemW": 220,
+            "x": 144,
+            "w": 1152
+          }
+        },
+        {
+          "name": "Footer",
+          "present": true,
+          "y": 21114,
+          "h": 957,
+          "blocks": 1,
+          "contentLeft": 115,
+          "contentRight": 115,
+          "topInset": 0,
+          "bottomInset": 0,
+          "grid": {
+            "items": 2,
+            "perRow": 2,
+            "colGap": 0,
+            "rowGap": 0,
+            "itemW": 411,
+            "x": 115,
+            "w": 1210
+          }
+        }
+      ]
+    }
+  },
+  "repairs": []
+}
