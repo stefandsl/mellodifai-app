@@ -495,7 +495,7 @@ export function initKindsStage(): () => void {
   let activeIdx = 0;
   let disposed = false;
   let rafId: number | null = null;
-  let announcementFrame: number | null = null;
+  let announcementTimer: number | null = null;
   let trackDocTop = 0;
   let stickyTop = 0;
   let travel = 0;
@@ -516,9 +516,9 @@ export function initKindsStage(): () => void {
   const supportsScrollEnd = () => "onscrollend" in window;
 
   const cancelAnnouncement = () => {
-    if (announcementFrame !== null) {
-      window.cancelAnimationFrame(announcementFrame);
-      announcementFrame = null;
+    if (announcementTimer !== null) {
+      window.clearTimeout(announcementTimer);
+      announcementTimer = null;
     }
   };
 
@@ -545,10 +545,11 @@ export function initKindsStage(): () => void {
       cancelAnnouncement();
       statusEl.textContent = "";
       if (announce) {
-        announcementFrame = window.requestAnimationFrame(() => {
-          announcementFrame = null;
+        // Give assistive technology time to observe the cleared status.
+        announcementTimer = window.setTimeout(() => {
+          announcementTimer = null;
           statusEl.textContent = `${item.name}: ${item.line}`;
-        });
+        }, 100);
       }
     }
   };

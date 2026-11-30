@@ -54,6 +54,8 @@ export function diffLayouts(ref, cand, options = {}) {
   }
   /** @type {string[]} */
   const failures = [];
+  /** @type {string[]} */
+  const firstSectionFailures = [];
   let checked = 0;
   let worstPx = 0;
 
@@ -87,6 +89,7 @@ export function diffLayouts(ref, cand, options = {}) {
       continue;
     }
     let lastY = Number.NEGATIVE_INFINITY;
+    const sectionFailureStart = failures.length;
     A.forEach((s, i) => {
       const t = B[i];
       const label = typeof s.name === "string" ? s.name.slice(0, 40) : `#${i}`;
@@ -124,6 +127,9 @@ export function diffLayouts(ref, cand, options = {}) {
         checkNum(id, `grid.${f}`, s.grid[f], t.grid[f]);
       }
     });
+    if (failures.length > sectionFailureStart) {
+      firstSectionFailures.push(failures[sectionFailureStart]);
+    }
   }
 
   return {
@@ -132,7 +138,20 @@ export function diffLayouts(ref, cand, options = {}) {
     checked,
     worstPx,
     failures,
+    firstSectionFailures,
   };
+}
+
+export function formatLayoutReport(result) {
+  return [
+    ...result.failures.map((msg) => `FAIL ${msg}`),
+    ...result.firstSectionFailures.map(
+      (msg) => `First failing section: ${msg}`,
+    ),
+    result.pass
+      ? `PASSED: every value within ${result.px} px (${result.checked} values, worst ${result.worstPx} px)`
+      : `FAILED: ${result.failures.length} differences over ${result.px} px`,
+  ].join("\n");
 }
 
 function usage() {
@@ -162,19 +181,8 @@ if (isMain) {
     const ref = loadLayoutRef(refArg).data;
     const cand = loadLayoutRef(candArg).data;
     const result = diffLayouts(ref, cand, { px });
-    for (const msg of result.failures) {
-      console.log(`FAIL ${msg}`);
-    }
-    if (result.pass) {
-      console.log(
-        `PASSED: every value within ${result.px} px (${result.checked} values, worst ${result.worstPx} px)`,
-      );
-      process.exit(0);
-    }
-    console.log(
-      `FAILED: ${result.failures.length} differences over ${result.px} px`,
-    );
-    process.exit(1);
+    console.log(formatLayoutReport(result));
+    process.exitCode = result.pass ? 0 : 1;
   } catch (err) {
     console.error(`ERROR: ${err instanceof Error ? err.message : String(err)}`);
     process.exit(1);

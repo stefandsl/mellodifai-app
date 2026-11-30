@@ -834,6 +834,7 @@ describe("public site vanilla islands on built static HTML", () => {
   });
 
   it("kind stage: desktop scroll drives all 7 kinds without per-frame layout reads, pauses when hidden, and ignores scroll on mobile", () => {
+    vi.useFakeTimers();
     let desktopMatches = true;
     const mqListeners: ((e: MediaQueryListEvent) => void)[] = [];
     vi.stubGlobal(
@@ -993,6 +994,7 @@ describe("public site vanilla islands on built static HTML", () => {
       expect(body?.getAttribute("data-kind-active")).toBe("4");
       expect(lineEl?.hasAttribute("aria-live")).toBe(false);
       flushRaf();
+      vi.advanceTimersByTime(100);
       expect(statusEl?.textContent).toBe(
         `${titleEl?.textContent}: ${lineEl?.textContent}`,
       );
@@ -1007,7 +1009,55 @@ describe("public site vanilla islands on built static HTML", () => {
     }
   });
 
+  it("announces only the latest kind when selections are 50 ms apart", () => {
+    vi.useFakeTimers();
+    loadBuiltDocument(homeHtml);
+    const buttons =
+      document.querySelectorAll<HTMLButtonElement>(".site-kinds__name");
+    const status = document.querySelector<HTMLElement>("[data-kind-status]");
+    if (!status) throw new Error("Missing kind status region");
+    const stopKinds = initKindsStage();
+    try {
+      const writes = vi.spyOn(status, "textContent", "set");
+      buttons[1].click();
+      vi.advanceTimersByTime(50);
+      buttons[2].click();
+      vi.advanceTimersByTime(50);
+      expect(status.textContent).toBe("");
+      vi.advanceTimersByTime(50);
+      const { name, line } = SITE_COPY.en.kinds.items[2];
+      const announcement = `${name}: ${line}`;
+      expect(writes.mock.calls.filter(([text]) => text)).toEqual([
+        [announcement],
+      ]);
+      expect(status.textContent).toBe(announcement);
+    } finally {
+      stopKinds();
+    }
+  });
+
+  it("cancels a pending kind announcement on disposal", () => {
+    vi.useFakeTimers();
+    loadBuiltDocument(homeHtml);
+    const status = document.querySelector<HTMLElement>("[data-kind-status]");
+    const stopKinds = initKindsStage();
+    try {
+      document
+        .querySelectorAll<HTMLButtonElement>(".site-kinds__name")[1]
+        .click();
+      vi.advanceTimersByTime(50);
+      expect(vi.getTimerCount()).toBe(1);
+    } finally {
+      stopKinds();
+    }
+    expect.soft(vi.getTimerCount()).toBe(0);
+    vi.advanceTimersByTime(100);
+    expect(status?.textContent).toBe("");
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it("kind stage: desktop sticky click scrolls to step and keeps choice after 40 px scroll, announces via SSR status region only on click/key, observes only track and sticky, and reads header token", () => {
+    vi.useFakeTimers();
     let reducedMotion = false;
     vi.stubGlobal(
       "matchMedia",
@@ -1140,10 +1190,13 @@ describe("public site vanilla islands on built static HTML", () => {
       const kind5Announcement = `${titleEl?.textContent}: ${lineEl?.textContent}`;
       expect(statusEl?.textContent).toBe("");
       flushRaf();
+      vi.advanceTimersByTime(99);
+      expect(statusEl?.textContent).toBe("");
+      vi.advanceTimersByTime(1);
       expect(statusEl?.textContent).toBe(kind5Announcement);
       btn5?.click();
       expect(statusEl?.textContent).toBe("");
-      flushRaf();
+      vi.advanceTimersByTime(100);
       expect(statusEl?.textContent).toBe(kind5Announcement);
 
       setScrollY(window.scrollY + 40);
@@ -1174,6 +1227,7 @@ describe("public site vanilla islands on built static HTML", () => {
       expect(body?.getAttribute("data-kind-active")).toBe("2");
       expect(lineEl?.hasAttribute("aria-live")).toBe(false);
       flushRaf();
+      vi.advanceTimersByTime(100);
       expect(statusEl?.textContent).toBe(
         `${titleEl?.textContent}: ${lineEl?.textContent}`,
       );
