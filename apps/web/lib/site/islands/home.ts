@@ -1,3 +1,5 @@
+import { consumeSubmitEnter } from "../../studio/enter-key";
+
 // Interactive islands for the public home page:
 // shell (header scroll, agents menu, phone menu, deferred fonts),
 // hero rotating title (6.0 s), hero composer + chips, showcase marquee (32 px/s),
@@ -261,8 +263,7 @@ export function initHeroComposer(
   }
 
   textarea.addEventListener("keydown", (event) => {
-    if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
-      event.preventDefault();
+    if ((event.ctrlKey || event.metaKey) && consumeSubmitEnter(event)) {
       if (typeof form.requestSubmit === "function") {
         form.requestSubmit();
       } else {

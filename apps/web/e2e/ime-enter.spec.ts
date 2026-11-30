@@ -15,6 +15,13 @@ test("the tempo field commits only after IME confirmation", async ({
   await expect(field).toBeFocused();
   await expect(field).toHaveValue("128");
   await field.dispatchEvent("compositionend", { data: "128" });
+  await field.dispatchEvent("keydown", {
+    key: "Enter",
+    keyCode: 229,
+    isComposing: false,
+  });
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue("128");
   await field.press("Enter");
   await expect(
     page.getByRole("button", { name: "Tempo (BPM): 128" }),

@@ -36,7 +36,6 @@ const mock = vi.hoisted(() => ({
   started: [] as { offset: number; length: number }[],
   ramps: [] as [string, number, number][],
 }));
-vi.mock("input-switch-polyfill", () => ({}));
 // Neither studio editor should pull the public try-page renderer into the client.
 vi.mock("./example-editor", () => {
   throw new Error("The studio imported the static example editor");

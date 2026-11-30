@@ -262,9 +262,7 @@ test("library actions, karaoke and trimmed WAV export keep the song data", async
     await expect(page).toHaveURL(/\/editor\/[0-9a-f-]+/u);
     const normalize = page.getByRole("switch", { name: /Normalizza/u });
     await expect(normalize).toHaveAttribute("switch", "");
-    if (!(await normalize.evaluate((input) => "switch" in input))) {
-      await expect(normalize).toHaveCSS("appearance", "none");
-    }
+    await expect(normalize).toHaveCSS("appearance", "none");
     await normalize.focus();
     await normalize.press("Space");
     await expect(normalize).toBeChecked();
