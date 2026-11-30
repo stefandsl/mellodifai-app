@@ -19,6 +19,7 @@ export type RewriteTake = {
   id: string;
   number: number;
   audioUrl: string;
+  durationSamples?: number | null;
   // The lyrics this take sings (its own after a rewrite, else the song's).
   lyrics: string;
   timing: LyricTiming | null;
@@ -174,7 +175,7 @@ export async function loadRewrite(
       ? supabase
           .from("takes")
           .select(
-            "id,take_number,audio_preview_path,lyrics,lyric_timing,engine,kie_task_id,created_at,source_kind:source->>kind,parent:source->>from_take_id",
+            "id,take_number,audio_preview_path,duration_samples,lyrics,lyric_timing,engine,kie_task_id,created_at,source_kind:source->>kind,parent:source->>from_take_id",
           )
           .in("id", ids)
       : Promise.resolve({ data: [] }),
@@ -198,6 +199,7 @@ export async function loadRewrite(
       id: string;
       take_number: number | null;
       audio_preview_path: string | null;
+      duration_samples: number | null;
       lyrics: string | null;
       lyric_timing: unknown;
       engine: string | null;
@@ -212,6 +214,7 @@ export async function loadRewrite(
     .map((row) => ({
       id: row.id,
       number: row.take_number ?? 1,
+      durationSamples: row.duration_samples,
       audioUrl:
         clip.takes.find((take) => take.id === row.id)?.audioUrl ??
         mediaUrl(row.audio_preview_path ?? ""),

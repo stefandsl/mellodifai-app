@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { createServerClient } from "@supabase/ssr";
@@ -76,11 +77,33 @@ const project = randomUUID();
 const version = randomUUID();
 const take = randomUUID();
 let path = "";
+let mediaDir = "";
+let mp3 = "";
+let frames = 0;
+function pcm(file: string) {
+  return execFileSync(
+    "ffmpeg",
+    [
+      "-loglevel",
+      "error",
+      "-i",
+      file,
+      "-af",
+      "aresample=48000,aformat=sample_fmts=s32:channel_layouts=stereo",
+      "-f",
+      "s24le",
+      "pipe:1",
+    ],
+    { maxBuffer: 16000000 },
+  );
+}
 test.beforeAll(async () => {
   if (!userId) throw new Error("Missing range editor test user");
   const db = serviceClient();
 
-  path = `previews/${userId}/${project}/it/range.wav`;
+  mediaDir = mkdtempSync(join(tmpdir(), "range-mp3-"));
+  mp3 = join(mediaDir, "take.mp3");
+  path = `previews/${userId}/${project}/it/range.mp3`;
   const lines = [
     { text: "Le luci sul porto", start: 4, end: 8 },
     { text: "Riflesse nel mare", start: 9, end: 14 },
@@ -107,23 +130,24 @@ test.beforeAll(async () => {
       lyric_pack: { title: "Luci sul porto", lyrics, style: "Pop" },
     })
     .throwOnError();
-  const audio = execFileSync("ffmpeg", [
+  execFileSync("ffmpeg", [
     "-loglevel",
     "error",
     "-f",
     "lavfi",
     "-i",
-    "aevalsrc=sin(2*PI*220*t)*(0.1+0.6*abs(sin(t*3.5))*abs(cos(t*0.7))):s=8000:d=32",
-    "-f",
-    "wav",
-    "-",
+    "aevalsrc=sin(2*PI*220*t)*(0.1+0.6*abs(sin(t*3.5))*abs(cos(t*0.7))):s=44100:d=32.0007",
+    "-c:a",
+    "libmp3lame",
+    "-b:a",
+    "128k",
+    mp3,
   ]);
-  audio.writeUInt32LE(audio.length - 8, 4);
-  const offset = audio.indexOf("data", 36);
-  audio.writeUInt32LE(audio.length - offset - 8, offset + 4);
+  const audio = readFileSync(mp3);
+  frames = pcm(mp3).length / 6;
   const up = await db.storage
     .from("previews")
-    .upload(path, audio, { contentType: "audio/wav" });
+    .upload(path, audio, { contentType: "audio/mpeg" });
   if (up.error) throw up.error;
   await db
     .from("takes")
@@ -195,9 +219,24 @@ test.beforeAll(async () => {
       .throwOnError();
   }
   worker = await startFakeWorker(userId, `range-${project}`);
+  await expect
+    .poll(
+      async () =>
+        (
+          await db
+            .from("takes")
+            .select("duration_samples")
+            .eq("id", take)
+            .single()
+            .throwOnError()
+        ).data.duration_samples,
+      { timeout: 30000 },
+    )
+    .toBe(frames);
 });
 test.afterAll(async () => {
   if (worker) await stopWorker(worker);
+  if (mediaDir) rmSync(mediaDir, { recursive: true, force: true });
   const db = serviceClient();
   if (path) await db.storage.from("previews").remove([path]);
   if (userId) await db.auth.admin.deleteUser(userId);
@@ -212,8 +251,37 @@ for (const width of [390, 1024, 1440]) {
       name: /Segna o togli la riga: Le luci sul porto/,
     });
     await expect(line).toBeVisible({ timeout: 20000 });
+    if ((await line.getAttribute("aria-pressed")) === "true") {
+      await line.click();
+      await expect(line).toHaveAttribute("aria-pressed", "false");
+    }
     await line.click();
     await expect(line).toHaveAttribute("aria-pressed", "true");
+    await expect
+      .poll(() =>
+        page
+          .locator(".range-editor")
+          .evaluate((el) =>
+            getComputedStyle(el)
+              .getPropertyValue("--_chat-avatar-offset")
+              .trim(),
+          ),
+      )
+      .toBe("0px");
+    expect
+      .soft(
+        await page.evaluate(() =>
+          getComputedStyle(document.documentElement)
+            .getPropertyValue("--_chat-avatar-offset")
+            .trim(),
+        ),
+      )
+      .toBe("");
+    await expect(
+      page.getByRole("img", { name: /Forma d'onda/ }),
+    ).toHaveAttribute("data-duration-samples", String(frames), {
+      timeout: 5000,
+    });
     if (browserName === "chromium" && width !== 1024) {
       mkdirSync(screenshotDir(), { recursive: true });
       await page
@@ -251,31 +319,26 @@ for (const width of [390, 1024, 1440]) {
     const db = serviceClient();
     const { data: edit } = await db
       .from("section_edits")
-      .select("start_sample,end_sample,alternatives")
+      .select("id,start_sample,end_sample,alternatives")
       .eq("version_id", version)
       .single()
       .throwOnError();
-    const pcm = async (file: string) => {
-      const { data, error } = await db.storage.from("previews").download(file);
-      if (!data || error) throw error ?? new Error("Missing test audio");
-      return execFileSync(
-        "ffmpeg",
-        [
-          "-loglevel",
-          "error",
-          "-i",
-          "pipe:0",
-          "-af",
-          "aresample=48000,aformat=sample_fmts=s32:channel_layouts=stereo",
-          "-f",
-          "s24le",
-          "pipe:1",
-        ],
-        { input: Buffer.from(await data.arrayBuffer()), maxBuffer: 16000000 },
-      );
-    };
-    const original = await pcm(path);
-    const alternate = await pcm(edit.alternatives[0].path);
+    const root = process.env.RUNNER_TEMP ?? process.env.MELLODIFAI_ROOT;
+    if (!root) throw new Error("Missing worker root");
+    const original = pcm(mp3);
+    expect(edit.alternatives[0].path).toMatch(/\.mp3$/u);
+    const alternate = pcm(
+      join(
+        root,
+        "projects",
+        project,
+        "it",
+        "out",
+        "it",
+        "sections",
+        `${edit.id}-1.flac`,
+      ),
+    );
     const hash = (b: Buffer) => createHash("sha256").update(b).digest("hex");
     const start = edit.start_sample * 6,
       end = edit.end_sample * 6;

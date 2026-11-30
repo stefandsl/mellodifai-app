@@ -36,7 +36,7 @@ export function RangeTracks({
           </Text>
           <svg
             width="100%"
-            height="24"
+            className="h-6 w-full"
             role="img"
             aria-label={`${name}: ${items.map((i) => `${i.label} (${i.start.toFixed(1)} - ${i.end.toFixed(1)} s)`).join(", ")}`}
           >
@@ -48,17 +48,21 @@ export function RangeTracks({
                   key={`${item.start}-${item.label}`}
                   x={pct(item.start)}
                   width={pct(item.end - item.start)}
-                  height="24"
+                  height="100%"
                 >
                   <title>{item.label}</title>
                   <rect
                     width="100%"
-                    height="22"
-                    rx="4"
+                    height="95%"
                     fill={selected ? "var(--brand)" : "var(--surface-2)"}
                     stroke="var(--surface-1)"
                   />
-                  <text x="5" y="15" fontSize="11" fill="var(--fg)">
+                  <text
+                    x="0.3em"
+                    y="1.1em"
+                    className="text-xs"
+                    fill="var(--fg)"
+                  >
                     {item.label}
                   </text>
                 </svg>
@@ -67,7 +71,7 @@ export function RangeTracks({
             <rect
               x={pct(range.start)}
               width={pct(range.end - range.start)}
-              height={24}
+              height="100%"
               fill="currentColor"
               opacity={0.12}
             />

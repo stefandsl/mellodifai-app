@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@astryxdesign/core/Button";
 import {
   AUDITION,
   KIE_CREDITS,
@@ -89,7 +90,9 @@ async function loadWaveform(
         await response.arrayBuffer(),
       );
       return {
-        duration: buffer.duration,
+        duration: take.durationSamples
+          ? take.durationSamples / 48000
+          : buffer.duration,
         peaks: computePeaks(
           Array.from({ length: buffer.numberOfChannels }, (_, i) =>
             buffer.getChannelData(i),
@@ -104,7 +107,12 @@ async function loadWaveform(
   const response = await fetch(`/media/waveform/${take.id}`, { signal });
   if (!response.ok) throw new Error("Waveform unavailable");
   const result: { duration: number; peaks: number[] } = await response.json();
-  return { duration: result.duration, peaks: Float32Array.from(result.peaks) };
+  return {
+    duration: take.durationSamples
+      ? take.durationSamples / 48000
+      : result.duration,
+    peaks: Float32Array.from(result.peaks),
+  };
 }
 
 // One audio element plays a stretch of a file: the part of the original, or an alternative
@@ -414,21 +422,21 @@ export function RewritePanel({
   const toggleLine = (index: number) => {
     const hit = timed.find((line) => line.index === index);
     if (hit?.start != null && hit.end != null) {
-      const indexes = manual?.length
-        ? [manual[0] ?? index, index]
-        : [index, index];
+      const bounds = [...lines, index];
+      const removing = lines.includes(index);
       const selected = timed.filter(
         (line) =>
           line.sung &&
-          line.index >= Math.min(...indexes) &&
-          line.index <= Math.max(...indexes),
+          (removing
+            ? lines.includes(line.index) && line.index !== index
+            : line.index >= Math.min(...bounds) &&
+              line.index <= Math.max(...bounds)),
       );
       setManual(selected.map((line) => line.index));
       setRange({
         start: selected[0]?.start ?? hit.start,
         end: selected.at(-1)?.end ?? hit.end,
       });
-      setDirty(false);
       return;
     }
     setManual((old) => {
@@ -451,7 +459,6 @@ export function RewritePanel({
         engine: chosenEngine,
         start_sample: Math.round(range.start * 48000),
         end_sample: Math.round(range.end * 48000),
-        duration_samples: Math.round(duration * 48000),
         accepted_credits: chosenEngine === "kie" ? KIE_CREDITS.replace : 0,
         lines,
         section: sectionLyrics,
@@ -548,7 +555,8 @@ export function RewritePanel({
   const balance = worker.balance;
   const low = balance !== null && balance < KIE_CREDITS.replace;
   return (
-    <>
+    <article className="range-editor contents">
+      <link rel="stylesheet" href="/studio-assets/range.css" />
       <section className={cn(CARD, "space-y-4")}>
         <TakeChips
           takes={takes}
@@ -618,9 +626,7 @@ export function RewritePanel({
         (take.parentTakeId || take.id !== clip.chosenTakeId) &&
         !busyEdit &&
         phase === "none" ? (
-          <button
-            type="button"
-            className={PILL}
+          <Button
             onClick={async () => {
               const target =
                 take.id === clip.chosenTakeId ? take.parentTakeId : take.id;
@@ -634,15 +640,16 @@ export function RewritePanel({
                 router.refresh();
               } else toast.error(result.error);
             }}
-          >
-            {take.id === clip.chosenTakeId
-              ? lang === "it"
-                ? "Annulla rigenerazione"
-                : "Undo regeneration"
-              : lang === "it"
-                ? "Usa questa versione"
-                : "Use this version"}
-          </button>
+            label={
+              take.id === clip.chosenTakeId
+                ? lang === "it"
+                  ? "Annulla rigenerazione"
+                  : "Undo regeneration"
+                : lang === "it"
+                  ? "Usa questa versione"
+                  : "Use this version"
+            }
+          />
         ) : null}
         <div className="flex flex-wrap items-end gap-3">
           <button
@@ -1059,6 +1066,6 @@ export function RewritePanel({
           </div>
         </DialogContent>
       </Dialog>
-    </>
+    </article>
   );
 }

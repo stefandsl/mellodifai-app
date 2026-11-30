@@ -158,6 +158,24 @@ describe("Riscrivi una parte", () => {
     );
   });
 
+  it("unmarks a selected timed line without replacing typed lyrics", async () => {
+    await open();
+    const line = screen.getByRole("button", {
+      name: /Segna o togli la riga: Sono le nove/,
+    });
+    expect(line).toHaveAttribute("aria-pressed", "true");
+    await waitFor(() =>
+      expect(field("Testo della parte")).toHaveValue(
+        "Sono le nove, ho già l'aria stanca\nla prima mail e la voglia mi manca",
+      ),
+    );
+    await userEvent.clear(field("Testo della parte"));
+    await userEvent.type(field("Testo della parte"), "New words");
+    await userEvent.click(line);
+    expect(line).toHaveAttribute("aria-pressed", "false");
+    expect(field("Testo della parte")).toHaveValue("New words");
+  });
+
   it("keeps Suno's limits on the part", async () => {
     await open();
     await setField("A", "0:12");
@@ -221,7 +239,6 @@ describe("Riscrivi una parte", () => {
       engine: "ace-step",
       start_sample: 216000,
       end_sample: 936000,
-      duration_samples: 2880000,
       accepted_credits: 0,
       lines: [1, 2],
       section: "Sono le otto\ne ho sonno",
