@@ -216,6 +216,17 @@ export const remakeAcceptBody = {
 };
 
 // Independent inventory of the frozen section 7.3 contract.
+export const rangeBody = {
+  take_id: takeId,
+  engine: "kie",
+  start_sample: 125,
+  end_sample: 29001,
+  duration_samples: 1440000,
+  accepted_credits: 5,
+  lines: [1],
+  section: "New line",
+  full: "New line",
+};
 export const apiCases = [
   {
     name: "songs_list",
@@ -489,6 +500,13 @@ export const apiCases = [
     method: "POST",
     path: "/publish/{schedule_id}/cancel",
     output: scheduleView,
+  },
+  {
+    name: "audio_range_regenerate",
+    method: "POST",
+    path: "/songs/{version_id}/ranges/regenerate",
+    body: rangeBody,
+    output: { ...jobs, edit_id: takeId },
   },
 ] as const;
 

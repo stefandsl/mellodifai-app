@@ -308,7 +308,7 @@ describe("ACE-Step rewrite of a part", () => {
     expect(splices).toHaveLength(2);
     const filter =
       splices[0]?.args[splices[0].args.indexOf("-filter_complex") + 1];
-    expect(filter).toContain("atrim=4.850:17.150");
+    expect(filter).toContain("atrim=start_sample=240000:end_sample=816000");
     expect(filter).toContain("volume=2.50dB");
     const saved = db.sectionEdits[0];
     expect(saved?.alternatives).toHaveLength(2);
@@ -385,61 +385,71 @@ describe("kie replace-section", () => {
     code: 200,
     data: { state: "success", response: { data: tracks } },
   });
-  it("replaces on kie's own task and track, with the song's lyrics and style", async () => {
-    const { ctx, db, edit, calls } = await setup({
-      engine: "kie",
-      takeEngine: "kie",
-      take: { kie_task_id: "task-1", kie_audio_id: "audio-1" },
-    });
-    const requests = stubKie({
-      "/chat/credit": () => ({ code: 200, data: 87 }),
-      "/jobs/createTask": () => ({ code: 200, data: { taskId: "replace-1" } }),
-      "/jobs/recordInfo": () =>
-        done([
-          {
-            id: "alt-a",
-            audio_url: "https://cdn2.suno.ai/a.mp3",
-            duration: 281.2,
-          },
-          {
-            id: "alt-b",
-            audio_url: "https://cdn2.suno.ai/b.mp3",
-            duration: 280.6,
-          },
-        ]),
-      "cdn2.suno.ai/": () => new Response("mp3"),
-    });
-    await rewrite(ctx);
-    const create = requests.find((r) => r.url.includes("createTask"));
-    expect(create?.body).toEqual({
-      model: "ai-music-api/replace-section",
-      input: {
-        task_id: "task-1",
-        audio_id: "audio-1",
-        prompt: edit.section_lyrics,
-        lyrics: edit.section_lyrics,
-        full_lyrics: NEW,
-        tags: "Italian electro-swing pop, 124 BPM, F major",
-        title: "Solo un caffè",
-        negative_tags: "metal",
-        vocal_gender: "f",
-        infill_start_s: 21,
-        infill_end_s: 33,
-      },
-    });
-    // Whole songs came back: nothing to splice.
-    expect(calls.some((call) => call.args.includes("-filter_complex"))).toBe(
-      false,
-    );
-    const saved = db.sectionEdits[0];
-    expect(saved?.kie_task_id).toBe("replace-1");
-    expect(saved?.kie_submit_state).toBe("submitted");
-    expect(saved?.alternatives.map((a) => a.kie_audio_id)).toEqual([
-      "alt-a",
-      "alt-b",
-    ]);
-    expect(saved?.alternatives[0]?.kie_task_id).toBe("replace-1");
-  });
+  it.each([false, true])(
+    "replaces on the original cloud track (sample range: %s)",
+    async (range) => {
+      const { ctx, db, edit, calls } = await setup({
+        engine: "kie",
+        takeEngine: "kie",
+        ...(range
+          ? { edit: { start_sample: 21 * 48000, end_sample: 33 * 48000 } }
+          : {}),
+        take: { kie_task_id: "task-1", kie_audio_id: "audio-1" },
+      });
+      const requests = stubKie({
+        "/chat/credit": () => ({ code: 200, data: 87 }),
+        "/jobs/createTask": () => ({
+          code: 200,
+          data: { taskId: "replace-1" },
+        }),
+        "/jobs/recordInfo": () =>
+          done([
+            {
+              id: "alt-a",
+              audio_url: "https://cdn2.suno.ai/a.mp3",
+              duration: 281.2,
+            },
+            {
+              id: "alt-b",
+              audio_url: "https://cdn2.suno.ai/b.mp3",
+              duration: 280.6,
+            },
+          ]),
+        "cdn2.suno.ai/": () => new Response("mp3"),
+      });
+      await rewrite(ctx);
+      const create = requests.find((r) => r.url.includes("createTask"));
+      expect(create?.body).toEqual({
+        model: "ai-music-api/replace-section",
+        input: {
+          task_id: "task-1",
+          audio_id: "audio-1",
+          prompt: edit.section_lyrics,
+          lyrics: edit.section_lyrics,
+          full_lyrics: NEW,
+          tags: "Italian electro-swing pop, 124 BPM, F major",
+          title: "Solo un caffè",
+          negative_tags: "metal",
+          vocal_gender: "f",
+          infill_start_s: range ? 16 : 21,
+          infill_end_s: range ? 38 : 33,
+        },
+      });
+      // A sample range takes only its selected frames from each full-song response.
+      expect(
+        calls.filter((call) => call.args.includes("-filter_complex")),
+      ).toHaveLength(range ? 2 : 0);
+      const saved = db.sectionEdits[0];
+      expect(saved?.kie_task_id).toBe("replace-1");
+      expect(saved?.kie_submit_state).toBe("submitted");
+      expect(saved?.alternatives.map((a) => a.kie_audio_id)).toEqual(
+        range ? [undefined, undefined] : ["alt-a", "alt-b"],
+      );
+      expect(saved?.alternatives[0]?.kie_task_id).toBe(
+        range ? undefined : "replace-1",
+      );
+    },
+  );
   it("refuses a Kie replacement before any provider request when reservation is capped", async () => {
     const { ctx } = await setup({ engine: "kie" });
     const ledger = recordingLedger();
@@ -478,7 +488,9 @@ describe("kie replace-section", () => {
       (create?.body as { input?: object } | undefined)?.input ?? {},
     ).not.toHaveProperty("task_id");
     const splice = calls.find((call) => call.args.includes("-filter_complex"));
-    expect(splice?.args.join(" ")).toContain("atrim=0.000:12.150");
+    expect(splice?.args.join(" ")).toContain(
+      "atrim=start_sample=0:end_sample=576000",
+    );
   });
   it("stops before spending when the balance is short or kie refuses", async () => {
     const low = await setup({ engine: "kie" });
@@ -668,9 +680,9 @@ describe("audio of a rewritten take", () => {
     });
     const filter = args[args.indexOf("-filter_complex") + 1] ?? "";
     expect(filter).toContain("[1:a]aresample=48000");
-    expect(filter).toContain("atrim=4.850:17.150");
-    expect(filter).toContain("atrim=0:21.150");
-    expect(filter).toContain("atrim=32.850");
+    expect(filter).toContain("atrim=start_sample=240000:end_sample=816000");
+    expect(filter).toContain("atrim=end_sample=1022400");
+    expect(filter).toContain("atrim=start_sample=1569600");
     expect(filter).toContain("volume=-1.50dB");
     expect(args.slice(-5)).toEqual([
       "-map",
@@ -735,7 +747,7 @@ describe("audio of a rewritten take", () => {
     await writeFile(join(ctx.ws.outDir, "aligned-take3.json"), "{}");
     await materializeEditedTake(ctx, kept);
     expect(await readFile(join(ctx.ws.outDir, "take-3.mp3"), "utf8")).toBe(
-      "full quality",
+      "made by ffmpeg",
     );
     await expect(
       stat(join(ctx.ws.outDir, "aligned-take3.json")),

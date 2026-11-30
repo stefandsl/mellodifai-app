@@ -140,6 +140,63 @@ const request = (
     p_full: NEW,
     ...patch,
   });
+it("requires a matching quote before reserving a range and stores exact samples", async () => {
+  const s = await song();
+  const range = {
+    take_id: s.take,
+    engine: "kie",
+    start_sample: 12345,
+    end_sample: 67890,
+    duration_samples: 2880000,
+    accepted_credits: 0,
+    lines: [1],
+    section: "Sono le otto",
+    full: NEW,
+  };
+  const submit = (db: SupabaseClient, credits: number) =>
+    opsRpc(db, "audio_range_regenerate", {
+      p_version: s.id,
+      p_range: { ...range, accepted_credits: credits },
+    });
+  expect((await submit(client, 0)).error).not.toBeNull();
+  expect((await submit(other, 5)).error).not.toBeNull();
+  expect(
+    (await service.from("jobs").select("id").eq("version_id", s.id)).data,
+  ).toEqual([]);
+  const result = await submit(client, 5);
+  expect(result.error).toBeNull();
+  await park(s.id);
+  expect(
+    (
+      await client
+        .from("section_edits")
+        .select("start_sample,end_sample,section_lines")
+        .eq("id", result.data)
+        .single()
+    ).data,
+  ).toEqual({ start_sample: 12345, end_sample: 67890, section_lines: [1] });
+  await finished(result.data);
+  const kept = await opsRpc(client, "keep_section_edit", {
+    p_edit: result.data,
+    p_alternative: 1,
+  });
+  expect(kept.error).toBeNull();
+  const takes = await client
+    .from("takes")
+    .select("id,source")
+    .eq("version_id", s.id);
+  expect(takes.data).toHaveLength(3);
+  expect(takes.data?.find((t) => t.id === kept.data)?.source.alternative).toBe(
+    1,
+  );
+  expect(
+    (await opsRpc(client, "choose_take", { p_version: s.id, p_take: s.take }))
+      .error,
+  ).toBeNull();
+  const quote = await client.rpc("range_lyrics_estimate");
+  expect(quote.error).toBeNull();
+  expect(Number(quote.data)).toBeGreaterThan(0);
+});
 async function finished(editId: string, n = 2) {
   const alternatives = Array.from({ length: n }, (_, i) => ({
     path: `previews/${owner}/x/section-${i + 1}.mp3`,

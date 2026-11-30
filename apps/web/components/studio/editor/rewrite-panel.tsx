@@ -26,9 +26,10 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
+  chooseTake,
   discardSectionEdit,
   keepSectionEdit,
-  requestSectionEdit,
+  requestAudioRange,
 } from "@/app/actions/songs-from-songs";
 import { useLocale } from "@/components/locale-provider";
 import {
@@ -56,6 +57,8 @@ import { usePlayer } from "@/store/player";
 import { Segmented } from "../ui";
 import { useWorkerState } from "../worker-state";
 import { ClockField } from "./clock-field";
+import { RangeLyricsAssist } from "./range-lyrics-assist";
+import { RangeTracks } from "./range-tracks";
 import { type Range, Waveform } from "./waveform";
 
 const CARD = "rounded-2xl bg-[var(--surface-1)] p-4 sm:p-5";
@@ -66,6 +69,43 @@ const POLL_MS = 3000;
 const ENGINE_KEY = "mellodifai.rewrite.engine";
 
 type Loaded = { duration: number; peaks: Float32Array };
+
+async function loadWaveform(
+  take: RewriteTake,
+  signal: AbortSignal,
+): Promise<Loaded> {
+  if (
+    typeof AudioContext === "function" ||
+    typeof OfflineAudioContext === "function"
+  ) {
+    const response = await fetch(take.audioUrl, { signal });
+    if (!response.ok) throw new Error("Audio unavailable");
+    const context =
+      typeof OfflineAudioContext === "function"
+        ? new OfflineAudioContext(2, 1, 48000)
+        : new AudioContext({ sampleRate: 48000 });
+    try {
+      const buffer = await context.decodeAudioData(
+        await response.arrayBuffer(),
+      );
+      return {
+        duration: buffer.duration,
+        peaks: computePeaks(
+          Array.from({ length: buffer.numberOfChannels }, (_, i) =>
+            buffer.getChannelData(i),
+          ),
+          PEAKS,
+        ),
+      };
+    } finally {
+      if ("close" in context) void context.close();
+    }
+  }
+  const response = await fetch(`/media/waveform/${take.id}`, { signal });
+  if (!response.ok) throw new Error("Waveform unavailable");
+  const result: { duration: number; peaks: number[] } = await response.json();
+  return { duration: result.duration, peaks: Float32Array.from(result.peaks) };
+}
 
 // One audio element plays a stretch of a file: the part of the original, or an alternative
 // around the part. The main player pauses while it plays.
@@ -236,7 +276,11 @@ export function RewritePanel({
   const [manual, setManual] = useState<number[] | null>(null);
   const [text, setText] = useState("");
   const [dirty, setDirty] = useState(false);
-  const [confirm, setConfirm] = useState(false);
+  const applyLyrics = useCallback((value: string) => {
+    setText(value);
+    setDirty(true);
+  }, []);
+  const [quotedEngine, setQuotedEngine] = useState<RewriteEngine | null>(null);
   const [busy, setBusy] = useState<"request" | "keep" | "discard" | null>(null);
   const { edit, setEdit, refresh, phase, active } = useOpenEdit(
     clip.id,
@@ -262,6 +306,9 @@ export function RewritePanel({
     }
   }, []);
   const chosenEngine: RewriteEngine = engines.includes(engine) ? engine : "kie";
+  const confirm = quotedEngine !== null && quotedEngine === chosenEngine;
+  const setConfirm = (open: boolean) =>
+    setQuotedEngine(open ? chosenEngine : null);
 
   // The waveform of the take being rewritten.
   const takeUrl = take?.audioUrl ?? null;
@@ -269,43 +316,28 @@ export function RewritePanel({
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new take reloads; its URL is read once.
   useEffect(() => {
     if (!takeUrl || !take) return;
+    const abort = new AbortController();
     let alive = true;
     setLoaded(null);
     setFailed(false);
     (async () => {
       try {
-        const response = await fetch(takeUrl);
-        if (!response.ok) throw new Error(String(response.status));
-        const context = new AudioContext();
-        try {
-          const buffer = await context.decodeAudioData(
-            await response.arrayBuffer(),
-          );
-          const channels = Array.from(
-            { length: buffer.numberOfChannels },
-            (_, i) => buffer.getChannelData(i),
-          );
-          if (!alive) return;
-          setLoaded({
-            duration: buffer.duration,
-            peaks: computePeaks(channels, PEAKS),
-          });
-          const open = data?.edit?.takeId === take.id ? data.edit : null;
-          setRange(
-            open
-              ? { start: open.start, end: open.end }
-              : initialRange(take, buffer.duration),
-          );
-          if (open) {
-            setManual(open.lines);
-            setText(open.sectionLyrics);
-            setDirty(true);
-          } else {
-            setManual(null);
-            setDirty(false);
-          }
-        } finally {
-          void context.close();
+        const waveform = await loadWaveform(take, abort.signal);
+        if (!alive) return;
+        setLoaded(waveform);
+        const open = data?.edit?.takeId === take.id ? data.edit : null;
+        setRange(
+          open
+            ? { start: open.start, end: open.end }
+            : initialRange(take, waveform.duration),
+        );
+        if (open) {
+          setManual(open.lines);
+          setText(open.sectionLyrics);
+          setDirty(true);
+        } else {
+          setManual(null);
+          setDirty(false);
         }
       } catch {
         if (alive) setFailed(true);
@@ -313,6 +345,7 @@ export function RewritePanel({
     })();
     return () => {
       alive = false;
+      abort.abort();
     };
   }, [takeKey]);
 
@@ -334,9 +367,17 @@ export function RewritePanel({
   useEffect(() => {
     if (!dirty) setText(sectionText(lyrics, lines));
   }, [linesKey, lyrics]);
-  const problem = loaded
-    ? sectionProblem(range.start, range.end, duration)
-    : null;
+  const cloudProblem = sectionProblem(range.start, range.end, duration);
+  const problem =
+    range.end <= range.start
+      ? "outside"
+      : chosenEngine === "kie"
+        ? duration < 20
+          ? "half"
+          : cloudProblem === "short"
+            ? null
+            : cloudProblem
+        : null;
   // The lit lines come into view in the lyrics list as the part moves.
   const lyricList = useRef<HTMLOListElement>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: follows the lit lines only.
@@ -352,6 +393,7 @@ export function RewritePanel({
       });
   }, [linesKey]);
   const max = Math.floor(maxSection(duration) * 10) / 10;
+  const sectionLyrics = text.trim() || (!lines.length ? "[Instrumental]" : "");
   const full = replaceSection(lyrics, lines, text);
   const busyEdit = active || busy !== null;
 
@@ -370,6 +412,25 @@ export function RewritePanel({
     if (hasTiming) setManual(null);
   };
   const toggleLine = (index: number) => {
+    const hit = timed.find((line) => line.index === index);
+    if (hit?.start != null && hit.end != null) {
+      const indexes = manual?.length
+        ? [manual[0] ?? index, index]
+        : [index, index];
+      const selected = timed.filter(
+        (line) =>
+          line.sung &&
+          line.index >= Math.min(...indexes) &&
+          line.index <= Math.max(...indexes),
+      );
+      setManual(selected.map((line) => line.index));
+      setRange({
+        start: selected[0]?.start ?? hit.start,
+        end: selected.at(-1)?.end ?? hit.end,
+      });
+      setDirty(false);
+      return;
+    }
     setManual((old) => {
       const base = old ?? auto;
       return base.includes(index)
@@ -379,20 +440,21 @@ export function RewritePanel({
   };
 
   const request = async () => {
-    if (!take || problem || !text.trim()) return;
+    if (!take || problem || !sectionLyrics) return;
     setConfirm(false);
     setBusy("request");
     audition.stop();
     try {
-      const result = await requestSectionEdit({
-        versionId: clip.id,
-        takeId: take.id,
+      const result = await requestAudioRange({
+        version_id: clip.id,
+        take_id: take.id,
         engine: chosenEngine,
-        start: range.start,
-        end: range.end,
-        duration,
+        start_sample: Math.round(range.start * 48000),
+        end_sample: Math.round(range.end * 48000),
+        duration_samples: Math.round(duration * 48000),
+        accepted_credits: chosenEngine === "kie" ? KIE_CREDITS.replace : 0,
         lines,
-        section: text.trim(),
+        section: sectionLyrics,
         full,
       });
       if (!result.ok) throw new Error(result.error);
@@ -414,6 +476,7 @@ export function RewritePanel({
       toast.success(
         st(lang, clip.status === "takes_review" ? "rw.keptReview" : "rw.kept"),
       );
+      if (result.id) setTakeId(result.id);
       setEdit(null);
       setDirty(false);
       setManual(null);
@@ -505,10 +568,82 @@ export function RewritePanel({
           duration={duration}
           range={range}
           position={audition.position ?? range.start}
-          onRange={busyEdit || phase === "ready" ? () => {} : updateRange}
+          onRange={
+            busyEdit || phase === "ready"
+              ? () => {}
+              : (patch) => {
+                  const bpm = Number(
+                    clip.settings?.bpm ??
+                      /(\d{2,3})\s*bpm\b/i.exec(clip.style ?? "")?.[1],
+                  );
+                  const snap = (t: number) => {
+                    const anchors = timed.flatMap((l) =>
+                      l.start != null && l.end != null ? [l.start, l.end] : [],
+                    );
+                    if (bpm > 0)
+                      anchors.push((Math.round((t * bpm) / 60) * 60) / bpm);
+                    return anchors.reduce(
+                      (best, a) =>
+                        Math.abs(a - t) < Math.min(0.09, Math.abs(best - t))
+                          ? a
+                          : best,
+                      Infinity,
+                    );
+                  };
+                  for (const edge of ["start", "end"] as const) {
+                    const t = patch[edge];
+                    if (t != null) {
+                      const at = snap(t);
+                      patch[edge] = Number.isFinite(at) ? at : t;
+                    }
+                  }
+                  updateRange(patch);
+                }
+          }
           onSeek={() => {}}
           invalid={Boolean(problem)}
         />
+        <RangeTracks
+          lang={lang}
+          tracks={data?.tracks}
+          duration={duration}
+          range={range}
+          lines={timed.flatMap((l) =>
+            l.start != null && l.end != null
+              ? [{ label: l.text, start: l.start, end: l.end }]
+              : [],
+          )}
+        />
+        {clip.chosenTakeId &&
+        (take.parentTakeId || take.id !== clip.chosenTakeId) &&
+        !busyEdit &&
+        phase === "none" ? (
+          <button
+            type="button"
+            className={PILL}
+            onClick={async () => {
+              const target =
+                take.id === clip.chosenTakeId ? take.parentTakeId : take.id;
+              if (!target) return;
+              const result = await chooseTake({
+                versionId: clip.id,
+                takeId: target,
+              });
+              if (result.ok) {
+                setTakeId(target);
+                router.refresh();
+              } else toast.error(result.error);
+            }}
+          >
+            {take.id === clip.chosenTakeId
+              ? lang === "it"
+                ? "Annulla rigenerazione"
+                : "Undo regeneration"
+              : lang === "it"
+                ? "Usa questa versione"
+                : "Use this version"}
+          </button>
+        ) : null}
         <div className="flex flex-wrap items-end gap-3">
           <button
             type="button"
@@ -561,7 +696,14 @@ export function RewritePanel({
             problem ? "text-[var(--danger)]" : "text-[var(--fg-muted)]",
           )}
         >
-          {problemText ?? stf(lang, "rw.limits", { max: String(max) })}
+          {problemText ??
+            (chosenEngine === "kie"
+              ? lang === "it"
+                ? `Cloud · massimo ${max} s`
+                : `Cloud · up to ${max} s`
+              : lang === "it"
+                ? "Locale · 0 crediti"
+                : "Local · 0 credits")}
         </p>
       </section>
 
@@ -630,6 +772,15 @@ export function RewritePanel({
               ? st(lang, "rw.noLines")
               : st(lang, "rw.partHint")}
           </p>
+          {data?.lyricsEstimate != null && phase === "none" && (
+            <RangeLyricsAssist
+              key={`${take.id}:${range.start}:${range.end}`}
+              estimate={data.lyricsEstimate}
+              clip={clip}
+              text={text}
+              onApply={applyLyrics}
+            />
+          )}
           <textarea
             id={partId}
             value={text}
@@ -685,7 +836,7 @@ export function RewritePanel({
           </p>
           <button
             type="button"
-            disabled={Boolean(problem) || !text.trim() || busy !== null}
+            disabled={Boolean(problem) || !sectionLyrics || busy !== null}
             onClick={() => setConfirm(true)}
             className={cn(
               PILL,

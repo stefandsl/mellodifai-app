@@ -67,7 +67,7 @@ afterEach(() => vi.unstubAllEnvs());
 
 it("tools/list returns the 7.3, 7.3b and music-video tools, each described and marked read-only or not", async () => {
   const { result } = await rpc("tools/list");
-  expect(result.tools).toHaveLength(38);
+  expect(result.tools).toHaveLength(39);
   expect(
     result.tools.map((tool: { name: string }) => tool.name).sort(),
   ).toEqual(apiCases.map((row) => row.name).sort());
@@ -387,7 +387,7 @@ it.each([undefined, "mdf_pat_revoked"])(
 
 it("dev accepts database-validated PAT discovery", async () => {
   vi.stubEnv("SITE_URL", "http://127.0.0.1:3001");
-  expect((await rpc("tools/list")).result.tools).toHaveLength(38);
+  expect((await rpc("tools/list")).result.tools).toHaveLength(39);
   expect(mocks.sql).toHaveBeenCalledWith(
     "select ops.resolve_pat($1) as result",
     [expect.objectContaining({ actor_kind: "pat" })],

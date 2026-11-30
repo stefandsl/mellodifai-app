@@ -103,6 +103,11 @@ const wrappers: Record<string, [string, string[], string?]> = {
     ["p_version", "p_take"],
     "job_id",
   ],
+  audio_range_regenerate: [
+    "audio_range_regenerate",
+    ["p_version", "p_range"],
+    "edit_id",
+  ],
   request_section_edit: [
     "section_edit_request",
     [

@@ -14,6 +14,7 @@ import {
   Smartphone,
   X,
 } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -21,6 +22,7 @@ import { toast } from "sonner";
 import { useLocale } from "@/components/locale-provider";
 import type { Clip } from "@/lib/studio/clips";
 import { type StudioKey, st, stf } from "@/lib/studio/i18n";
+import { canRewrite, rewriteHref } from "@/lib/studio/rewrite";
 import { canSeparate } from "@/lib/studio/stems";
 import { playerAnalyser } from "@/lib/studio/visualizer/audio-tap";
 import { useCreateForm } from "@/store/create-form";
@@ -382,6 +384,13 @@ export function VideoStudio() {
             <p className="hidden min-w-0 flex-1 text-xs leading-4 text-[var(--fg-muted)] md:block">
               {st(lang, setup ? "vs.setupNote" : "vs.renderNote")}
             </p>
+            {clip && canRewrite(clip) ? (
+              <Link href={rewriteHref(clip.id)} onClick={close}>
+                {lang === "it"
+                  ? "Modifica intervallo audio"
+                  : "Edit audio range"}
+              </Link>
+            ) : null}
             {clip ? <RenderControl clip={clip} /> : <SetupControl />}
           </footer>
         </DialogPrimitive.Popup>

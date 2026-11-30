@@ -25,6 +25,7 @@ export type RewriteTake = {
   // kie can replace on its own task and track (younger than 14 days).
   kieDirect: boolean;
   rewritten: boolean;
+  parentTakeId?: string | null;
 };
 
 export type RewriteJob = {
@@ -54,12 +55,21 @@ export type RewriteData = {
   // The open request (waiting, working, failed, or with alternatives to choose from).
   edit: SectionEditView | null;
   balance: number | null;
+  tracks?: {
+    kind: "section" | "shot";
+    label: string;
+    start: number;
+    end: number;
+  }[];
+  lyricsEstimate?: number | null;
 };
 
 type EditRow = {
   id: string;
   take_id: string;
   engine: RewriteEngine;
+  start_sample?: number | null;
+  end_sample?: number | null;
   start_s: number | string;
   end_s: number | string;
   section_lines: number[] | null;
@@ -85,8 +95,9 @@ export function editView(
     id: row.id,
     takeId: row.take_id,
     engine: row.engine,
-    start: Number(row.start_s),
-    end: Number(row.end_s),
+    start:
+      row.start_sample == null ? Number(row.start_s) : row.start_sample / 48000,
+    end: row.end_sample == null ? Number(row.end_s) : row.end_sample / 48000,
     lines: row.section_lines ?? [],
     sectionLyrics: row.section_lyrics,
     fullLyrics: row.full_lyrics,
@@ -110,7 +121,7 @@ export function editView(
 }
 
 const EDIT_COLUMNS =
-  "id,take_id,engine,start_s,end_s,section_lines,section_lyrics,full_lyrics,alternatives,created_at";
+  "id,take_id,engine,start_sample,end_sample,start_s,end_s,section_lines,section_lyrics,full_lyrics,alternatives,created_at";
 
 // The open request of a song with its job and queue place, or null.
 export async function loadOpenEdit(
@@ -152,12 +163,18 @@ export async function loadRewrite(
   now = Date.now(),
 ): Promise<RewriteData> {
   const ids = clip.takes.filter((take) => take.audioUrl).map((take) => take.id);
-  const [{ data: rows }, edit, { data: worker }] = await Promise.all([
+  const [
+    { data: rows },
+    edit,
+    { data: worker },
+    { data: video },
+    { data: estimate },
+  ] = await Promise.all([
     ids.length
       ? supabase
           .from("takes")
           .select(
-            "id,take_number,audio_preview_path,lyrics,lyric_timing,engine,kie_task_id,created_at,source_kind:source->>kind",
+            "id,take_number,audio_preview_path,lyrics,lyric_timing,engine,kie_task_id,created_at,source_kind:source->>kind,parent:source->>from_take_id",
           )
           .in("id", ids)
       : Promise.resolve({ data: [] }),
@@ -167,6 +184,14 @@ export async function loadRewrite(
       .select("kie_balance,last_seen")
       .order("last_seen", { ascending: false })
       .limit(1),
+    supabase
+      .from("mv_projects")
+      .select(
+        "fps,mv_scenes(section,start_frame,end_frame),mv_shots(position,start_frame,end_frame)",
+      )
+      .eq("version_id", clip.id)
+      .maybeSingle(),
+    supabase.rpc("range_lyrics_estimate"),
   ]);
   const takes = (
     (rows ?? []) as {
@@ -179,6 +204,7 @@ export async function loadRewrite(
       kie_task_id: string | null;
       created_at: string;
       source_kind: string | null;
+      parent: string | null;
     }[]
   )
     .filter((row) => row.audio_preview_path)
@@ -196,10 +222,33 @@ export async function loadRewrite(
         Boolean(row.kie_task_id) &&
         now - Date.parse(row.created_at) < KIE_RETENTION_MS,
       rewritten: row.source_kind === "replace",
+      parentTakeId: row.parent,
     }));
   const balance = (worker?.[0] as { kie_balance?: number | null } | undefined)
     ?.kie_balance;
-  return { takes, edit, balance: typeof balance === "number" ? balance : null };
+  const tracks = video
+    ? [
+        ...video.mv_scenes.map((scene) => ({
+          kind: "section" as const,
+          label: scene.section,
+          start: scene.start_frame / video.fps,
+          end: scene.end_frame / video.fps,
+        })),
+        ...video.mv_shots.map((shot) => ({
+          kind: "shot" as const,
+          label: String(shot.position + 1),
+          start: shot.start_frame / video.fps,
+          end: shot.end_frame / video.fps,
+        })),
+      ]
+    : [];
+  return {
+    takes,
+    edit,
+    tracks,
+    lyricsEstimate: estimate == null ? null : Number(estimate),
+    balance: typeof balance === "number" ? balance : null,
+  };
 }
 
 // Mirrors request_section_edit: a current take with audio, in a status that allows it.

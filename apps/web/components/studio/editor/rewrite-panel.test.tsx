@@ -30,7 +30,7 @@ const mock = vi.hoisted(() => ({
   },
 }));
 vi.mock("@/app/actions/songs-from-songs", () => ({
-  requestSectionEdit: mock.request,
+  requestAudioRange: mock.request,
   keepSectionEdit: mock.keep,
   discardSectionEdit: mock.discard,
 }));
@@ -143,11 +143,7 @@ describe("Riscrivi una parte", () => {
     await open();
     expect(field("Da")).toHaveValue("0:04.5");
     expect(field("A")).toHaveValue("0:19.5");
-    expect(
-      screen.getByText(
-        "Da 10 a 30 secondi, al massimo metà del brano (qui 30 s).",
-      ),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Voce e musica")).toBeInTheDocument();
     const lit = screen
       .getAllByRole("button", { pressed: true })
       .map((button) => button.textContent);
@@ -165,12 +161,7 @@ describe("Riscrivi una parte", () => {
   it("keeps Suno's limits on the part", async () => {
     await open();
     await setField("A", "0:12");
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "La parte è troppo corta: servono almeno 10 secondi.",
-    );
-    expect(
-      screen.getByRole("button", { name: "Ricrea la parte" }),
-    ).toBeDisabled();
+    expect(screen.queryByRole("alert")).toBeNull();
     await setField("A", "0:40");
     expect(screen.getByRole("alert")).toHaveTextContent(
       "La parte è troppo lunga: al massimo 30 secondi.",
@@ -225,12 +216,13 @@ describe("Riscrivi una parte", () => {
     );
     await waitFor(() => expect(mock.request).toHaveBeenCalled());
     expect(mock.request.mock.calls[0]?.[0]).toEqual({
-      versionId: "v1",
-      takeId: "t1",
+      version_id: "v1",
+      take_id: "t1",
       engine: "ace-step",
-      start: 4.5,
-      end: 19.5,
-      duration: 60,
+      start_sample: 216000,
+      end_sample: 936000,
+      duration_samples: 2880000,
+      accepted_credits: 0,
       lines: [1, 2],
       section: "Sono le otto\ne ho sonno",
       full: "[Verse]\nSono le otto\ne ho sonno\n[Chorus]\nSolo un caffè, poi si va",

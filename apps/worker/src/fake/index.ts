@@ -20,6 +20,7 @@ import {
 import type { StageContext, StageRegistry, StageResult } from "../loop.js";
 import { workerTempDir } from "../runtime.js";
 import { makeCovers, makeThumbnail } from "../stages/art.js";
+import { probeSeconds, splice } from "../stages/audio-util.js";
 import { embeddedCover } from "../stages/import-audio.js";
 import {
   genreOf,
@@ -29,7 +30,9 @@ import {
   storyboardPlan,
 } from "../stages/music-video.js";
 import { assertPublishRender, jobPublication } from "../stages/publish.js";
+import { sectionFile } from "../stages/replace-section.js";
 import { resolveStoryboardPath, songStoryboard } from "../stages/storyboard.js";
+import { takeAudio } from "../stages/take-audio.js";
 import { key, renderAssetPath, upload, writePack } from "../stages/utils.js";
 import { createFakeRemakeStages } from "./remake.js";
 
@@ -676,15 +679,59 @@ export function createFakeStages(
           const edit = editId ? await ctx.db.getSectionEdit(editId) : null;
           if (!edit) throw new Error("Fake rewrite needs its request");
           const alternatives = [];
-          for (const n of [1, 2])
-            alternatives.push({
-              path: await copy(
-                fixtures.audio,
-                join(ctx.ws.outDir, `section-${edit.id.slice(0, 8)}-${n}.mp3`),
-                "audio/mpeg",
-              ),
-              duration: 10,
-            });
+          if (edit.start_sample != null && edit.end_sample != null) {
+            const take = (await ctx.db.getTakes(ctx.version.id)).find(
+              (t) => t.id === edit.take_id,
+            );
+            if (!take) throw new Error("Fake range needs a source take");
+            const dir = join(ctx.ws.root, "sections", edit.id);
+            await mkdir(dir, { recursive: true });
+            await mkdir(join(ctx.ws.outDir, "sections"), { recursive: true });
+            const source = await takeAudio(ctx, take, dir);
+            const duration = await probeSeconds(ctx, source);
+            const start = edit.start_sample / 48000;
+            const end = edit.end_sample / 48000;
+            for (const n of [1, 2]) {
+              const part = join(dir, `tone-${n}.flac`);
+              await ctx.engine.run(
+                "ffmpeg",
+                [
+                  "-y",
+                  "-f",
+                  "lavfi",
+                  "-i",
+                  `sine=frequency=${350 * n}:sample_rate=48000:duration=${end - start + 1}`,
+                  part,
+                ],
+                { cwd: dir, outputs: [part] },
+              );
+              const master = sectionFile(ctx.ws.outDir, edit.id, n - 1);
+              await splice(ctx, source, part, master, {
+                start,
+                end,
+                duration,
+                offset: start,
+                crossfade: 0.125,
+                gainDb: 0,
+              });
+              alternatives.push({
+                path: await upload(ctx, master, "audio/flac"),
+                duration,
+              });
+            }
+          } else
+            for (const n of [1, 2])
+              alternatives.push({
+                path: await copy(
+                  fixtures.audio,
+                  join(
+                    ctx.ws.outDir,
+                    `section-${edit.id.slice(0, 8)}-${n}.mp3`,
+                  ),
+                  "audio/mpeg",
+                ),
+                duration: 10,
+              });
           await ctx.db.patchSectionEdit(edit.id, { alternatives });
           await ctx.progress(100, "Alternative pronte");
           return {};
