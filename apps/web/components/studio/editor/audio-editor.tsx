@@ -85,6 +85,12 @@ function Editor({ clip, url }: { clip: Clip; url: string }) {
   const source0 = useRef(url);
   source0.current = url;
 
+  useEffect(() => {
+    if (!("switch" in HTMLInputElement.prototype)) {
+      void import("input-switch-polyfill");
+    }
+  }, []);
+
   // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` reloads after an error.
   useEffect(() => {
     let alive = true;
@@ -451,15 +457,12 @@ function Editor({ clip, url }: { clip: Clip; url: string }) {
           </span>
           <input
             type="checkbox"
+            {...{ switch: "" }}
             role="switch"
             aria-checked={params.normalize}
             checked={params.normalize}
             onChange={(event) => update({ normalize: event.target.checked })}
-            className="peer sr-only"
-          />
-          <span
-            aria-hidden
-            className="relative mt-0.5 inline-flex h-6 w-10 shrink-0 rounded-full bg-[var(--surface-2)] transition-colors peer-checked:bg-[var(--brand)] peer-focus-visible:ring-2 peer-focus-visible:ring-[var(--brand)] peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-[var(--surface-1)] after:absolute after:top-0.5 after:left-0.5 after:size-5 after:rounded-full after:bg-[var(--fg)] after:shadow after:transition-transform peer-checked:after:translate-x-4 peer-checked:after:bg-white"
+            className="mt-0.5 shrink-0 cursor-pointer accent-[var(--brand)] focus-visible:outline-2 focus-visible:outline-[var(--brand)]"
           />
         </label>
       </section>

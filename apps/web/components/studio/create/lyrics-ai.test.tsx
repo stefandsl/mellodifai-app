@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -64,6 +64,25 @@ beforeEach(() => {
 });
 
 describe("LyricsAi", () => {
+  it.each([{ isComposing: true }, { keyCode: 229 }])(
+    "submits the brief only after composition (%o)",
+    async (composition) => {
+      bar();
+      await userEvent.click(
+        screen.getByRole("button", { name: "Scrivi con AI" }),
+      );
+      const field = screen.getByLabelText("Di cosa parla la canzone?");
+      await userEvent.type(field, "東京");
+      fireEvent.keyDown(field, { key: "Enter", ...composition });
+      expect(mock.request).not.toHaveBeenCalled();
+      await userEvent.keyboard("{Shift>}{Enter}{/Shift}");
+      expect(field).toHaveValue("東京\n");
+      expect(mock.request).not.toHaveBeenCalled();
+      await userEvent.keyboard("{Enter}");
+      expect(mock.request).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it("writes from a brief and fills the empty title, with undo", async () => {
     useCreateForm.setState({ styles: "folk", languages: ["en"] });
     mock.state = done("[Verse 1]\nnew words", "Lake day");

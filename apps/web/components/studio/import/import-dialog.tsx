@@ -11,7 +11,6 @@ import { FileAudio, Link2, Loader2, Mic, Upload, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useId, useRef, useState } from "react";
 import { toast } from "sonner";
-
 import { importSong } from "@/app/actions/songs-from-songs";
 import { useLocale } from "@/components/locale-provider";
 import {
@@ -30,6 +29,7 @@ import {
   uploadAudio,
   uploadedAudioUrl,
 } from "@/lib/studio/audio-files";
+import { consumeSubmitEnter } from "@/lib/studio/enter-key";
 import { st, stf } from "@/lib/studio/i18n";
 import { LICENCE_LABEL } from "@/lib/studio/song-source";
 import { sunoLink } from "@/lib/studio/suno-link";
@@ -460,8 +460,7 @@ export function ImportDialog() {
                   placeholder={st(lang, "imp.linkPlaceholder")}
                   onChange={(event) => setLink(event.target.value)}
                   onKeyDown={(event) => {
-                    if (event.key === "Enter") {
-                      event.preventDefault();
+                    if (consumeSubmitEnter(event)) {
                       void fetchLink();
                     }
                   }}

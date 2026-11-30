@@ -36,6 +36,7 @@ const mock = vi.hoisted(() => ({
   started: [] as { offset: number; length: number }[],
   ramps: [] as [string, number, number][],
 }));
+vi.mock("input-switch-polyfill", () => ({}));
 // Neither studio editor should pull the public try-page renderer into the client.
 vi.mock("./example-editor", () => {
   throw new Error("The studio imported the static example editor");
@@ -269,7 +270,9 @@ describe("audio editor", () => {
   it("saves the edit as the song's new version after asking", async () => {
     await open();
     await userEvent.click(screen.getByText("Normalizza", { exact: true }));
-    expect(screen.getByRole("switch", { name: /Normalizza/u })).toBeChecked();
+    const normalize = screen.getByRole("switch", { name: /Normalizza/u });
+    expect(normalize).toHaveAttribute("switch");
+    expect(normalize).toBeChecked();
     await userEvent.click(
       screen.getByRole("button", { name: "Salva come nuova versione" }),
     );

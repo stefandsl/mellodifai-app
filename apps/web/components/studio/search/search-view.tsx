@@ -96,8 +96,8 @@ export function SearchView({ clips }: { clips: Clip[] }) {
   );
   const newest = useMemo(
     () =>
-      [...clips]
-        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      clips
+        .toSorted((a, b) => b.createdAt.localeCompare(a.createdAt))
         .slice(0, SUGGESTED),
     [clips],
   );

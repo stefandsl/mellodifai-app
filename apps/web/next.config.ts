@@ -1,5 +1,5 @@
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import type { NextConfig } from "next";
 
 const importEsm = new Function("u", "return import(u)") as <T>(
@@ -124,6 +124,13 @@ const nextConfig: NextConfig = {
       "./viz-params.js": "../../packages/shared/src/visualizer/viz-params.ts",
     },
     rules: {
+      "input-switch-polyfill.js": {
+        loaders: [
+          fileURLToPath(
+            new URL("./scripts/input-switch-asset.cjs", import.meta.url),
+          ),
+        ],
+      },
       "*.css": {
         loaders: ["@tailwindcss/turbopack"],
         as: "*.css",

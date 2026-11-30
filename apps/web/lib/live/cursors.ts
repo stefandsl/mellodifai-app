@@ -147,7 +147,7 @@ export function jobEventsWatch(
   db: SupabaseClient,
   jobIds: readonly string[],
 ): Watch<EventsCursor> {
-  const ids = [...jobIds].sort();
+  const ids = jobIds.toSorted();
   return {
     key: `job-events:${ids.join(",")}`,
     read: async (signal) => {

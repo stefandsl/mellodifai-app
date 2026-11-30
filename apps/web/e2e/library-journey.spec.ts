@@ -260,6 +260,16 @@ test("library actions, karaoke and trimmed WAV export keep the song data", async
     await song.getByRole("button", { name: "Altre opzioni" }).click();
     await page.getByRole("menuitem", { name: "Modifica audio" }).click();
     await expect(page).toHaveURL(/\/editor\/[0-9a-f-]+/u);
+    const normalize = page.getByRole("switch", { name: /Normalizza/u });
+    await expect(normalize).toHaveAttribute("switch", "");
+    if (!(await normalize.evaluate((input) => "switch" in input))) {
+      await expect(normalize).toHaveCSS("appearance", "none");
+    }
+    await normalize.focus();
+    await normalize.press("Space");
+    await expect(normalize).toBeChecked();
+    await normalize.press("Space");
+    await expect(normalize).not.toBeChecked();
     await page.getByRole("textbox", { name: "Inizio" }).fill("0:02");
     await page.getByRole("textbox", { name: "Inizio" }).press("Enter");
     await page.getByRole("textbox", { name: "Fine" }).fill("0:08");
