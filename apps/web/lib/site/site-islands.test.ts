@@ -1,14 +1,13 @@
 // @vitest-environment jsdom
-import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
-  afterAll,
   afterEach,
   beforeAll,
   beforeEach,
   describe,
   expect,
+  inject,
   it,
   vi,
 } from "vitest";
@@ -43,9 +42,6 @@ const { initPricing } = await import("./islands/pricing");
 const { initRecipeDetail } = await import("./islands/recipe-detail");
 const { initRecipes } = await import("./islands/recipes");
 
-const WEB_DIR = resolve(import.meta.dirname, "../..");
-const TMP_PARENT = join(WEB_DIR, ".tmp-site-islands-tests");
-
 function loadBuiltDocument(html: string): void {
   const parser = new DOMParser();
   const parsed = parser.parseFromString(html, "text/html");
@@ -61,7 +57,7 @@ function loadBuiltDocument(html: string): void {
 }
 
 describe("public site vanilla islands on built static HTML", () => {
-  let outDir = "";
+  const { outDir } = inject("staticSite");
   let built: { fontsUrl: string };
   let homeHtml = "";
   let pricingHtml = "";
@@ -74,20 +70,7 @@ describe("public site vanilla islands on built static HTML", () => {
   let recipeDetailAudioHtml = "";
 
   beforeAll(() => {
-    mkdirSync(TMP_PARENT, { recursive: true });
-    outDir = mkdtempSync(join(TMP_PARENT, "islands-"));
-    execFileSync(
-      process.execPath,
-      [join(WEB_DIR, "scripts/build-site-static.mjs")],
-      {
-        cwd: WEB_DIR,
-        env: { ...process.env, SITE_STATIC_OUT_DIR: outDir },
-        stdio: "pipe",
-      },
-    );
-    built = JSON.parse(readFileSync(join(outDir, "manifest.json"), "utf8")) as {
-      fontsUrl: string;
-    };
+    built = JSON.parse(readFileSync(join(outDir, "manifest.json"), "utf8"));
     homeHtml = readFileSync(join(outDir, "home-en.html"), "utf8");
     pricingHtml = readFileSync(join(outDir, "pricing-en.html"), "utf8");
     desktopHtml = readFileSync(join(outDir, "desktop-en.html"), "utf8");
@@ -112,11 +95,6 @@ describe("public site vanilla islands on built static HTML", () => {
       join(outDir, "recipe-group-chat-ballad-en.html"),
       "utf8",
     );
-  }, 30_000);
-
-  afterAll(() => {
-    rmSync(outDir, { recursive: true, force: true });
-    rmSync(TMP_PARENT, { recursive: true, force: true });
   });
 
   beforeEach(() => {
