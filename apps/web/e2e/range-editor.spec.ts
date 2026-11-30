@@ -242,6 +242,38 @@ test.afterAll(async () => {
   if (userId) await db.auth.admin.deleteUser(userId);
   await db.from("admin_allowlist").delete().eq("email", email);
 });
+test("range primary button keeps the studio primary button styles", async ({
+  page,
+}) => {
+  function buttonStyles(button: Element) {
+    const css = getComputedStyle(button);
+    return {
+      paddingInline: css.paddingInline,
+      borderWidth: css.borderWidth,
+      borderStyle: css.borderStyle,
+      backgroundColor: css.backgroundColor,
+      backgroundImage: css.backgroundImage,
+    };
+  }
+
+  await page.goto("/library");
+  await page.getByRole("button", { name: "Importa da Suno" }).click();
+  const importSong = page.getByRole("dialog").getByRole("button", {
+    name: "Importa la canzone",
+  });
+  await expect(importSong).toBeVisible();
+  await expect(page.locator(".range-editor")).toHaveCount(0);
+  const studio = await importSong.evaluate(buttonStyles);
+  expect(studio.paddingInline).toBe("16px");
+  expect(studio.backgroundImage).toContain("gradient");
+
+  await page.goto(`/editor/${version}?tab=rewrite`);
+  const editor = page.locator(".range-editor");
+  await expect(editor).toHaveCSS("--_chat-avatar-offset", "0px");
+  const submit = editor.getByRole("button", { name: "Ricrea la parte" });
+  expect(await submit.evaluate(buttonStyles)).toEqual(studio);
+});
+
 for (const width of [390, 1024, 1440]) {
   test(`range editor at ${width}`, async ({ page, browserName }) => {
     test.setTimeout(180000);
