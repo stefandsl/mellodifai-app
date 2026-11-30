@@ -12,7 +12,6 @@ test("projects can be created while the worker is offline", async ({
 }) => {
   await removeE2EWorker();
   await signIn(page);
-  await page.goto("/library");
   await expect(
     page.getByRole("link", {
       name: /^PC di render offline\b/u,

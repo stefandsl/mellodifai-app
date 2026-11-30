@@ -196,7 +196,6 @@ test("library actions, karaoke and trimmed WAV export keep the song data", async
           ).data?.[0]?.version_id,
       )
       .toBe(version.data.id);
-    await page.goto("/library");
     await song.getByRole("button", { name: "Aggiungi a playlist" }).click();
     await dialog
       .getByRole("button", { name: new RegExp(playlistName, "u") })
@@ -310,7 +309,7 @@ test("library actions, karaoke and trimmed WAV export keep the song data", async
           ).data?.trashed_at,
       )
       .not.toBeNull();
-    await page.goto("/library?tab=trash");
+    await page.getByRole("link", { name: "Cestino", exact: true }).click();
     await page
       .getByRole("article", { name: title })
       .getByRole("button", { name: "Ripristina" })

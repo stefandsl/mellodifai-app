@@ -96,7 +96,9 @@ test("remake: paste a link, follow the progress, review, edit a line, accept and
   const beforeLine = await firstLine.getAttribute("aria-label");
   const { data: beforeRemake, error: beforeError } = await db
     .from("remakes")
-    .select("lyrics")
+    .select("id,lyrics")
+    .eq("owner_id", await getAdminId())
+    .is("dismissed_at", null)
     .eq("video_id", "49rDdMbXd_w")
     .single();
   if (beforeError || !beforeRemake)
@@ -120,7 +122,7 @@ test("remake: paste a link, follow the progress, review, edit a line, accept and
   const { data: remake, error: remakeError } = await db
     .from("remakes")
     .select("id,version_id,stage,revision,lyrics")
-    .eq("video_id", "49rDdMbXd_w")
+    .eq("id", beforeRemake.id)
     .single();
   if (remakeError || !remake) throw remakeError ?? new Error("Remake missing");
   expect(remake.stage).toBe("review");

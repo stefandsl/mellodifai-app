@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { countPlay } from "@/app/actions/library";
@@ -184,7 +184,31 @@ export function PlayerBar() {
   const audio = useRef<HTMLAudioElement>(null);
   const p = usePlayer();
   const track = p.queue[p.index];
-  const source = track?.audioUrl;
+  const path = track?.audioUrl;
+  const [signed, setSigned] = useState<{ path: string; url: string }>();
+  const privateMedia = path?.startsWith("/media/");
+  const source = privateMedia
+    ? signed && signed.path === path
+      ? signed.url
+      : undefined
+    : path;
+  useEffect(() => {
+    if (!privateMedia || !path) return;
+    const controller = new AbortController();
+    // Resolve the authenticated redirect in the browser. A native media decoder
+    // can read the signed file even when it has no access to the session cookie.
+    void fetch(path, { method: "HEAD", signal: controller.signal })
+      .then((response) => {
+        if (!response.ok) throw new Error("Audio unavailable");
+        if (!controller.signal.aborted) setSigned({ path, url: response.url });
+      })
+      .catch(() => {
+        if (controller.signal.aborted) return;
+        usePlayer.getState().set({ playing: false });
+        toast.error(st(lang, "player.loadFailed"), { id: "player-load" });
+      });
+    return () => controller.abort();
+  }, [path, privateMedia, lang]);
   // Counts a play once 30 s of this track were heard; a failed count is not worth a message.
   const plays = useRef<ReturnType<typeof createPlayCounter>>(null);
   plays.current ??= createPlayCounter((id) => {
@@ -194,10 +218,17 @@ export function PlayerBar() {
   // Drive the single audio element from the store.
   useEffect(() => {
     const el = audio.current;
-    if (!el || !track) return;
-    if (p.playing) void el.play().catch(() => p.set({ playing: false }));
+    if (!el || !source) return;
+    let active = true;
+    if (p.playing)
+      void el.play().catch(() => {
+        if (active) p.set({ playing: false });
+      });
     else el.pause();
-  }, [p.playing, track, p.set]);
+    return () => {
+      active = false;
+    };
+  }, [p.playing, source, p.set]);
   useEffect(() => {
     const el = audio.current;
     if (!el) return;
@@ -258,7 +289,7 @@ export function PlayerBar() {
       >
         <audio
           ref={audio}
-          src={track?.audioUrl}
+          src={source}
           // Lets the Video Studio's analyser read the samples of the signed storage file.
           crossOrigin="anonymous"
           preload="metadata"

@@ -115,6 +115,42 @@ it("stops and says so when the audio cannot load, instead of playing at 0:00", (
   );
 });
 
+it("uses the authenticated redirect target for native playback and ignores stale selections", async () => {
+  const first = "/media/previews/first.wav";
+  const second = "/media/previews/second.wav";
+  const pending = Promise.withResolvers<Response>();
+  const fetchMedia = vi
+    .fn()
+    .mockReturnValueOnce(pending.promise)
+    .mockResolvedValueOnce({
+      ok: true,
+      url: "https://storage.test/second.wav",
+    });
+  vi.stubGlobal("fetch", fetchMedia);
+  try {
+    usePlayer.setState({ queue: [track({ audioUrl: first })] });
+    const audio = bar();
+    expect(audio).not.toHaveAttribute("src");
+    act(() => usePlayer.setState({ queue: [track({ audioUrl: second })] }));
+    await waitFor(() =>
+      expect(audio.src).toBe("https://storage.test/second.wav"),
+    );
+    expect(fetchMedia).toHaveBeenCalledWith(
+      second,
+      expect.objectContaining({ method: "HEAD" }),
+    );
+    await act(async () =>
+      pending.resolve({
+        ok: true,
+        url: "https://storage.test/first.wav",
+      } as Response),
+    );
+    expect(audio.src).toBe("https://storage.test/second.wav");
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 it("shows the reaction the feed already knows", () => {
   useReactions.setState({ server: { v1: "dislike" } });
   bar();

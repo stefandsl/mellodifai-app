@@ -1,6 +1,6 @@
 import type { ChildProcess } from "node:child_process";
 import { join } from "node:path";
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { createServerClient } from "@supabase/ssr";
 import { localSupabaseUrl } from "./local-env";
 import {
@@ -120,7 +120,6 @@ test("render, pick a cover at phone size, the plan shows it", async ({
   const projectId = /\/projects\/([^?]+)/u.exec(page.url())?.[1];
   if (!projectId) throw new Error("Project id missing");
   await reached(projectId, "lyrics_review");
-  await page.reload();
   await expect(page.getByText("FR Revisione testi")).toBeVisible();
   await page.getByLabel("Titolo").fill(title);
   await page
@@ -132,17 +131,14 @@ test("render, pick a cover at phone size, the plan shows it", async ({
     .getByRole("alertdialog")
     .getByRole("button", { name: "Conferma" })
     .click();
-  // The native stack has no Realtime: wait for the worker in the database, then reload.
+  // Check both the worker transition and the stage the studio displays.
   await reached(projectId, "takes_review");
-  await page.reload();
   await expect(page.getByText("FR Revisione take")).toBeVisible();
   await page.getByRole("button", { name: "Scegli" }).first().click();
   await reached(projectId, "video_review");
-  await page.reload();
   await expect(page.getByText("FR Revisione video")).toBeVisible();
   await page.getByRole("button", { name: "Approva video" }).click();
   await reached(projectId, "approved");
-  await page.reload();
   await expect(page.getByText("FR Approvato")).toBeVisible();
 
   // The art stage stored three candidates with provenance in this render attempt's folder.
@@ -190,14 +186,17 @@ test("render, pick a cover at phone size, the plan shows it", async ({
 
   // Console errors and page errors on "Pubblica" (hydration mismatches included).
   const errors: string[] = [];
-  page.on("console", (message) => {
-    if (message.type() === "error" && /\/publish/u.test(page.url()))
-      errors.push(message.text());
-  });
-  page.on("pageerror", (error) => {
-    if (/\/publish/u.test(page.url())) errors.push(error.message);
-  });
-  await page.goto(`/projects/${projectId}/publish?lang=fr`);
+  const watchErrors = (tab: Page) => {
+    tab.on("console", (message) => {
+      if (message.type() === "error" && /\/publish/u.test(tab.url()))
+        errors.push(message.text());
+    });
+    tab.on("pageerror", (error) => {
+      if (/\/publish/u.test(tab.url())) errors.push(error.message);
+    });
+  };
+  watchErrors(page);
+  await page.getByRole("link", { name: "Pubblica", exact: true }).click();
   await page.getByRole("button", { name: "Prepara la pubblicazione" }).click();
   const picker = page.getByTestId("cover-picker");
   await expect(picker.getByRole("radio")).toHaveCount(4);
@@ -223,7 +222,7 @@ test("render, pick a cover at phone size, the plan shows it", async ({
   await page.getByRole("button", { name: "Salva bozza" }).click();
   await expect(page.getByText("Bozza salvata")).toBeVisible();
 
-  // The saved plan (what the approval hash covers) holds the pick, also after a reload.
+  // The saved plan (what the approval hash covers) holds the pick across documents.
   const sql = oauthSql();
   try {
     await expect
@@ -237,32 +236,34 @@ test("render, pick a cover at phone size, the plan shows it", async ({
   } finally {
     await sql.end();
   }
-  await page.reload();
+  // Open a fresh document to verify persistence without cancelling an in-flight refresh.
+  const saved = await page.context().newPage();
+  watchErrors(saved);
+  await saved.goto(page.url());
+  const savedPicker = saved.getByTestId("cover-picker");
   await expect(
-    page
-      .getByTestId("cover-picker")
-      .getByRole("radio", { name: /^Copertina 2,/u }),
+    savedPicker.getByRole("radio", { name: /^Copertina 2,/u }),
   ).toBeChecked();
-  await expect(page.getByTestId("preview-image")).toHaveAttribute(
+  await expect(saved.getByTestId("preview-image")).toHaveAttribute(
     "src",
     coverSrc ?? "",
   );
   expect(errors).toEqual([]);
-  await page.setViewportSize({ width: 390, height: 844 });
-  await picker.scrollIntoViewIfNeeded();
+  await saved.setViewportSize({ width: 390, height: 844 });
+  await savedPicker.scrollIntoViewIfNeeded();
   expect(
-    await page.evaluate(
+    await saved.evaluate(
       () =>
         document.documentElement.scrollWidth -
         document.documentElement.clientWidth,
     ),
   ).toBeLessThanOrEqual(0);
-  await page.screenshot({
+  await saved.screenshot({
     path: join(screenshotDir(), "covers-pick-390x844.png"),
   });
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await picker.scrollIntoViewIfNeeded();
-  await page.screenshot({
+  await saved.setViewportSize({ width: 1440, height: 900 });
+  await savedPicker.scrollIntoViewIfNeeded();
+  await saved.screenshot({
     path: join(screenshotDir(), "covers-pick-1440x900.png"),
   });
 });

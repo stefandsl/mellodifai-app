@@ -10,6 +10,7 @@
     "start": "next start -H 127.0.0.1 -p 3000",
     "test": "vitest run --passWithNoTests",
     "e2e": "playwright test && playwright test -c playwright.site.config.ts",
+    "e2e:studio": "playwright test -c playwright.studio.config.ts --project=chromium && playwright test -c playwright.studio.config.ts --project=firefox && playwright test -c playwright.studio.config.ts --project=webkit",
     "e2e:site": "playwright test -c playwright.site.config.ts",
     "judge:j2": "node scripts/site-study/judge-strips.mjs",
     "site:css": "node scripts/build-site-astryx-css.mjs",

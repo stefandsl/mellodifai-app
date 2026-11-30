@@ -196,7 +196,10 @@ test("brief, AI lyrics, take, branded Video Studio render and private publicatio
   ).toBeNull();
   await studio.getByRole("button", { name: "Chiudi", exact: true }).click();
 
-  await page.goto(`/projects/${projectId}?lang=it`);
+  await song.getByRole("link", { name: title, exact: true }).click();
+  await expect(page).toHaveURL(
+    new RegExp(`/projects/${projectId}\\?lang=it$`, "u"),
+  );
   await page.getByRole("button", { name: "Approva video" }).click();
   await expect(page.getByText("IT Approvato")).toBeVisible();
   await page.getByRole("radio", { name: "Video visualizer" }).check();

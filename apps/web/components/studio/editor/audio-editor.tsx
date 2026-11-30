@@ -24,6 +24,7 @@ import {
   isUnchanged,
   MAX_FADE,
   normalizeGain,
+  readPcm16Wav,
   renderEdit,
 } from "@/lib/studio/audio-edit";
 import type { Clip } from "@/lib/studio/clips";
@@ -47,7 +48,9 @@ const PILL =
 const PEAKS = 2000;
 
 type Loaded = {
-  buffer: AudioBuffer;
+  buffer?: AudioBuffer;
+  sampleRate: number;
+  duration: number;
   channels: Float32Array[];
   peaks: Float32Array;
 };
@@ -94,15 +97,25 @@ function Editor({ clip, url }: { clip: Clip; url: string }) {
         const response = await fetch(source0.current);
         if (!response.ok) throw new Error(String(response.status));
         const bytes = await response.arrayBuffer();
-        context.current ??= new AudioContext();
-        const buffer = await context.current.decodeAudioData(bytes);
-        const channels = Array.from(
-          { length: buffer.numberOfChannels },
-          (_, i) => buffer.getChannelData(i),
-        );
         if (!alive) return;
-        setLoaded({ buffer, channels, peaks: computePeaks(channels, PEAKS) });
-        setParams(defaultParams(buffer.duration));
+        let decoded: Omit<Loaded, "peaks">;
+        if (typeof AudioContext === "function") {
+          context.current ??= new AudioContext();
+          const buffer = await context.current.decodeAudioData(bytes);
+          decoded = {
+            buffer,
+            duration: buffer.duration,
+            sampleRate: buffer.sampleRate,
+            channels: Array.from({ length: buffer.numberOfChannels }, (_, i) =>
+              buffer.getChannelData(i),
+            ),
+          };
+        } else {
+          decoded = readPcm16Wav(bytes);
+        }
+        if (!alive) return;
+        setLoaded({ ...decoded, peaks: computePeaks(decoded.channels, PEAKS) });
+        setParams(defaultParams(decoded.duration));
         setPosition(0);
       } catch {
         if (alive) setFailed(true);
@@ -121,12 +134,10 @@ function Editor({ clip, url }: { clip: Clip; url: string }) {
     [],
   );
 
-  const duration = loaded?.buffer.duration ?? 0;
+  const duration = loaded?.duration ?? 0;
   const gain = useMemo(
     () =>
-      loaded
-        ? normalizeGain(loaded.channels, loaded.buffer.sampleRate, params)
-        : 1,
+      loaded ? normalizeGain(loaded.channels, loaded.sampleRate, params) : 1,
     [loaded, params],
   );
 
@@ -144,7 +155,7 @@ function Editor({ clip, url }: { clip: Clip; url: string }) {
   const start = useCallback(
     async (from: number) => {
       const ctx = context.current;
-      if (!loaded || !ctx) return;
+      if (!loaded?.buffer || !ctx) return;
       stop();
       await ctx.resume();
       const at = Math.min(Math.max(from, params.start), params.end - 0.01);
@@ -244,13 +255,13 @@ function Editor({ clip, url }: { clip: Clip; url: string }) {
 
   const rendered = () => {
     if (!loaded) throw new Error("not loaded");
-    return renderEdit(loaded.channels, loaded.buffer.sampleRate, params);
+    return renderEdit(loaded.channels, loaded.sampleRate, params);
   };
   const fileName = (ext: string) =>
     downloadName(`${title} - ${st(lang, "edit.title")}`, `https://x/x.${ext}`);
 
   const mp3 = async () =>
-    encodeMp3(rendered(), loaded?.buffer.sampleRate ?? 44_100, {
+    encodeMp3(rendered(), loaded?.sampleRate ?? 44_100, {
       onProgress: (fraction) =>
         setBusy((old) =>
           old
@@ -269,7 +280,7 @@ function Editor({ clip, url }: { clip: Clip; url: string }) {
     try {
       // Let the button show its spinner before the work blocks the page.
       await new Promise((resolve) => setTimeout(resolve, 0));
-      const bytes = encodeWav(rendered(), loaded?.buffer.sampleRate ?? 44_100);
+      const bytes = encodeWav(rendered(), loaded?.sampleRate ?? 44_100);
       save(
         new Blob([bytes as BlobPart], { type: "audio/wav" }),
         fileName("wav"),
@@ -366,6 +377,10 @@ function Editor({ clip, url }: { clip: Clip; url: string }) {
           <button
             type="button"
             aria-label={st(lang, playing ? "edit.pause" : "edit.play")}
+            disabled={!loaded.buffer}
+            title={
+              loaded.buffer ? undefined : st(lang, "edit.previewUnavailable")
+            }
             onClick={toggle}
             className="inline-flex size-12 shrink-0 items-center justify-center rounded-full bg-[var(--fg)] text-[var(--bg)] outline-none transition-transform hover:scale-105 focus-visible:ring-2 focus-visible:ring-[var(--brand)]"
           >
