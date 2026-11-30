@@ -9,7 +9,7 @@ afterEach(() => {
 
 it("tracks the active word and pauses the take when the page is hidden", () => {
   document.body.innerHTML = `<section data-example-panel>
-    <audio></audio><span data-start="1" data-end="2"></span>
+    <button data-play-original></button><audio></audio><span data-start="1" data-end="2"></span>
     <button data-word></button><button data-replace></button>
     <button data-restore></button><p role="status"></p></section>`;
   const audio = document.querySelector("audio");

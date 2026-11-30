@@ -2,11 +2,14 @@ export function initExample(): void {
   const panel = document.querySelector<HTMLElement>("[data-example-panel]");
   if (!panel) return;
   const audio = panel.querySelector("audio");
+  const original = panel.querySelector<HTMLButtonElement>(
+    "[data-play-original]",
+  );
   const word = panel.querySelector<HTMLButtonElement>("[data-word]");
   const replace = panel.querySelector<HTMLButtonElement>("[data-replace]");
   const restore = panel.querySelector<HTMLButtonElement>("[data-restore]");
   const status = panel.querySelector<HTMLElement>('[role="status"]');
-  if (!audio || !word || !replace || !restore || !status) return;
+  if (!original || !audio || !word || !replace || !restore || !status) return;
 
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) audio.pause();
@@ -25,9 +28,24 @@ export function initExample(): void {
     word.setAttribute("aria-pressed", "true");
     replace.disabled = false;
   });
+  const playTake = (src: string) => {
+    audio.src = src;
+    audio.hidden = false;
+    original.hidden = true;
+    void audio.play().catch((error: unknown) => {
+      if (
+        audio.getAttribute("src") === src &&
+        !(error instanceof DOMException && error.name === "AbortError")
+      )
+        status.textContent = status.dataset.failed ?? "";
+    });
+  };
+  original.addEventListener("click", () => {
+    playTake(String(panel.dataset.original));
+    audio.focus();
+  });
   const switchTake = (changed: boolean) => {
     audio.pause();
-    audio.src = String(changed ? panel.dataset.take : panel.dataset.original);
     word.textContent = String(
       changed ? replace.dataset.after : word.dataset.before,
     );
@@ -39,14 +57,14 @@ export function initExample(): void {
       changed ? status.dataset.applied : status.dataset.restored,
     );
     (changed ? restore : word).focus();
-    if (changed)
-      void audio.play().catch((error: unknown) => {
-        if (
-          !restore.disabled &&
-          !(error instanceof DOMException && error.name === "AbortError")
-        )
-          status.textContent = status.dataset.failed ?? "";
-      });
+    if (changed) {
+      playTake(String(panel.dataset.take));
+    } else {
+      audio.removeAttribute("src");
+      audio.load();
+      audio.hidden = true;
+      original.hidden = false;
+    }
   };
   replace.addEventListener("click", () => switchTake(true));
   restore.addEventListener("click", () => switchTake(false));

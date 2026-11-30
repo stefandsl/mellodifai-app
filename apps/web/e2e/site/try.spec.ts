@@ -4,6 +4,8 @@ import fixtures from "../../lib/site/editor-fixtures.json" with {
   type: "json",
 };
 
+import { expectPlaybackToAdvance, observePlayback } from "./native-playback";
+
 const slug = "group-chat-ballad";
 const fixture = fixtures[slug];
 
@@ -48,6 +50,8 @@ for (const width of [390, 1024, 1440]) {
   test(`audition the recorded substitution at ${width}px without writes or provider traffic`, async ({
     page,
     baseURL,
+    browser,
+    browserName,
     context,
   }) => {
     if (!baseURL) throw new Error("Missing site origin");
@@ -81,12 +85,16 @@ for (const width of [390, 1024, 1440]) {
     }
     const audio = page.locator("audio");
     await expect(audio).toHaveJSProperty("paused", true);
+    await expect(audio).toHaveAttribute("preload", "none");
+    expect(await audio.getAttribute("src")).toBeNull();
+    await expect(audio).toHaveJSProperty("networkState", 0);
     const replace = page.getByRole("button", { name: "Replace with note" });
     await expect(replace).toBeDisabled();
     const word = page.getByRole("button", { name: "heart", exact: true });
     await page.waitForFunction(() =>
       document.querySelector(".site-header")?.hasAttribute("data-scrolled"),
     );
+    const readPlayback = await observePlayback(audio);
     await word.focus();
     await page.keyboard.press("Space");
     await expect(word).toHaveAttribute("aria-pressed", "true");
@@ -100,19 +108,31 @@ for (const width of [390, 1024, 1440]) {
       "src",
       `/site/recipes/${slug}/rewrite.mp3`,
     );
-    await expect
-      .poll(() => audio.evaluate((el) => (el as HTMLAudioElement).currentTime))
-      .toBeGreaterThan(0);
+    const path = `/site/recipes/${slug}/rewrite.mp3`;
+    await expectPlaybackToAdvance(
+      browser,
+      browserName,
+      readPlayback,
+      new URL(path, baseURL).href,
+      new URL(`../../public${path}`, import.meta.url),
+      "audio",
+    );
     const restore = page.getByRole("button", { name: "Restore original" });
     await expect(page.locator("[data-word]")).toHaveText(fixture.replacement);
     await expect(restore).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(word).toBeFocused();
+    expect(await audio.getAttribute("src")).toBeNull();
+    await expect(audio).toHaveJSProperty("paused", true);
+    await page
+      .getByRole("button", { name: "Play original take" })
+      .press("Enter");
     await expect(audio).toHaveAttribute(
       "src",
       `/site/recipes/${slug}/source.mp3`,
     );
-    await expect(audio).toHaveJSProperty("paused", true);
+    await expect(audio).toBeVisible();
+    await expect(audio).toHaveJSProperty("paused", false);
     expect(unexpected).toEqual([]);
   });
 }
@@ -142,6 +162,29 @@ test("a rejected playback request is announced and the original can be restored"
   await expect(status).toHaveText("Playback failed.");
   await page.getByRole("button", { name: "Restore original" }).press("Enter");
   await expect(status).toHaveText("Original take ready.");
+});
+
+test.describe("without JavaScript", () => {
+  test.use({ javaScriptEnabled: false });
+
+  test("the original recording is available on demand", async ({
+    page,
+    baseURL,
+    context,
+  }) => {
+    if (!baseURL) throw new Error("Missing site origin");
+    await context.addCookies([
+      { name: "mellodifai_lang", value: "en", url: baseURL },
+    ]);
+    await openEditor(page);
+    const link = page.getByRole("link", { name: "Play original take" });
+    await expect(link).toBeVisible();
+    await expect(link).toHaveAttribute(
+      "href",
+      `/site/recipes/${slug}/source.mp3`,
+    );
+    expect(await page.locator("audio").getAttribute("src")).toBeNull();
+  });
 });
 
 for (const width of [390, 1440]) {

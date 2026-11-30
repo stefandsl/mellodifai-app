@@ -13,6 +13,9 @@ type ExampleProps = {
 
 function ExampleRewritePanel({ fixture, recipe, lang }: ExampleProps) {
   const it = lang === "it";
+  const playOriginal = it
+    ? "Ascolta la versione originale"
+    : "Play original take";
   const original = fixture.words[fixture.words.length - 1].word;
   const dir = `/site/recipes/${recipe.fixture}/`;
   return (
@@ -70,12 +73,18 @@ function ExampleRewritePanel({ fixture, recipe, lang }: ExampleProps) {
           it ? "Versione originale pronta." : "Original take ready."
         }
       ></p>
+      <button type="button" data-play-original>
+        {playOriginal}
+      </button>
+      <noscript>
+        <a href={`${dir}source.mp3`}>{playOriginal}</a>
+      </noscript>
       {/* biome-ignore lint/a11y/useMediaCaption: The adjacent timed transcript contains the complete vocal for the selected take. */}
       <audio
+        hidden
         controls
         preload="none"
         aria-label={it ? "Ascolta la versione" : "Listen to the take"}
-        src={`${dir}source.mp3`}
       />
     </section>
   );

@@ -47,6 +47,11 @@
 .example-lyrics [data-playing] {
   text-decoration: underline;
 }
+@media (scripting: none) {
+  .example-editor [data-play-original] {
+    display: none;
+  }
+}
 .example-editor audio {
   width: 100%;
   max-width: var(--site-measure);
