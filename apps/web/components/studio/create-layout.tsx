@@ -4,6 +4,7 @@ import { Music2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { useLocale } from "@/components/locale-provider";
+import type { LoadedRecipe } from "@/lib/site/recipes";
 import type { Clip } from "@/lib/studio/clips";
 import { st } from "@/lib/studio/i18n";
 import { CreatePanel } from "./create/create-panel";
@@ -11,7 +12,13 @@ import { WorkspaceFeed } from "./feed/workspace-feed";
 
 // >= 900px: create panel beside the feed. Below: the feed is the page and the form opens
 // as a full-height bottom sheet from a floating Create pill (brief section 1.1).
-export function CreateLayout({ clips }: { clips: Clip[] }) {
+export function CreateLayout({
+  clips,
+  recipe,
+}: {
+  clips: Clip[];
+  recipe?: Pick<LoadedRecipe, "title" | "summary">;
+}) {
   const lang = useLocale();
   const [sheet, setSheet] = useState(false);
   useEffect(() => {
@@ -25,7 +32,7 @@ export function CreateLayout({ clips }: { clips: Clip[] }) {
   return (
     <div className="flex h-full min-h-0">
       <div className="hidden h-full w-[420px] shrink-0 border-r border-[var(--hairline)] min-[900px]:block xl:w-[var(--create-w)]">
-        <CreatePanel />
+        <CreatePanel recipe={recipe} />
       </div>
       <div className="min-w-0 flex-1">
         <WorkspaceFeed clips={clips} />
@@ -65,7 +72,7 @@ export function CreateLayout({ clips }: { clips: Clip[] }) {
               <X className="size-4" />
             </button>
             <div className="min-h-0 flex-1">
-              <CreatePanel onCreated={() => setSheet(false)} />
+              <CreatePanel recipe={recipe} onCreated={() => setSheet(false)} />
             </div>
           </div>
         </div>

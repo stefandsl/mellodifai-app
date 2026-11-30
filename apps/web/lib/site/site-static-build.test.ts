@@ -21,7 +21,9 @@ import {
 import { loadChangelogEntries } from "../../scripts/site-study/changelog-data.mjs";
 import { createStaticSiteFixture } from "../../test/static-site-fixture";
 import { formatChangelogDate } from "./changelog-types";
+import editorFixtures from "./editor-fixtures.json";
 import { ROUTES } from "./nav";
+import { loadRecipes } from "./recipes";
 import {
   renderAllStaticPages,
   renderChangelogStatic,
@@ -227,6 +229,15 @@ describe("shared static site build", () => {
         ),
     );
     expect(unwatched).toEqual([]);
+    expect(result.sourceInputs).toContain(
+      "apps/web/components/studio/editor/example-editor.tsx",
+    );
+    expect(result.sourceInputs).not.toContain(
+      "apps/web/components/studio/editor/audio-editor.tsx",
+    );
+    expect(result.sourceInputs).not.toContain(
+      "apps/web/components/studio/editor/rewrite-panel.tsx",
+    );
 
     expect(result.pages).toEqual(
       expect.arrayContaining([
@@ -297,6 +308,22 @@ describe("shared static site build", () => {
     const fontsCss = readFileSync(join(outDir, result.fontsFile), "utf8");
     expect(fontsCss).toContain("/site/fonts/");
 
+    for (const recipe of loadRecipes()) {
+      const fixture =
+        editorFixtures[recipe.fixture as keyof typeof editorFixtures];
+      for (const lang of ["en", "it"]) {
+        const filename = `try-${recipe.slug}-${lang}.html`;
+        expect(result.pages).toContain(filename);
+        const html = readFileSync(join(outDir, filename), "utf8");
+        expect(html).toContain(`data-after="${fixture.replacement}"`);
+        for (const take of ["source", "rewrite"]) {
+          const asset = `/site/recipes/${recipe.fixture}/${take}.mp3`;
+          expect(html).toContain(asset);
+          expect(existsSync(join(WEB_DIR, "public", asset))).toBe(true);
+        }
+      }
+    }
+
     for (const page of result.pages) {
       const html = readFileSync(join(outDir, page), "utf8");
       const lang = page.endsWith("-it.html") ? "it" : "en";
@@ -332,7 +359,7 @@ describe("shared static site build", () => {
                     ? result.islandUrls.changelog
                     : page.startsWith("agents-")
                       ? result.islandUrls.agents
-                      : page.startsWith("recipe-")
+                      : /^(recipe|try)-/u.test(page)
                         ? result.islandUrls["recipe-detail"]
                         : /^(?:public-)?not-found-/u.test(page)
                           ? null

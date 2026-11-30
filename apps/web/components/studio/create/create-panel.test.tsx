@@ -83,6 +83,27 @@ beforeEach(() => {
   });
 });
 
+it("uses the selected recipe as the editable prompt on request", async () => {
+  const recipe = {
+    title: { en: "Group chat ballad", it: "Ballata" },
+    summary: { en: "Write a group chat ballad.", it: "Scrivi una ballata." },
+  };
+  render(
+    <LocaleProvider value="en">
+      <WorkerStateProvider value={worker()}>
+        <CreatePanel recipe={recipe} />
+      </WorkerStateProvider>
+    </LocaleProvider>,
+  );
+  expect(screen.getByRole("heading", { name: recipe.title.en })).toBeVisible();
+  const usePrompt = screen.getByRole("button", { name: "Use this prompt" });
+  await waitFor(() => expect(usePrompt).toBeEnabled());
+  await userEvent.click(usePrompt);
+  expect(screen.getByLabelText("Describe the song")).toHaveValue(
+    recipe.summary.en,
+  );
+});
+
 describe("engine selector", () => {
   it("is not there for anyone but the admin", () => {
     render(panel(worker({ isAdmin: false })));

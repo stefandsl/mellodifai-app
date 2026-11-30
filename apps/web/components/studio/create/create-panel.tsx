@@ -28,6 +28,7 @@ import {
   hasDraftQueryParam,
   stripDraftQueryParam,
 } from "@/lib/site/composer-draft";
+import type { LoadedRecipe } from "@/lib/site/recipes";
 import {
   engineControls,
   engineLabel,
@@ -175,7 +176,13 @@ function SimplePrompt() {
   );
 }
 
-export function CreatePanel({ onCreated }: { onCreated?: () => void }) {
+export function CreatePanel({
+  onCreated,
+  recipe,
+}: {
+  onCreated?: () => void;
+  recipe?: Pick<LoadedRecipe, "title" | "summary">;
+}) {
   const lang = useLocale();
   const router = useRouter();
   const form = useCreateForm();
@@ -357,6 +364,21 @@ export function CreatePanel({ onCreated }: { onCreated?: () => void }) {
       </div>
 
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 pt-3 pb-4 scrollbar-thin">
+        {recipe && (
+          <section>
+            <h3>{recipe.title[lang]}</h3>
+            <p>{recipe.summary[lang]}</p>
+            <Button
+              type="button"
+              disabled={!ready}
+              onClick={() =>
+                form.set({ mode: "simple", prompt: recipe.summary[lang] })
+              }
+            >
+              {lang === "it" ? "Usa questo prompt" : "Use this prompt"}
+            </Button>
+          </section>
+        )}
         <RemakeCard />
         {form.mode === "simple" ? (
           <>

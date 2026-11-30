@@ -54,6 +54,8 @@ export async function createStaticSiteFixture(root: string) {
     ...EXPECTED_STATIC_PAGES,
     "recipe-acoustic-voice-swap-en.html",
     "recipe-acoustic-voice-swap-it.html",
+    "try-acoustic-voice-swap-en.html",
+    "try-acoustic-voice-swap-it.html",
   ];
   writeFileSync(
     join(site, "render-static-entry.tsx"),

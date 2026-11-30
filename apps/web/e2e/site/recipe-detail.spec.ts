@@ -1,13 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
-import {
-  type Browser,
-  expect,
-  type Locator,
-  type Page,
-  test,
-} from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { SITE_COPY } from "../../lib/site/copy";
 import { cleanRoom } from "../../lib/site/judge/clean-room";
 import {
@@ -18,6 +12,7 @@ import {
 import { collectPageText } from "../../lib/site/judge/page-text";
 import { getRecipeBySlug } from "../../lib/site/recipes";
 
+import { expectPlaybackToAdvance, observePlayback } from "./native-playback";
 import { pauseClockBeforeLoad, settleDeferredFonts } from "./timing";
 
 // Recipe detail page (C06) on Chromium, Firefox and WebKit at 1440, 1024 and 390.
@@ -155,109 +150,6 @@ for (const [width, height] of WIDTHS) {
   });
 }
 
-async function observePlayback(media: Locator) {
-  const state = await media.evaluateHandle((el) => {
-    const video = el as HTMLVideoElement;
-    const play = video.play.bind(video);
-    let playPromise = "not called";
-    video.play = () => {
-      const result = play();
-      playPromise = "pending";
-      result.then(
-        () => {
-          playPromise = "fulfilled";
-        },
-        (error) => {
-          playPromise = String(error);
-        },
-      );
-      return result;
-    };
-    return () => ({
-      playPromise,
-      src: video.currentSrc,
-      currentTime: video.currentTime,
-      paused: video.paused,
-      readyState: video.readyState,
-      networkState: video.networkState,
-      error: video.error && {
-        code: video.error.code,
-        message: video.error.message,
-      },
-      canPlayType: video.canPlayType(
-        'video/mp4; codecs="avc1.42c016, mp4a.40.2"',
-      ),
-    });
-  });
-  return () => state.evaluate((read) => read());
-}
-
-// Windows WebKit can advertise H.264/AAC support yet never load metadata.
-// Verify that a plain video with a live clock stalls on the intact fixture too.
-async function checkNativePlayback(browser: Browser, src: string) {
-  const page = await browser.newPage();
-  try {
-    const response = await page.request.get(src);
-    expect(response.status()).toBe(200);
-    const fixture = readFileSync(
-      new URL(
-        `../../public/site/recipes/${SAMPLE_SLUG}/example.mp4`,
-        import.meta.url,
-      ),
-    );
-    expect(
-      (await response.body()).equals(fixture),
-      "server returned the MP4 fixture",
-    ).toBe(true);
-    const referenceUrl = new URL("/native-clip-reference", src).href;
-    await page.route(referenceUrl, (route) =>
-      route.fulfill({
-        contentType: "text/html",
-        body: `<video preload="none"></video><button onclick="document.querySelector('video').play().catch(() => {})">Play</button>`,
-      }),
-    );
-    await page.goto(referenceUrl);
-    const media = page.locator("video");
-    const read = await observePlayback(media);
-    await media.evaluate((el, url) => {
-      (el as HTMLVideoElement).src = url;
-    }, src);
-    await page.getByRole("button").click();
-    const waitingForMetadata = {
-      src,
-      paused: false,
-      readyState: 0,
-      networkState: 2,
-      error: null,
-      playPromise: "pending",
-      currentTime: 0,
-    };
-    // Any metadata, rejection or media error distinguishes this from the hosted stall.
-    const leftStall = await expect
-      .poll(async () => {
-        const state = await read();
-        return (
-          state.readyState > 0 ||
-          state.playPromise !== "pending" ||
-          state.error !== null
-        );
-      })
-      .toBe(true)
-      .then(
-        () => true,
-        () => false,
-      );
-    const state = await read();
-    expect(state, "standalone native video").toMatchObject(waitingForMetadata);
-    expect(leftStall, "standalone native video left the loading state").toBe(
-      false,
-    );
-    return state;
-  } finally {
-    await page.close();
-  }
-}
-
 test("clip player: no autoplay, no sound before click, play/pause, speed playbackRate, keyboard controls and accessible names", async ({
   page,
   browser,
@@ -353,30 +245,14 @@ test("clip player: no autoplay, no sound before click, play/pause, speed playbac
       en.recipeDetail.player.pause,
     );
 
-    // Keep the full playback assertion on every engine that loads the fixture.
-    try {
-      await expect
-        .poll(async () => (await readPlayback()).currentTime)
-        .toBeGreaterThan(0);
-    } catch (cause) {
-      const state = await readPlayback();
-      if (
-        browserName !== "webkit" ||
-        process.platform !== "win32" ||
-        state.src !== src ||
-        state.readyState !== 0 ||
-        state.networkState !== 2 ||
-        state.error ||
-        state.paused ||
-        state.playPromise !== "pending"
-      )
-        throw cause;
-      const reference = await checkNativePlayback(browser, src);
-      console.log("Native WebKit stalled before metadata", {
-        player: state,
-        reference,
-      });
-    }
+    await expectPlaybackToAdvance(
+      browser,
+      browserName,
+      readPlayback,
+      src,
+      new URL(`../../public${clipPath}`, import.meta.url),
+      "video",
+    );
   } catch (cause) {
     throw new Error(`Clip playback: ${JSON.stringify(await readPlayback())}`, {
       cause,
@@ -638,31 +514,24 @@ test("unknown slug returns HTTP 404 with the site 404 page in EN and IT", async 
   await expect(page.locator("h1")).toHaveText(itCopy.notFound.title);
 });
 
-test("action button /recipes/<slug>/try redirects (307) to /create?recipe=<slug> and reaches a 200 page; unknown slug returns 404", async ({
+test("open the public editor and retain the recipe through the login handoff", async ({
   page,
-  request,
 }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-
-  const rawRedirect = await request.get(`/recipes/${SAMPLE_SLUG}/try`, {
-    maxRedirects: 0,
-  });
-  expect(rawRedirect.status()).toBe(307);
-  expect(rawRedirect.headers().location).toBe(`/create?recipe=${SAMPLE_SLUG}`);
-
   await open(page);
-  const finalDoc = page.waitForResponse(
-    (res) =>
-      res.request().resourceType() === "document" &&
-      res.status() >= 200 &&
-      res.status() < 300 &&
-      /^\/(create|login)$/u.test(new URL(res.url()).pathname),
-  );
   await page.locator('[data-recipe-try="true"]').click();
-  const navRes = await finalDoc;
-  expect(navRes.status()).toBe(200);
-  await expect(page).toHaveURL(/\/(create|login)(?:\?|$)/u);
-
+  await expect(page).toHaveURL(new RegExp(`/recipes/${SAMPLE_SLUG}/try$`));
+  await page.getByRole("link", { name: "Make it mine" }).click();
+  await expect(page).toHaveURL(
+    (url) =>
+      url.pathname === "/signup" &&
+      url.searchParams.get("next") === `/create?recipe=${SAMPLE_SLUG}`,
+  );
+  await page.locator("[data-auth-switch]").click();
+  await expect(page).toHaveURL(
+    (url) =>
+      url.pathname === "/login" &&
+      url.searchParams.get("next") === `/create?recipe=${SAMPLE_SLUG}`,
+  );
   const badTry = await page.goto("/recipes/does-not-exist-anywhere/try");
   expect(badTry?.status()).toBe(404);
   await expect(page.locator("h1")).toHaveText(en.notFound.title);
