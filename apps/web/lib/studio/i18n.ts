@@ -810,6 +810,7 @@ const it = {
   "rw.part": "Testo della parte",
   "rw.partHint": "Cambia solo queste righe: il resto del testo resta com'è.",
   "rw.partPlaceholder": "Il nuovo testo della parte",
+  "rw.measuring": "Misurazione della durata in corso.",
   "rw.noLines":
     "Nessuna riga in questa parte: spostala dove si canta, o segna le righe a mano.",
   "rw.engine": "Motore",
@@ -1943,6 +1944,7 @@ const en: Record<StudioKey, string> = {
   "rw.partHint":
     "Change only these lines: the rest of the lyrics stays as it is.",
   "rw.partPlaceholder": "The new lyrics of the part",
+  "rw.measuring": "Measuring the take length.",
   "rw.noLines":
     "No lines in this part: move it to where the singing is, or mark the lines yourself.",
   "rw.engine": "Engine",

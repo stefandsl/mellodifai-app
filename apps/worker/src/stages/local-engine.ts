@@ -42,6 +42,7 @@ import {
 } from "../comfy/runtime.js";
 import type { Take } from "../db.js";
 import type { StageContext, StageResult } from "../loop.js";
+import { decodedFrames } from "./audio-util.js";
 import { scoreTakes } from "./score-takes.js";
 import { songSource } from "./source-audio.js";
 import { ENGINE_ROOT, language, upload, writePack } from "./utils.js";
@@ -502,6 +503,10 @@ export class LocalGeneration {
       version_id: context.version.id,
       generation: this.generation,
       take_number: result.take,
+      duration_samples: await decodedFrames(
+        context,
+        join(context.ws.outDir, `take-${result.take}.flac`),
+      ),
       audio_preview_path: await upload(context, preview, "audio/mpeg"),
       engine: this.engine,
       seed: result.seed,

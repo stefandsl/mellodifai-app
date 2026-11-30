@@ -2,6 +2,9 @@ import { copyFile, rm, stat } from "node:fs/promises";
 import { extname, join } from "node:path";
 import type { Take } from "../db.js";
 import type { StageContext } from "../loop.js";
+import { encode } from "./audio-util.js";
+
+type TakeAudioContext = Pick<StageContext, "ws" | "version" | "storage">;
 
 async function exists(file: string): Promise<boolean> {
   try {
@@ -11,7 +14,7 @@ async function exists(file: string): Promise<boolean> {
   }
 }
 
-async function download(context: StageContext, take: Take, file: string) {
+async function download(context: TakeAudioContext, take: Take, file: string) {
   if (!take.audio_preview_path)
     throw new Error("La versione scelta non ha un audio");
   if (!context.storage.download)
@@ -20,10 +23,10 @@ async function download(context: StageContext, take: Take, file: string) {
 }
 
 // The full-quality copy of a kept rewrite (stages/replace-section.ts sectionFile).
-export function rewrittenFile(
-  context: StageContext,
+async function rewrittenFile(
+  context: TakeAudioContext,
   take: Take,
-): string | null {
+): Promise<string | null> {
   const source = take.source as
     | { kind?: unknown; edit_id?: unknown; alternative?: unknown }
     | null
@@ -31,7 +34,12 @@ export function rewrittenFile(
   if (source?.kind !== "replace" || typeof source.edit_id !== "string")
     return null;
   const n = typeof source.alternative === "number" ? source.alternative : 0;
-  return join(context.ws.outDir, "sections", `${source.edit_id}-${n + 1}.mp3`);
+  const base = join(
+    context.ws.outDir,
+    "sections",
+    `${source.edit_id}-${n + 1}`,
+  );
+  return (await exists(`${base}.flac`)) ? `${base}.flac` : `${base}.mp3`;
 }
 
 // The best local file of a take: the workspace keeps the full-quality files of the current
@@ -39,11 +47,11 @@ export function rewrittenFile(
 // engine, sections/<edit>-N.mp3 for a rewritten part); anything else (an edit, an older
 // generation) is fetched from storage into `dir`.
 export async function takeAudio(
-  context: StageContext,
+  context: TakeAudioContext,
   take: Take,
   dir: string,
 ): Promise<string> {
-  const rewritten = rewrittenFile(context, take);
+  const rewritten = await rewrittenFile(context, take);
   if (rewritten && (await exists(rewritten))) return rewritten;
   const current =
     (take.generation ?? 1) === (context.version.generation_count ?? 1);
@@ -74,11 +82,18 @@ export async function materializeEditedTake(
   context: StageContext,
   take: Take,
 ): Promise<void> {
-  const rewritten = rewrittenFile(context, take);
+  const rewritten = await rewrittenFile(context, take);
   if (take.engine !== "edit" && !rewritten) return;
   const n = take.take_number ?? 1;
   const target = join(context.ws.outDir, `take-${n}.mp3`);
   await rm(join(context.ws.outDir, `aligned-take${n}.json`), { force: true });
-  if (rewritten && (await exists(rewritten))) await copyFile(rewritten, target);
-  else await download(context, take, target);
+  if (rewritten?.endsWith(".flac"))
+    await encode(context, rewritten, target, { mp3: 320 });
+  else if (rewritten && (await exists(rewritten)))
+    await copyFile(rewritten, target);
+  else if (take.audio_preview_path?.endsWith(".flac")) {
+    const flac = join(context.ws.outDir, `take-${n}.flac`);
+    await download(context, take, flac);
+    await encode(context, flac, target, { mp3: 320 });
+  } else await download(context, take, target);
 }

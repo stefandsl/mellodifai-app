@@ -72,7 +72,7 @@ export function sectionFile(
   editId: string,
   alternative: number,
 ): string {
-  return join(outDir, "sections", `${editId}-${alternative + 1}.mp3`);
+  return join(outDir, "sections", `${editId}-${alternative + 1}.flac`);
 }
 
 type Made = { file: string; kie_task_id?: string; kie_audio_id?: string };
@@ -130,6 +130,31 @@ export async function kieIdsOf(
   return null;
 }
 
+function fades(context: StageContext) {
+  const bpm =
+    readControls(context.project.song_settings).bpm ??
+    bpmAndKey(packOf(context).style).bpm;
+  return { crossfade: REWRITE_CROSSFADE, ...(bpm ? { bpm } : {}) };
+}
+
+function cloudWindow(start: number, end: number, frames: number) {
+  const limit = Math.min(1440000, Math.floor(frames / 2));
+  const width = Math.min(limit, end - start + 480000);
+  const left = Math.max(
+    0,
+    Math.min(frames - width, start - Math.floor((width - (end - start)) / 2)),
+  );
+  // Prefer centisecond edges, using exact frames when rounding would exceed the limit.
+  const from = Math.max(end - width, Math.floor(left / 480) * 480);
+  const to = Math.min(
+    frames,
+    from + limit,
+    Math.ceil((left + width) / 480) * 480,
+  );
+  if (from > start || to < end) throw new Error(REWRITE_TEXT.limits);
+  return { from: from / 48000, to: to / 48000 };
+}
+
 async function kieAlternatives(
   context: StageContext,
   edit: SectionEdit,
@@ -140,6 +165,14 @@ async function kieAlternatives(
 ): Promise<Made[]> {
   // Paid: never for a test account or a test song.
   await assertKieAllowed(context);
+  const window =
+    edit.start_sample != null && edit.end_sample != null
+      ? cloudWindow(
+          edit.start_sample,
+          edit.end_sample,
+          Math.round(duration * 48000),
+        )
+      : { from: edit.start_s, to: edit.end_s };
   const key = kieKey(context.secrets.values);
   if (!key) throw new Error(REWRITE_TEXT.kieKey);
   const client = new KieClient(key);
@@ -170,17 +203,27 @@ async function kieAlternatives(
         model: pack.model,
       };
     }
+    const lyrics =
+      edit.start_sample == null
+        ? edit.section_lyrics
+        : windowLyrics(
+            parseLyricTiming(take.lyric_timing),
+            edit.old_lyrics,
+            window,
+            edit.section_lines,
+            edit.section_lyrics,
+          );
     const input = {
       ...target,
-      prompt: edit.section_lyrics,
-      lyrics: edit.section_lyrics,
+      prompt: lyrics,
+      lyrics,
       full_lyrics: edit.full_lyrics,
       tags: pack.style.slice(0, 1000),
       title: pack.title,
       ...(pack.exclude ? { negative_tags: pack.exclude } : {}),
       ...(pack.vocalGender ? { vocal_gender: pack.vocalGender } : {}),
-      infill_start_s: Number(edit.start_s.toFixed(2)),
-      infill_end_s: Number(edit.end_s.toFixed(2)),
+      infill_start_s: window.from,
+      infill_end_s: window.to,
     };
     const estimate = { credit: KIE_CREDITS.replace };
     const entry = await openPaidEntry(
@@ -244,15 +287,15 @@ async function kieAlternatives(
     );
     const seconds = track.duration ?? (await probeSeconds(context, raw));
     let file = raw;
-    if (Math.abs(seconds - duration) > FULL_SONG_SLACK) {
-      // Only the part came back: it goes in at the part's start.
+    const fullSong = Math.abs(seconds - duration) <= FULL_SONG_SLACK;
+    if (edit.start_sample != null || !fullSong) {
       file = join(dir, `kie-${i + 1}-song.flac`);
       await splice(context, source, raw, file, {
         start: edit.start_s,
         end: edit.end_s,
         duration,
-        offset: edit.start_s,
-        crossfade: REWRITE_CROSSFADE,
+        offset: fullSong ? 0 : window.from,
+        ...fades(context),
         gainDb: 0,
       });
     }
@@ -372,7 +415,7 @@ async function aceAlternatives(
       end: edit.end_s,
       duration,
       offset: window.from,
-      crossfade: REWRITE_CROSSFADE,
+      ...fades(context),
       gainDb,
     });
     made.push({ file });
@@ -403,9 +446,44 @@ export const replaceSection: StageHandler = async (context) => {
   await mkdir(dir, { recursive: true });
   try {
     await context.progress(2, "Riscrittura: preparo l'audio");
-    const source = await takeAudio(context, take, dir);
-    const duration = await probeSeconds(context, source);
-    if (sectionProblem(edit.start_s, edit.end_s, duration))
+    const input = await takeAudio(context, take, dir);
+    const source =
+      edit.start_sample == null ? input : join(dir, "source-48k.flac");
+    if (source !== input) {
+      await context.engine.run(
+        "ffmpeg",
+        [
+          "-hide_banner",
+          "-loglevel",
+          "error",
+          "-y",
+          "-i",
+          input,
+          "-vn",
+          "-af",
+          "aresample=48000,aformat=sample_fmts=s32:channel_layouts=stereo",
+          "-c:a",
+          "flac",
+          source,
+        ],
+        { cwd: dir, outputs: [source] },
+      );
+    }
+    const probed = await probeSeconds(context, source);
+    const frames = Math.round(probed * 48000);
+    const duration = edit.start_sample == null ? probed : frames / 48000;
+    if (
+      edit.start_sample == null
+        ? sectionProblem(edit.start_s, edit.end_s, duration)
+        : edit.end_sample == null ||
+          edit.start_sample < 0 ||
+          edit.end_sample <= edit.start_sample ||
+          edit.end_sample > frames ||
+          (edit.engine === "kie" &&
+            (frames < 960000 ||
+              edit.end_sample - edit.start_sample >
+                Math.min(1440000, Math.floor(frames / 2))))
+    )
       throw new Error(REWRITE_TEXT.limits);
     const made =
       edit.engine === "kie"
@@ -427,16 +505,31 @@ export const replaceSection: StageHandler = async (context) => {
       // The full-quality copy stays on this PC for the video and the stems; the studio plays
       // the preview.
       const full = sectionFile(context.ws.outDir, edit.id, i);
-      await encode(context, item.file, full, { mp3: 320 });
+      if (
+        edit.start_sample != null &&
+        Math.round((await probeSeconds(context, item.file)) * 48000) !==
+          Math.round(duration * 48000)
+      ) {
+        throw new Error("L'alternativa non copre l'intervallo selezionato.");
+      }
+      if (item.file.endsWith(".flac")) await copyFile(item.file, full);
+      else await encode(context, item.file, full, "flac");
       const preview = join(dir, `section-${edit.id.slice(0, 8)}-${i + 1}.mp3`);
-      await encode(context, item.file, preview, { mp3: 128 });
+      await encode(context, full, preview, { mp3: 128 });
       alternatives.push({
+        ...(edit.start_sample != null
+          ? { duration_samples: Math.round(duration * 48000) }
+          : {}),
         path: await upload(context, preview, "audio/mpeg"),
         duration:
           Math.round((await probeSeconds(context, full)) * 100) / 100 ||
           duration,
-        ...(item.kie_task_id ? { kie_task_id: item.kie_task_id } : {}),
-        ...(item.kie_audio_id ? { kie_audio_id: item.kie_audio_id } : {}),
+        ...(edit.start_sample == null && item.kie_task_id
+          ? { kie_task_id: item.kie_task_id }
+          : {}),
+        ...(edit.start_sample == null && item.kie_audio_id
+          ? { kie_audio_id: item.kie_audio_id }
+          : {}),
         ...(timing ? { lyric_timing: timing } : {}),
       });
     }

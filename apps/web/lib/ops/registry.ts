@@ -14,6 +14,7 @@ import {
   validateLyricPack,
 } from "@mellodifai/shared";
 import { z } from "zod";
+import { audioRange } from "./defs/audio-range";
 import { JobsResult } from "./defs/base";
 import { costsGet } from "./defs/costs-get";
 import {
@@ -418,6 +419,11 @@ export const tokenOps = {
     publishCancel,
     "/publish/{schedule_id}/cancel",
     "Removes a draft, rejected, expired, held or vetoed plan (scope create); a scheduled plan needs publish_veto first.",
+  ),
+  audio_range_regenerate: http(
+    audioRange,
+    "/songs/{version_id}/ranges/regenerate",
+    "Regenerates vocals and music in a half-open interval of 48 kHz frames (scope spend). Confirm accepted_credits: 5 for kie, 0 for available ACE-Step. Poll job_status.",
   ),
 };
 

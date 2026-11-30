@@ -30,7 +30,7 @@ const mock = vi.hoisted(() => ({
   },
 }));
 vi.mock("@/app/actions/songs-from-songs", () => ({
-  requestSectionEdit: mock.request,
+  requestAudioRange: mock.request,
   keepSectionEdit: mock.keep,
   discardSectionEdit: mock.discard,
 }));
@@ -86,12 +86,16 @@ const clip = {
   takes: [{ id: "t1", number: 1, audioUrl: "/media/t1.mp3", scores: null }],
 } as unknown as Clip;
 
-function data(edit: SectionEditView | null = null): RewriteData {
+function data(
+  edit: SectionEditView | null = null,
+  durationSamples: number | null = 60 * 48000,
+): RewriteData {
   return {
     takes: [
       {
         id: "t1",
         number: 1,
+        durationSamples,
         audioUrl: "/media/t1.mp3",
         lyrics: LYRICS,
         timing: TIMING,
@@ -139,15 +143,34 @@ beforeEach(() => {
 });
 
 describe("Riscrivi una parte", () => {
+  it("waits for the stored take length even when the waveform has loaded", async () => {
+    const panel = (value: RewriteData) => (
+      <LocaleProvider value="it">
+        <RewritePanel clip={clip} data={value} />
+      </LocaleProvider>
+    );
+    const view = render(panel(data(null, null)));
+    await screen.findByRole("img", { name: /Forma d'onda/u });
+    await waitFor(() =>
+      expect(field("Testo della parte")).toHaveValue(
+        "Sono le nove, ho già l'aria stanca\nla prima mail e la voglia mi manca",
+      ),
+    );
+    const submit = screen.getByRole("button", { name: "Ricrea la parte" });
+    expect(submit).toBeDisabled();
+    expect(
+      screen.getByText("Misurazione della durata in corso."),
+    ).toBeVisible();
+    view.rerender(panel(data()));
+    expect(submit).toBeEnabled();
+    expect(screen.queryByText("Misurazione della durata in corso.")).toBeNull();
+  });
+
   it("starts on the first sung line, lights the lines of the part and puts them in the box", async () => {
     await open();
     expect(field("Da")).toHaveValue("0:04.5");
     expect(field("A")).toHaveValue("0:19.5");
-    expect(
-      screen.getByText(
-        "Da 10 a 30 secondi, al massimo metà del brano (qui 30 s).",
-      ),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Voce e musica")).toBeInTheDocument();
     const lit = screen
       .getAllByRole("button", { pressed: true })
       .map((button) => button.textContent);
@@ -162,15 +185,28 @@ describe("Riscrivi una parte", () => {
     );
   });
 
+  it("unmarks a selected timed line without replacing typed lyrics", async () => {
+    await open();
+    const line = screen.getByRole("button", {
+      name: /Segna o togli la riga: Sono le nove/,
+    });
+    expect(line).toHaveAttribute("aria-pressed", "true");
+    await waitFor(() =>
+      expect(field("Testo della parte")).toHaveValue(
+        "Sono le nove, ho già l'aria stanca\nla prima mail e la voglia mi manca",
+      ),
+    );
+    await userEvent.clear(field("Testo della parte"));
+    await userEvent.type(field("Testo della parte"), "New words");
+    await userEvent.click(line);
+    expect(line).toHaveAttribute("aria-pressed", "false");
+    expect(field("Testo della parte")).toHaveValue("New words");
+  });
+
   it("keeps Suno's limits on the part", async () => {
     await open();
     await setField("A", "0:12");
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "La parte è troppo corta: servono almeno 10 secondi.",
-    );
-    expect(
-      screen.getByRole("button", { name: "Ricrea la parte" }),
-    ).toBeDisabled();
+    expect(screen.queryByRole("alert")).toBeNull();
     await setField("A", "0:40");
     expect(screen.getByRole("alert")).toHaveTextContent(
       "La parte è troppo lunga: al massimo 30 secondi.",
@@ -225,12 +261,12 @@ describe("Riscrivi una parte", () => {
     );
     await waitFor(() => expect(mock.request).toHaveBeenCalled());
     expect(mock.request.mock.calls[0]?.[0]).toEqual({
-      versionId: "v1",
-      takeId: "t1",
+      version_id: "v1",
+      take_id: "t1",
       engine: "ace-step",
-      start: 4.5,
-      end: 19.5,
-      duration: 60,
+      start_sample: 216000,
+      end_sample: 936000,
+      accepted_credits: 0,
       lines: [1, 2],
       section: "Sono le otto\ne ho sonno",
       full: "[Verse]\nSono le otto\ne ho sonno\n[Chorus]\nSolo un caffè, poi si va",

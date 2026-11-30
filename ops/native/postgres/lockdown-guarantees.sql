@@ -12,7 +12,8 @@ declare
     'public.my_section_queue()',
     'public.my_stems_queue()',
     'public.my_visualizer_queue()',
-    'public.playlist_membership(uuid[])'
+    'public.playlist_membership(uuid[])',
+    'public.range_lyrics_estimate()'
   ];
   alignment regprocedure := to_regprocedure('ops.lyric_alignment_request(jsonb, uuid, uuid)');
   item record;
@@ -44,7 +45,7 @@ begin
   end if;
 
   -- 2. No function in schema public is executable by PUBLIC or anon, and
-  --    authenticated may execute only the six reviewed read functions.
+  --    authenticated may execute only the reviewed read functions.
   for item in
     select p.oid::regprocedure as fn,
       'public.' || pg_catalog.format('%s(%s)', p.proname, pg_catalog.oidvectortypes(p.proargtypes)) as name

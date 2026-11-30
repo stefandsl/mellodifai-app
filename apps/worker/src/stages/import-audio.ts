@@ -2,7 +2,7 @@ import { copyFile, mkdir, rm } from "node:fs/promises";
 import { extname, join } from "node:path";
 import { LyricPackSchema } from "@mellodifai/shared";
 import type { StageContext, StageHandler } from "../loop.js";
-import { encode, probeSeconds } from "./audio-util.js";
+import { decodedFrames, encode, probeSeconds } from "./audio-util.js";
 import { scoreTakes } from "./score-takes.js";
 import { upload, writePack } from "./utils.js";
 
@@ -89,6 +89,10 @@ export const importAudio: StageHandler = async (context) => {
       generation,
       take_number: 1,
       engine: "import",
+      duration_samples: await decodedFrames(
+        context,
+        extname(path) === ".flac" ? source : full,
+      ),
       audio_preview_path: await upload(context, preview, "audio/mpeg"),
       cover_path: await embeddedCover(
         context,
