@@ -48,6 +48,9 @@ test(`sign in with the 6-digit code from the mail catcher on ${emailPage}`, asyn
   await page.getByLabel("Codice a 6 cifre").fill(code);
   await page.getByRole("button", { name: "Accedi con il codice" }).click();
   await expect(page).toHaveURL(/\/library$/u);
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/create$/u);
+  await page.goto("/library");
   await page.reload();
   await expect(page).toHaveURL(/\/library$/u);
 });

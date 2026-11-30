@@ -421,14 +421,21 @@ export type LoadGuidesOptions = {
  * Load and validate all Markdown guides from `content/learn/*.md` (pure filesystem, no `.git` needed).
  */
 export function loadGuides(options: LoadGuidesOptions = {}): GuideEntry[] {
-  const contentDir = resolve(options.contentDir ?? defaultLearnContentDir());
+  const contentDir = resolve(
+    /*turbopackIgnore: true*/ options.contentDir ?? defaultLearnContentDir(),
+  );
   const validateClips = options.validateClips ?? true;
 
-  if (!existsSync(contentDir) || !statSync(contentDir).isDirectory()) {
+  if (
+    !existsSync(/*turbopackIgnore: true*/ contentDir) ||
+    !statSync(/*turbopackIgnore: true*/ contentDir).isDirectory()
+  ) {
     throw new Error(`Learn content directory not found: ${contentDir}`);
   }
 
-  const files = readdirSync(contentDir, { withFileTypes: true })
+  const files = readdirSync(/*turbopackIgnore: true*/ contentDir, {
+    withFileTypes: true,
+  })
     .filter(
       (entry) =>
         entry.isFile() &&
@@ -450,10 +457,19 @@ export function loadGuides(options: LoadGuidesOptions = {}): GuideEntry[] {
     if (!SAFE_SLUG_RE.test(fileSlug)) {
       throw new Error(`Invalid guide filename slug: ${fileName}`);
     }
-    const raw = readFileSync(join(contentDir, fileName), "utf8");
+    const raw = readFileSync(
+      /*turbopackIgnore: true*/ join(
+        /*turbopackIgnore: true*/ contentDir,
+        fileName,
+      ),
+      "utf8",
+    );
     const parsed = parseGuideMarkdown(raw);
     const lang = options.lang ?? "en";
-    const translation = join(contentDir, `${fileSlug}.${lang}.md`);
+    const translation = join(
+      /*turbopackIgnore: true*/ contentDir,
+      `${fileSlug}.${lang}.md`,
+    );
     const translated = lang !== "en" && existsSync(translation);
     const body = translated
       ? parseGuideMarkdown(readFileSync(translation, "utf8"))

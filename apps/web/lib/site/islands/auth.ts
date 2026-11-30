@@ -5,8 +5,11 @@ export function initDemo(root: HTMLElement) {
   if (pane) {
     const narrow = matchMedia("(max-width: 700px)");
     const syncOrder = () => {
-      if (narrow.matches) pane.before(root);
-      else pane.after(root);
+      if (narrow.matches) {
+        if (root.nextElementSibling !== pane) pane.before(root);
+      } else if (pane.nextElementSibling !== root) {
+        pane.after(root);
+      }
     };
     syncOrder();
     narrow.addEventListener("change", syncOrder);

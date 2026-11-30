@@ -20,3 +20,6 @@ content/changelog/tags.json
 
 # agent worktrees (each is a full checkout with its own biome.json)
 .claude/worktrees/
+
+# Native public site switch, written by the owner on the deploy clone (docs/native-production.md).
+/public-site.flag

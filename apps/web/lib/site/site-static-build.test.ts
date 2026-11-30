@@ -212,19 +212,7 @@ describe("static site CSS helpers", () => {
   });
 });
 
-describe("buildSiteStatic prerender pipeline", () => {
-  let root: string;
-  let fixture: Awaited<ReturnType<typeof createStaticSiteFixture>>;
-
-  beforeAll(async () => {
-    root = mkdtempSync(join(tmpdir(), "fixture-site-"));
-    fixture = await createStaticSiteFixture(root);
-  });
-
-  afterAll(() => {
-    if (root) rmSync(root, { recursive: true, force: true });
-  });
-
+describe("shared static site build", () => {
   it("checks the full site's pages, assets and watched source inputs", () => {
     const result = inject("staticSite");
     const { outDir } = result;
@@ -346,7 +334,7 @@ describe("buildSiteStatic prerender pipeline", () => {
                       ? result.islandUrls.agents
                       : page.startsWith("recipe-")
                         ? result.islandUrls["recipe-detail"]
-                        : page.startsWith("not-found-")
+                        : /^(?:public-)?not-found-/u.test(page)
                           ? null
                           : result.islandUrls.recipes;
       if (expectedIsland) {
@@ -383,7 +371,33 @@ describe("buildSiteStatic prerender pipeline", () => {
     expect(recipesCanvas).toContain(
       '<link rel="alternate" type="text/markdown" href="/recipes.md"/>',
     );
-    expect(recipesCanvas).toContain("data:image/jpeg;base64,");
+    expect
+      .soft(recipesCanvas.includes("--site-brand-mask:url(data:"))
+      .toBe(false);
+    const publicMissing = readFileSync(
+      join(outDir, "public-not-found-en.html"),
+      "utf8",
+    );
+    expect(publicMissing).toContain('data-ref-section="0"');
+    expect(publicMissing).toContain('data-ref-section="1"');
+    const login = readFileSync(join(outDir, "login-en.html"), "utf8");
+    expect
+      .soft(login.match(/<title>([^<]+)<\/title>/u)?.[1])
+      .toBe("Sign in to the studio | MellodifAI");
+    expect
+      .soft(login.match(/<img[^>]*src="data:image\/webp;base64,/gu))
+      .toHaveLength(5);
+    expect
+      .soft(recipesCanvas)
+      .not.toMatch(/<link rel="preload" as="image" href="\/site\/recipes\//u);
+    for (const [html, covers] of [
+      [recipesCanvas, 4],
+      [readFileSync(join(outDir, "recipes-grid-en.html"), "utf8"), 2],
+    ] as const) {
+      expect
+        .soft(html.match(/<img[^>]*src="data:image\/webp;base64,/gu))
+        .toHaveLength(covers);
+    }
 
     // Changelog HTML checks: localized short dates on ruler chips (EN and IT),
     // and WCAG 3.1.2 lang="en" on English release note containers on the Italian page.
@@ -442,6 +456,87 @@ describe("buildSiteStatic prerender pipeline", () => {
     }
 
     expect(() => verifySiteStaticOutput(outDir)).not.toThrow();
+  });
+
+  it("requires non-empty changelog entries in renderAllStaticPages and renderChangelogStatic, and marks English notes with lang=en on Italian pages", () => {
+    const dummyUrls = {
+      fontsUrl: "/site/styles/fonts.000000000000.css",
+      islandUrls: {
+        home: "/site/islands/home.000000000000.js",
+        pricing: "/site/islands/pricing.000000000000.js",
+        desktop: "/site/islands/desktop.000000000000.js",
+        recipes: "/site/islands/recipes.000000000000.js",
+        "recipe-detail": "/site/islands/recipe-detail.000000000000.js",
+        changelog: "/site/islands/changelog.000000000000.js",
+        learn: "/site/islands/learn.000000000000.js",
+        auth: "/site/islands/auth.000000000000.js",
+        document: "/site/islands/document.000000000000.js",
+        agents: "/site/islands/agents.000000000000.js",
+      },
+    };
+
+    expect(() => renderChangelogStatic([], "en")).toThrow(/must not be empty/u);
+    expect(() => renderAllStaticPages(dummyUrls, [], [])).toThrow(
+      /must be non-empty/u,
+    );
+    expect(() =>
+      (renderAllStaticPages as unknown as (urls: typeof dummyUrls) => unknown)(
+        dummyUrls,
+      ),
+    ).toThrow(/must be non-empty/u);
+
+    const sampleEntries = [
+      {
+        tag: "v2.0.0",
+        id: "release-v2.0.0",
+        date: "2026-11-22",
+        isoDate: "2026-11-22T18:00:00+01:00",
+        title: "English release title",
+        summary: "English summary.",
+        blocks: [
+          {
+            type: "paragraph" as const,
+            inlines: [{ type: "text" as const, text: "English summary." }],
+          },
+        ],
+        hasNotes: true,
+      },
+      {
+        tag: "v1.0.0",
+        id: "release-v1.0.0",
+        date: "2026-11-03",
+        isoDate: "2026-11-03T10:00:00+01:00",
+        title: null,
+        summary: null,
+        blocks: [],
+        hasNotes: false,
+      },
+    ];
+
+    const itHtml = renderChangelogStatic(sampleEntries, "it").bodyHtml;
+    const enHtml = renderChangelogStatic(sampleEntries, "en").bodyHtml;
+
+    // On Italian pages, entries with English notes carry lang="en" on .site-release__body;
+    // tag-only entries without prose do not, and EN pages do not emit redundant lang="en".
+    const itBodies = itHtml.match(/<div[^>]*site-release__body[^>]*>/gu) ?? [];
+    expect(itBodies).toHaveLength(2);
+    expect(itBodies[0]).toContain('lang="en"');
+    expect(itBodies[1]).not.toContain('lang="en"');
+    expect(enHtml).not.toMatch(/site-release__body[^>]*lang="en"/u);
+  });
+});
+
+describe("buildSiteStatic prerender pipeline", () => {
+  let root: string;
+  let fixture: Awaited<ReturnType<typeof createStaticSiteFixture>>;
+
+  beforeAll(async () => {
+    root = mkdtempSync(join(tmpdir(), "fixture-site-"));
+    fixture = await createStaticSiteFixture(root);
+  });
+
+  afterAll(() => {
+    if (root) rmSync(root, { recursive: true, force: true });
   });
 
   it("generates hashed assets, cleans stale files, keeps favicon.ico, and fails verification on missing output", async () => {
@@ -613,72 +708,5 @@ describe("buildSiteStatic prerender pipeline", () => {
     } finally {
       rmSync(tmpRoot, { recursive: true, force: true });
     }
-  });
-
-  it("requires non-empty changelog entries in renderAllStaticPages and renderChangelogStatic, and marks English notes with lang=en on Italian pages", () => {
-    const dummyUrls = {
-      fontsUrl: "/site/styles/fonts.000000000000.css",
-      islandUrls: {
-        home: "/site/islands/home.000000000000.js",
-        pricing: "/site/islands/pricing.000000000000.js",
-        desktop: "/site/islands/desktop.000000000000.js",
-        recipes: "/site/islands/recipes.000000000000.js",
-        "recipe-detail": "/site/islands/recipe-detail.000000000000.js",
-        changelog: "/site/islands/changelog.000000000000.js",
-        learn: "/site/islands/learn.000000000000.js",
-        auth: "/site/islands/auth.000000000000.js",
-        document: "/site/islands/document.000000000000.js",
-        agents: "/site/islands/agents.000000000000.js",
-      },
-    };
-
-    expect(() => renderChangelogStatic([], "en")).toThrow(/must not be empty/u);
-    expect(() => renderAllStaticPages(dummyUrls, [])).toThrow(
-      /must be non-empty/u,
-    );
-    expect(() =>
-      (renderAllStaticPages as unknown as (urls: typeof dummyUrls) => unknown)(
-        dummyUrls,
-      ),
-    ).toThrow(/must be non-empty/u);
-
-    const sampleEntries = [
-      {
-        tag: "v2.0.0",
-        id: "release-v2.0.0",
-        date: "2026-11-22",
-        isoDate: "2026-11-22T18:00:00+01:00",
-        title: "English release title",
-        summary: "English summary.",
-        blocks: [
-          {
-            type: "paragraph" as const,
-            inlines: [{ type: "text" as const, text: "English summary." }],
-          },
-        ],
-        hasNotes: true,
-      },
-      {
-        tag: "v1.0.0",
-        id: "release-v1.0.0",
-        date: "2026-11-03",
-        isoDate: "2026-11-03T10:00:00+01:00",
-        title: null,
-        summary: null,
-        blocks: [],
-        hasNotes: false,
-      },
-    ];
-
-    const itHtml = renderChangelogStatic(sampleEntries, "it").bodyHtml;
-    const enHtml = renderChangelogStatic(sampleEntries, "en").bodyHtml;
-
-    // On Italian pages, entries with English notes carry lang="en" on .site-release__body;
-    // tag-only entries without prose do not, and EN pages do not emit redundant lang="en".
-    const itBodies = itHtml.match(/<div[^>]*site-release__body[^>]*>/gu) ?? [];
-    expect(itBodies).toHaveLength(2);
-    expect(itBodies[0]).toContain('lang="en"');
-    expect(itBodies[1]).not.toContain('lang="en"');
-    expect(enHtml).not.toMatch(/site-release__body[^>]*lang="en"/u);
   });
 });

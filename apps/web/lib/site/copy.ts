@@ -368,6 +368,7 @@ const en: SiteCopy = {
   nav: {
     home: "Home",
     start: "Start a song",
+    signUp: "Sign up",
     signIn: "Log in",
     songbook: "Songbook",
     desktop: "Desktop app",
@@ -1296,6 +1297,7 @@ const it: SiteCopy = {
   nav: {
     home: "Home",
     start: "Inizia una canzone",
+    signUp: "Registrati",
     signIn: "Accedi",
     songbook: "Canzoniere",
     desktop: "App desktop",

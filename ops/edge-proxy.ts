@@ -8,6 +8,8 @@ import { isIP } from "node:net";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { publicSiteEnabled } from "./lib/public-site.js";
+import { isPublicSitePath, ROUTES } from "./lib/site-routes.js";
 
 const nextPaths = new Set([
   "/api/mcp",
@@ -94,6 +96,17 @@ export function createEdgeProxy(opts: {
       res.writeHead(403).end();
       return;
     }
+    const siteRead =
+      (req.method === "GET" || req.method === "HEAD") && publicSiteEnabled();
+    if (opts.mode === "prod" && siteRead && path === ROUTES.start.route) {
+      res
+        .writeHead(307, {
+          location: ROUTES.signIn.route,
+          "cache-control": "private, no-store",
+        })
+        .end();
+      return;
+    }
     const oauth = path.startsWith("/oauth/");
     const upstream =
       oauth || authPaths.has(path)
@@ -104,11 +117,15 @@ export function createEdgeProxy(opts: {
               /^\/site\/(?:islands\/auth\.[0-9a-f]{12}\.js|styles\/fonts\.[0-9a-f]{12}\.css|fonts\/[a-z0-9-]+\.woff2|brand-mark\.png)$/u.test(
                 path,
               )) ||
+            (siteRead && isPublicSitePath(path)) ||
             path.startsWith("/api/v1/") ||
             path.startsWith("/_next/static/")
           ? next
           : undefined;
-    if (!upstream) {
+    // Only the public error document is sent upstream for a denied browser navigation.
+    const showNotFound =
+      !upstream && siteRead && req.headers.accept?.includes("text/html");
+    if (!upstream && !showNotFound) {
       res.writeHead(404).end();
       return;
     }
@@ -164,11 +181,15 @@ export function createEdgeProxy(opts: {
     delete headers["x-mdf-remote"];
     if (opts.mode === "prod") headers["x-mdf-remote"] = "1";
     const outgoing = request(
-      upstream,
-      { method: req.method, path: target, headers },
+      upstream ?? next,
+      {
+        method: req.method,
+        path: showNotFound ? "/site/not-found" : target,
+        headers,
+      },
       (incoming) => {
         res.writeHead(
-          incoming.statusCode ?? 502,
+          showNotFound ? 404 : (incoming.statusCode ?? 502),
           endToEndHeaders(incoming.headers),
         );
         incoming.on("error", () => res.destroy());

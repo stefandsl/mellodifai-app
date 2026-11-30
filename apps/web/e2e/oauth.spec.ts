@@ -135,7 +135,7 @@ test("OAuth pairs once, binds read-only consent to the browser, and revokes MCP 
         );
         const otherPage = await other.newPage();
         await otherPage.goto(consentUrl);
-        await expect(otherPage.getByRole("alert")).toHaveText(
+        await expect(otherPage.getByRole("main").getByRole("alert")).toHaveText(
           "Avvia di nuovo il collegamento dal tuo agente in questo browser.",
         );
         await expect(

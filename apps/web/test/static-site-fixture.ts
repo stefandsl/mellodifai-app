@@ -19,6 +19,7 @@ export async function createStaticSiteFixture(root: string) {
   for (const dir of [
     join(scripts, "site-study"),
     join(site, "islands"),
+    join(web, "public/site/recipes"),
     changelog,
     recipe,
   ]) {
