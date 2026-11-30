@@ -72,7 +72,7 @@ it("remote requests always use SITE_URL", () => {
   );
 });
 
-it("remote next accepts only /consent?uid=", () => {
+it("remote consent requires exactly one uid", () => {
   expect(safeNext("/consent?uid=flow", true)).toBe("/consent?uid=flow");
   for (const next of [
     "/create",
@@ -99,6 +99,25 @@ it.each([
 ])("refuses unsafe next %s", (next) => {
   expect(safeNext(next, false)).toBe("/create");
   expect(safeNext(next, true)).toBe("/login");
+});
+
+it("keeps the published recipe on a remote handoff", () => {
+  const next = "/create?recipe=group-chat-ballad";
+  expect(safeNext(next, true)).toBe(next);
+});
+
+it.each([
+  "unknown",
+  "../group-chat-ballad",
+  "group%2Dchat-ballad",
+  "%2Fgroup-chat-ballad",
+  "%252Fgroup-chat-ballad",
+  "group-chat-ballad&recipe=unknown",
+  "group-chat-ballad#section",
+])("rejects a noncanonical recipe handoff: %s", (recipe) => {
+  const next = `/create?recipe=${recipe}`;
+  expect(safeNext(next, true)).toBe("/login");
+  expect(safeNext(next, false)).toBe("/create");
 });
 
 it("local next accepts app paths and queries", () => {

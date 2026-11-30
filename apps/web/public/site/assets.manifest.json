@@ -306,6 +306,150 @@
       "origin": "generated with ffmpeg (synthetic placeholder for D4) on 2026-11-22",
       "sha256": "241924337908401746b18814c02b9f422c36ea52725a1b5f3eed1c27e2a35e02",
       "bytes": 43144
+    },
+    {
+      "path": "recipes/acoustic-voice-swap/source.mp3",
+      "origin": "own (local synthesized vocal over C14 recipe backing, 2026-11-29)",
+      "sha256": "acf0ac18eead359138bbd70ea441eb13e1936a0d637f3e1ac9a188058aff0c84",
+      "bytes": 25851
+    },
+    {
+      "path": "recipes/acoustic-voice-swap/rewrite.mp3",
+      "origin": "own (local synthesized vocal over C14 recipe backing, 2026-11-29)",
+      "sha256": "fdb4a0afe646d99514f335dab16f42e17401b99c0953a2135e38ee15088bb3e6",
+      "bytes": 25851
+    },
+    {
+      "path": "recipes/club-tempo-lift/source.mp3",
+      "origin": "own (local synthesized vocal over C14 recipe backing, 2026-11-29)",
+      "sha256": "8f87eaf8d24636112f51d071e3ca830b22f0b1664e5ccc92703882aa3e494c98",
+      "bytes": 25433
+    },
+    {
+      "path": "recipes/club-tempo-lift/rewrite.mp3",
+      "origin": "own (local synthesized vocal over C14 recipe backing, 2026-11-29)",
+      "sha256": "1950e8a15daea35e4382cee2a56a257a010b40122d4150450f9d04660b66f54a",
+      "bytes": 25433
+    },
+    {
+      "path": "recipes/commuter-train-roast/source.mp3",
+      "origin": "own (local synthesized vocal over C14 recipe backing, 2026-11-29)",
+      "sha256": "12e30ed2946b8183c4dda8b964bffdbd9f33bdc0b745e6d47d2577e9f23bb853",
+      "bytes": 26269
+    },
+    {
+      "path": "recipes/commuter-train-roast/rewrite.mp3",
+      "origin": "own (local synthesized vocal over C14 recipe backing, 2026-11-29)",
+      "sha256": "6f9cba708984888c2636039f886b2a8aacd5d58dbb3b6bcf74466c58098c6787",
+      "bytes": 26269
+    },
+    {
+      "path": "recipes/group-chat-ballad/source.mp3",
+      "origin": "own (local synthesized vocal over C14 recipe backing, 2026-11-29)",
+      "sha256": "bf35d75ba23821c01acdc02de3099b0d058892ec8ecd37455b22b15d3c641619",
+      "bytes": 23658
+    },
+    {
+      "path": "recipes/group-chat-ballad/rewrite.mp3",
+      "origin": "own (local synthesized vocal over C14 recipe backing, 2026-11-29)",
+      "sha256": "5895371f14534ace1e7f0fdd8463f2f2fca4c0f7c97927a151bb452ae100e33e",
+      "bytes": 23658
+    },
+    {
+      "path": "recipes/indie-duet-take/source.mp3",
+      "origin": "own (local synthesized vocal over C14 recipe backing, 2026-11-29)",
+      "sha256": "c8f4b6d117208396a6bb362ca3fd666f7e01893ea726870bd6bdf74ce7e36980",
+      "bytes": 23134
+    },
+    {
+      "path": "recipes/indie-duet-take/rewrite.mp3",
+      "origin": "own (local synthesized vocal over C14 recipe backing, 2026-11-29)",
+      "sha256": "21a970bbd97a046d7e8ef864b8e5e331996c2429a82aa113db4fdffdaa5663fe",
+      "bytes": 23134
+    },
+    {
+      "path": "recipes/kitchen-table-pantomime/source.mp3",
+      "origin": "own (local synthesized vocal over C14 recipe backing, 2026-11-29)",
+      "sha256": "53111f3cb960e1677721cbc9c3138b996aed081f418575ac881bba58aa5c979c",
+      "bytes": 24179
+    },
+    {
+      "path": "recipes/kitchen-table-pantomime/rewrite.mp3",
+      "origin": "own (local synthesized vocal over C14 recipe backing, 2026-11-29)",
+      "sha256": "e835d81eab748147b8b20b5363cbefc7e768f114a279117c3a5a485d3d579ae1",
+      "bytes": 24179
+    },
+    {
+      "path": "recipes/late-night-lofi/source.mp3",
+      "origin": "own (local synthesized vocal over C14 recipe backing, 2026-11-29)",
+      "sha256": "322792fd1e874356e4932873025da0033971d1e64d856cf8bfad41e989a9dd60",
+      "bytes": 25642
+    },
+    {
+      "path": "recipes/late-night-lofi/rewrite.mp3",
+      "origin": "own (local synthesized vocal over C14 recipe backing, 2026-11-29)",
+      "sha256": "86871efface4e1383570f7f5526ced6b55d51ef5685617f43c9e12e68070d681",
+      "bytes": 25642
+    },
+    {
+      "path": "recipes/office-monday-satire/source.mp3",
+      "origin": "own (local synthesized vocal over C14 recipe backing, 2026-11-29)",
+      "sha256": "ed5ffac4e4509e407d5c4ba6be7fde4c3202afbb1af6940ebbf1a7ca528aeb1a",
+      "bytes": 25642
+    },
+    {
+      "path": "recipes/office-monday-satire/rewrite.mp3",
+      "origin": "own (local synthesized vocal over C14 recipe backing, 2026-11-29)",
+      "sha256": "f15b97b0c94be662a0ae67a4c019518e76d7662e5dfb5c55afa157595b2e3402",
+      "bytes": 25642
+    },
+    {
+      "path": "recipes/phonetic-chorus-twin/source.mp3",
+      "origin": "own (local synthesized vocal over C14 recipe backing, 2026-11-29)",
+      "sha256": "1361359ea08478b47f1f55248f9db022c9532b27065fcf6d9b418d366557e45e",
+      "bytes": 24806
+    },
+    {
+      "path": "recipes/phonetic-chorus-twin/rewrite.mp3",
+      "origin": "own (local synthesized vocal over C14 recipe backing, 2026-11-29)",
+      "sha256": "bfe8c07f6f663f39fbc056f017851954c55506388d0a414a73dd2390bf77ce44",
+      "bytes": 24806
+    },
+    {
+      "path": "recipes/piano-ballad-rework/source.mp3",
+      "origin": "own (local synthesized vocal over C14 recipe backing, 2026-11-29)",
+      "sha256": "4eeb8f2346752d70111e959cc3c87afcac6988d00ab8e185c87b7b8124c4682d",
+      "bytes": 29092
+    },
+    {
+      "path": "recipes/piano-ballad-rework/rewrite.mp3",
+      "origin": "own (local synthesized vocal over C14 recipe backing, 2026-11-29)",
+      "sha256": "85d67f48cfce03bcebd83b22aa00319366e62a0b71b3984879a5382d40aa78a6",
+      "bytes": 29092
+    },
+    {
+      "path": "recipes/stadium-chant-echo/source.mp3",
+      "origin": "own (local synthesized vocal over C14 recipe backing, 2026-11-29)",
+      "sha256": "aa9cb43b8bdd1980636c8286d0719a817866d607ffaf72dc802270cb3e3d1b15",
+      "bytes": 27105
+    },
+    {
+      "path": "recipes/stadium-chant-echo/rewrite.mp3",
+      "origin": "own (local synthesized vocal over C14 recipe backing, 2026-11-29)",
+      "sha256": "6b140ec96d33dcd47dbb080146d0a0639c1eaa32866873271b7dca9ad2f3009f",
+      "bytes": 27105
+    },
+    {
+      "path": "recipes/synthwave-chorus-cut/source.mp3",
+      "origin": "own (local synthesized vocal over C14 recipe backing, 2026-11-29)",
+      "sha256": "40d5e2c532c7aa2b7122ffaf5f94a096cac69a7c898ce7c5ce5ec5ddbba351a6",
+      "bytes": 25224
+    },
+    {
+      "path": "recipes/synthwave-chorus-cut/rewrite.mp3",
+      "origin": "own (local synthesized vocal over C14 recipe backing, 2026-11-29)",
+      "sha256": "49766293664b5d2a6b57afe566a288b8a4e2c4b87b407f71eb1366456493ca8d",
+      "bytes": 25224
     }
   ]
 }

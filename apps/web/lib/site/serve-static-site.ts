@@ -3,7 +3,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 import { type NextRequest, NextResponse } from "next/server";
-import { recipeStartHref } from "./nav";
 
 const execFileAsync = promisify(execFile);
 
@@ -25,6 +24,7 @@ export const SITE_STATIC_SOURCES = [
   "apps/web/app/actions/schemas.ts",
   "apps/web/lib/theme.ts",
   "apps/web/components/site",
+  "apps/web/components/studio/editor/example-editor.tsx",
   "apps/web/components/login-form.tsx",
   "apps/web/app/(site)/site.css",
   "apps/web/src/site-primitives.tsx",
@@ -305,7 +305,7 @@ type RecipeLookupResult =
 async function lookupStaticDetailPage(
   request: NextRequest,
   slug: string,
-  prefix: "recipe" | "guide" = "recipe",
+  prefix: "recipe" | "try" | "guide" = "recipe",
 ): Promise<RecipeLookupResult> {
   const lang = getRequestLocale(request);
   const htmlOpts = {
@@ -374,7 +374,7 @@ async function lookupStaticDetailPage(
 export async function serveStaticDetail(
   request: NextRequest,
   slug: string,
-  prefix: "recipe" | "guide" = "recipe",
+  prefix: "recipe" | "try" | "guide" = "recipe",
 ): Promise<NextResponse> {
   const lookup = await lookupStaticDetailPage(request, slug, prefix);
   if (lookup.kind !== "ok") return lookup.response;
@@ -392,26 +392,6 @@ export async function serveStaticDetail(
 }
 
 export const serveStaticRecipeDetail = serveStaticDetail;
-
-// Temporary bridge until C15 (#46) lands the anonymous recipe trial studio:
-// redirect known slugs (307) to the existing /create?recipe=<slug> entry and
-// return the static site 404 for unknown or malformed slugs.
-export async function serveStaticRecipeTry(
-  request: NextRequest,
-  slug: string,
-): Promise<NextResponse> {
-  const lookup = await lookupStaticDetailPage(request, slug);
-  if (lookup.kind !== "ok") return lookup.response;
-
-  return new NextResponse(null, {
-    status: 307,
-    headers: {
-      location: recipeStartHref(slug),
-      "cache-control": "private, no-cache",
-      vary: "Cookie",
-    },
-  });
-}
 
 function buildOkResponse(
   body: string,

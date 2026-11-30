@@ -43,6 +43,7 @@ import {
   SiteHeader,
   type SiteHeaderPrimaryAction,
 } from "@/components/site/site-header";
+import { ExampleAudioEditor } from "@/components/studio/editor/example-editor";
 import { AGENTS, type AgentName, getAllAgentProfiles } from "@/lib/site/agents";
 import type { ChangelogEntry } from "@/lib/site/changelog-types";
 import { SITE_COPY, type SiteLang } from "@/lib/site/copy";
@@ -60,6 +61,7 @@ import {
 } from "@/lib/site/recipes";
 import { getRecipeTestFixture } from "@/lib/site/recipes.fixture";
 import { SiteHeading, SiteIcon, SiteLink } from "@/src/site-primitives";
+import fixtures from "./editor-fixtures.json";
 import { getFeaturedGuide, getPublishedGuides } from "./learn";
 import { publicUrl } from "./public-url";
 import { buildMinifiedFontsCss, buildMinifiedPageCss } from "./site-static-css";
@@ -177,6 +179,7 @@ function renderDocument(options: {
     | "pricing"
     | "desktop"
     | "recipes"
+    | "recipe-example"
     | "recipe-detail"
     | "legal"
     | "changelog"
@@ -810,6 +813,21 @@ export function renderAllStaticPages(
     }
 
     for (const recipe of publishedRecipes) {
+      const fixture = fixtures[recipe.fixture as keyof typeof fixtures];
+      if (!fixture)
+        throw new Error(`Missing editor fixture: ${recipe.fixture}`);
+      pages[`try-${recipe.slug}-${lang}.html`] = renderDocument({
+        lang,
+        page: "recipe-example",
+        title: `${recipe.title[lang]} - MellodifAI`,
+        description: recipe.summary[lang],
+        fontsUrl: assets.fontsUrl,
+        scripts: [assets.islandUrls["recipe-detail"]],
+        deferScriptsUntilAfterLcp: true,
+        children: (
+          <ExampleAudioEditor recipe={recipe} fixture={fixture} lang={lang} />
+        ),
+      }).html;
       const detail = renderRecipeDetailStatic(recipe, lang, assets);
       pages[`recipe-${recipe.slug}-${lang}.html`] = detail.html;
     }

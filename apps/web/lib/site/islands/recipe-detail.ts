@@ -1,6 +1,7 @@
 // Vanilla interactive island for /recipes/<slug>: reuses the shared clip player helper
 // and wires the horizontal more-recipes scroll arrows. Zero React or Astryx runtime code.
 import { initClipPlayer } from "./clip-player";
+import { initExample } from "./example";
 import { initShell } from "./shell";
 
 export { initClipPlayer };
@@ -51,6 +52,7 @@ export function initCardRow(): void {
 
 export function initRecipeDetail(): void {
   initShell();
+  initExample();
   initClipPlayer();
   initCardRow();
 }
