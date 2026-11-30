@@ -365,9 +365,16 @@ export function CreatePanel({
 
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 pt-3 pb-4 scrollbar-thin">
         {recipe && (
-          <section>
-            <h3>{recipe.title[lang]}</h3>
-            <p>{recipe.summary[lang]}</p>
+          <section
+            aria-label={recipe.title[lang]}
+            className="grid justify-items-start gap-2 rounded-2xl border border-[var(--hairline)] bg-[var(--surface-1)] p-4"
+          >
+            <h3 className="text-base font-semibold text-[var(--fg)]">
+              {recipe.title[lang]}
+            </h3>
+            <p className="text-sm leading-relaxed text-[var(--fg-muted)]">
+              {recipe.summary[lang]}
+            </p>
             <Button
               type="button"
               disabled={!ready}

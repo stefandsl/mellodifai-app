@@ -1,22 +1,49 @@
 import { render, screen, within } from "@testing-library/react";
-import { expect, it } from "vitest";
-import fixtures from "@/lib/site/editor-fixtures.json";
+import type { ComponentProps } from "react";
+import { expect, expectTypeOf, it } from "vitest";
 import { JobSteps } from "./job-steps";
 
-it("renders each recorded state independently of its step name", () => {
-  const steps = fixtures["group-chat-ballad"].steps;
-  render(
-    <JobSteps
-      lang="en"
-      steps={{
-        ...steps,
-        transcribe: { state: "completed", ms: 32 },
-        align: { state: "skipped", ms: 0 },
-      }}
-    />,
-  );
-  const [transcribe, align] = screen.getAllByRole("listitem");
-  expect(within(transcribe).getByText("Completed")).toBeVisible();
-  expect(within(transcribe).getByText("32 ms")).toBeVisible();
-  expect(within(align).getByText(/Skipped/u)).toBeVisible();
+type Steps = ComponentProps<typeof JobSteps>["steps"];
+
+it("accepts only recorded terminal states", () => {
+  expectTypeOf<Steps[keyof Steps]["state"]>().toEqualTypeOf<
+    "completed" | "skipped"
+  >();
 });
+
+const completed = {
+  transcribe: { state: "completed", ms: 32 },
+  align: { state: "completed", ms: 7 },
+  rewrite: { state: "completed", ms: 12 },
+  sing: { state: "completed", ms: 60 },
+  mix: { state: "completed", ms: 40 },
+} satisfies Steps;
+
+const labels = {
+  transcribe: "Transcribe",
+  align: "Align words",
+  rewrite: "Rewrite",
+  sing: "Synthesize voice",
+  mix: "Mix",
+} satisfies Record<keyof Steps, string>;
+
+it.each(Object.keys(completed) as (keyof Steps)[])(
+  "shows only %s as skipped when the other steps completed",
+  (skipped) => {
+    const steps: Steps = {
+      ...completed,
+      [skipped]: { state: "skipped", ms: 0 },
+    };
+    render(<JobSteps lang="en" steps={steps} />);
+    for (const key of Object.keys(labels) as (keyof Steps)[]) {
+      const row = screen.getByText(labels[key]).closest("li");
+      if (!row) throw new Error(`Missing list item for ${key}`);
+      expect(
+        within(row).getByText(
+          key === skipped ? "Skipped (lyrics supplied)" : "Completed",
+        ),
+      ).toBeVisible();
+      expect(within(row).getByText(`${steps[key].ms} ms`)).toBeVisible();
+    }
+  },
+);

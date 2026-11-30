@@ -95,6 +95,8 @@ it("uses the selected recipe as the editable prompt on request", async () => {
       </WorkerStateProvider>
     </LocaleProvider>,
   );
+  const card = screen.getByRole("region", { name: recipe.title.en });
+  expect(card).toHaveClass("bg-[var(--surface-1)]");
   expect(screen.getByRole("heading", { name: recipe.title.en })).toBeVisible();
   const usePrompt = screen.getByRole("button", { name: "Use this prompt" });
   await waitFor(() => expect(usePrompt).toBeEnabled());

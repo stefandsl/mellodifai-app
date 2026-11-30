@@ -61,7 +61,7 @@ import {
 } from "@/lib/site/recipes";
 import { getRecipeTestFixture } from "@/lib/site/recipes.fixture";
 import { SiteHeading, SiteIcon, SiteLink } from "@/src/site-primitives";
-import fixtures from "./editor-fixtures.json";
+import fixtures from "./editor-fixtures";
 import { getFeaturedGuide, getPublishedGuides } from "./learn";
 import { publicUrl } from "./public-url";
 import { buildMinifiedFontsCss, buildMinifiedPageCss } from "./site-static-css";

@@ -21,7 +21,7 @@ import {
 import { loadChangelogEntries } from "../../scripts/site-study/changelog-data.mjs";
 import { createStaticSiteFixture } from "../../test/static-site-fixture";
 import { formatChangelogDate } from "./changelog-types";
-import editorFixtures from "./editor-fixtures.json";
+import editorFixtures from "./editor-fixtures";
 import { ROUTES } from "./nav";
 import { loadRecipes } from "./recipes";
 import {
