@@ -48,9 +48,10 @@ installations; they must not be used for this lab. The application services and
 fake workers are owned by Playwright and shut down with its run. The stack itself
 is started and stopped only through stack.ts.
 
-The `e2e:studio` gate runs only `ui-polish.spec.ts` on Chromium, Firefox and
-WebKit, including the selected recipe card at 390, 1024 and 1440 pixels.
-The full studio suite runs on Chromium in `pnpm e2e`. Issue #120 tracks
+The `e2e:studio` gate runs only `ui-polish.spec.ts` on Firefox and WebKit,
+including the selected recipe card at 390, 1024 and 1440 pixels. Chromium
+runs the same spec, with the full studio suite, in `pnpm e2e`, so the
+studio config has no Chromium project. Issue #120 tracks
 extending that suite to Firefox and WebKit.
 
 pnpm test runs workspace suites sequentially with at most four Vitest workers.
