@@ -221,7 +221,6 @@ export const rangeBody = {
   engine: "kie",
   start_sample: 125,
   end_sample: 29001,
-  duration_samples: 1440000,
   accepted_credits: 5,
   lines: [1],
   section: "New line",

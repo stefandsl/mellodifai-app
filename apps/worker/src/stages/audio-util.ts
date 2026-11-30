@@ -4,12 +4,39 @@ import type { StageContext } from "../loop.js";
 const QUIET = ["-hide_banner", "-loglevel", "error", "-y"];
 
 // Collects what a child prints (ffprobe on stdout, ffmpeg's filters on stderr) without logging it.
-function quiet(context: StageContext, sink: (line: string) => void) {
+type MeasureContext = Pick<StageContext, "ws" | "engine" | "signal">;
+function quiet(context: MeasureContext, sink: (line: string) => void) {
   return context.engine.withWorkspace(
     context.ws.root,
     async (line) => sink(line),
     context.signal,
   );
+}
+
+// Count decoded PCM after resampling. MP3 container duration includes encoder padding.
+export async function decodedFrames(context: MeasureContext, file: string) {
+  let frames = 0;
+  await quiet(context, (line) => {
+    const match = /Number of samples: (\d+)/u.exec(line);
+    if (match) frames = Number(match[1]);
+  }).run(
+    "ffmpeg",
+    [
+      "-nostdin",
+      "-hide_banner",
+      "-nostats",
+      "-i",
+      file,
+      "-vn",
+      "-af",
+      "aresample=48000,astats=measure_perchannel=none:measure_overall=Number_of_samples",
+      "-f",
+      "null",
+      "-",
+    ],
+    { cwd: dirname(file) },
+  );
+  return frames > 0 ? frames : null;
 }
 
 export async function probeSeconds(

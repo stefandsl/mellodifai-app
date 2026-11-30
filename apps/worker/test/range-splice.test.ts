@@ -6,6 +6,27 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 import { spliceArgs } from "../src/stages/audio-util.js";
 
+it("aligns both inner fade boundaries to the 120 BPM subdivision grid", () => {
+  const left = 12001;
+  const right = 65003;
+  const args = spliceArgs("source", "part", "master", {
+    start: left / 48000,
+    end: right / 48000,
+    duration: 2,
+    offset: 0,
+    crossfade: 0.125,
+    bpm: 120,
+    gainDb: 0,
+  });
+  const graph = args[args.indexOf("-filter_complex") + 1] ?? "";
+  const fades = Array.from(graph.matchAll(/acrossfade=ns=(\d+)/gu), (m) =>
+    Number(m[1]),
+  );
+  expect(fades).toEqual([18000 - left, right - 60000]);
+  expect(graph).toContain("atrim=end_sample=18000,");
+  expect(graph).toContain("atrim=start_sample=60000,");
+});
+
 it.each([
   [12001, 65003],
   [0, 65003],

@@ -1,6 +1,10 @@
+import { randomUUID } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { KIE_CREDITS } from "../../packages/shared/src/rewrite";
 import { opsRpc } from "./helpers/ops-call";
+import { ownerSql } from "./helpers/pg";
+import { call, fixture, hash } from "./helpers/token-fixture";
 
 // Songs from songs (migration 20261101000023): "Riscrivi una parte" (section_edits and its RPCs),
 // choose_take, "Importa da Suno" (import_song), recordings in the uploads bucket, create_song
@@ -70,7 +74,7 @@ afterAll(async () => {
 const LYRICS = "[Verse]\nSono le nove\nla prima mail\n[Chorus]\nSolo un caffè";
 const NEW = "[Verse]\nSono le otto\nil primo file\n[Chorus]\nSolo un caffè";
 
-async function song(status = "audio_ready", who = owner) {
+async function song(status = "audio_ready", who = owner, frames = 2880000) {
   const project = await service
     .from("projects")
     .insert({ owner_id: who, topic: `${prefix} topic` })
@@ -97,6 +101,7 @@ async function song(status = "audio_ready", who = owner) {
       generation: 1,
       take_number: 1,
       engine: "kie",
+      duration_samples: frames,
       cover_path: "previews/cover.jpg",
       audio_preview_path: `previews/${who}/${id}/take-1.mp3`,
     })
@@ -197,6 +202,197 @@ it("requires a matching quote before reserving a range and stores exact samples"
   expect(quote.error).toBeNull();
   expect(Number(quote.data)).toBeGreaterThan(0);
 });
+function rangeInput(take: string) {
+  return {
+    take_id: take,
+    engine: "kie",
+    start_sample: 12001,
+    end_sample: 65003,
+    accepted_credits: 5,
+    duration_samples: 2880000,
+    lines: [1],
+    section: "Sono le otto",
+    full: NEW,
+  };
+}
+async function history(version: string) {
+  const sql = ownerSql();
+  try {
+    const [row] =
+      await sql`select (select count(*)::int from public.section_edits where version_id=${version}) edits,
+      (select count(*)::int from public.jobs where version_id=${version}) jobs,
+      (select count(*)::int from public.reservations where version_id=${version}) reservations`;
+    return [row.edits, row.jobs, row.reservations];
+  } finally {
+    await sql.end();
+  }
+}
+it.each([
+  ["negative", -1, 50000, 2880000],
+  ["reversed", 50000, 49000, 2880000],
+  ["fractional", 0.5, 50000, 2880000],
+  ["past the stored end", 2879999, 2880001, 2880000],
+  ["cloud take under 20s", 0, 40000, 959999],
+  ["cloud over half", 0, 480001, 960000],
+  ["cloud over 30s", 0, 1440001, 4800000],
+] as const)(
+  "rejects %s before reserving",
+  async (_, start_sample, end_sample, frames) => {
+    const s = await song("audio_ready", owner, frames);
+    const result = await opsRpc(
+      client,
+      "audio_range_regenerate",
+      {
+        p_version: s.id,
+        p_range: {
+          ...rangeInput(s.take),
+          start_sample,
+          end_sample,
+          duration_samples: 9600000,
+        },
+      },
+      { realCaps: true },
+    );
+    expect(result.error?.message).toMatch(
+      /invalid (sample range|range for cloud window)/u,
+    );
+    expect(await history(s.id)).toEqual([0, 0, 0]);
+  },
+);
+
+it("serializes competing range edits and reserves only the winning job", async () => {
+  const s = await song();
+  const submit = (start_sample: number) =>
+    opsRpc(
+      client,
+      "audio_range_regenerate",
+      {
+        p_version: s.id,
+        p_range: { ...rangeInput(s.take), start_sample },
+      },
+      { realCaps: true },
+    );
+  const results = await Promise.all([submit(400), submit(800)]);
+  const winner = results.findIndex((r) => !r.error);
+  expect(results.filter((r) => !r.error)).toHaveLength(1);
+  expect(results[1 - winner]?.error?.message).toContain(
+    "wait for the running step",
+  );
+  const edit = await service
+    .from("section_edits")
+    .select("id,start_sample")
+    .eq("version_id", s.id)
+    .single();
+  expect(edit.data).toEqual({
+    id: results[winner]?.data,
+    start_sample: winner === 0 ? 400 : 800,
+  });
+  expect(await history(s.id)).toEqual([1, 1, 1]);
+  const sql = ownerSql();
+  try {
+    const links =
+      await sql`select j.payload->>'edit_id' as edit, r.section_edit_id as reserved
+      from public.jobs j join public.reservations r on r.job_id=j.id where j.version_id=${s.id}`;
+    expect(links).toEqual([
+      { edit: results[winner]?.data, reserved: results[winner]?.data },
+    ]);
+  } finally {
+    await sql.end();
+  }
+  await park(s.id);
+});
+
+async function actorFor(db: SupabaseClient) {
+  const {
+    data: { session },
+  } = await db.auth.getSession();
+  const payload = session?.access_token.split(".")[1];
+  if (!session || !payload) throw new Error("Missing session claims");
+  const sessionId = JSON.parse(
+    Buffer.from(payload, "base64url").toString(),
+  ).session_id;
+  return {
+    actor_kind: "session",
+    user_id: session.user.id,
+    session_id: sessionId,
+    remote: false,
+  };
+}
+it("replays a spend PAT range request with one reservation at the configured credit price", async () => {
+  const s = await song();
+  await fixture(async (tx) => {
+    await tx`set local mdf.force_caps = 'on'`;
+    const tokenHash = hash(randomUUID());
+    const token = await call(tx, "mdf_web", "admin_token_create", [
+      await actorFor(client),
+      "Range test",
+      tokenHash,
+      "test",
+      ["read", "spend"],
+      false,
+      false,
+      null,
+    ]);
+    expect(token.ok).toBe(true);
+    const [seed] =
+      await tx`select items from public.provider_operations where provider='kie' and operation='replace'`;
+    expect(seed.items.credit).toBe(KIE_CREDITS.replace);
+    await tx`update public.provider_operations set items='{"credit":7}' where provider='kie' and operation='replace'`;
+    const ctx = {
+      actor_kind: "pat",
+      token_hash: tokenHash,
+      remote: false,
+      request_hash: hash("range"),
+      idempotency_key: randomUUID(),
+    };
+    const args = [ctx, s.id, { ...rangeInput(s.take), accepted_credits: 7 }];
+    const submit = () => call(tx, "mdf_web", "audio_range_regenerate", args);
+    const first = await submit();
+    expect(first).toMatchObject({
+      ok: true,
+      data: { edit_id: expect.any(String) },
+    });
+    expect(await submit()).toEqual(first);
+    expect(
+      await tx`select id from public.section_edits where version_id=${s.id}`,
+    ).toEqual([{ id: first.data.edit_id }]);
+    expect(
+      await tx`select id from public.jobs where version_id=${s.id}`,
+    ).toHaveLength(1);
+    expect(
+      await tx`select estimate from public.reservations where version_id=${s.id}`,
+    ).toEqual([
+      {
+        estimate: [
+          expect.objectContaining({ provider: "kie", items: { credit: 7 } }),
+        ],
+      },
+    ]);
+  });
+});
+
+it.each([false, true])(
+  "refuses Local without a compatible worker or admin access (customer %s)",
+  async (customer) => {
+    const s = await song("audio_ready", customer ? stranger : owner);
+    await fixture(async (tx) => {
+      await tx`update public.workers set last_seen=now()-interval '1 day'`;
+      if (customer)
+        await tx`insert into public.workers(id,owner_id,last_seen,engines) values ('range-local',${owner},now(),'{"ace-step":{"installed":true,"features":["rewrite"],"passedLangs":["it"]}}')`;
+      const result = await call(tx, "mdf_web", "audio_range_regenerate", [
+        await actorFor(customer ? other : client),
+        s.id,
+        { ...rangeInput(s.take), engine: "ace-step", accepted_credits: 0 },
+      ]);
+      expect(result).toMatchObject({
+        ok: false,
+        message: "available local engine required",
+      });
+    });
+    expect(await history(s.id)).toEqual([0, 0, 0]);
+  },
+);
+
 async function finished(editId: string, n = 2) {
   const alternatives = Array.from({ length: n }, (_, i) => ({
     path: `previews/${owner}/x/section-${i + 1}.mp3`,

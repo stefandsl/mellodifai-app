@@ -20,7 +20,12 @@ import {
 import type { StageContext, StageRegistry, StageResult } from "../loop.js";
 import { workerTempDir } from "../runtime.js";
 import { makeCovers, makeThumbnail } from "../stages/art.js";
-import { probeSeconds, splice } from "../stages/audio-util.js";
+import {
+  decodedFrames,
+  encode,
+  probeSeconds,
+  splice,
+} from "../stages/audio-util.js";
 import { embeddedCover } from "../stages/import-audio.js";
 import {
   genreOf,
@@ -299,6 +304,7 @@ export function createFakeStages(
               take_number: n,
               generation: ctx.version.generation_count ?? 1,
               kie_task_id: `fake-${ctx.version.id}`,
+              duration_samples: await decodedFrames(ctx, fixtures.audio),
               audio_preview_path: path,
               // Take 1 reads clearly better, so the studio shows a suggestion in fake mode.
               scores: {
@@ -714,8 +720,12 @@ export function createFakeStages(
                 crossfade: 0.125,
                 gainDb: 0,
               });
+              const preview = join(dir, `section-${edit.id}-${n}.mp3`);
+              await encode(ctx, master, preview, { mp3: 128 });
               alternatives.push({
-                path: await upload(ctx, master, "audio/flac"),
+                duration_samples:
+                  take.duration_samples ?? Math.round(duration * 48000),
+                path: await upload(ctx, preview, "audio/mpeg"),
                 duration,
               });
             }
@@ -757,6 +767,7 @@ export function createFakeStages(
             generation: ctx.version.generation_count ?? 1,
             take_number: 1,
             engine: "import",
+            duration_samples: await decodedFrames(ctx, fixtures.audio),
             audio_preview_path: await copy(
               fixtures.audio,
               join(ctx.ws.outDir, "take-1-preview.mp3"),

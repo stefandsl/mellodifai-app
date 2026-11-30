@@ -24,6 +24,7 @@ import {
   kieLedger,
 } from "../providers/ledger.js";
 import { callKey, openPaidEntry } from "../providers/paid.js";
+import { decodedFrames } from "./audio-util.js";
 import { generateLocal, songEngine } from "./local-engine.js";
 import { scoreTakes } from "./score-takes.js";
 import { songSource, submitSourceTask } from "./source-audio.js";
@@ -400,6 +401,7 @@ export const generateSong: StageHandler = async (context) => {
         take_number: take,
         kie_task_id: taskId,
         ...(audioIds[take - 1] ? { kie_audio_id: audioIds[take - 1] } : {}),
+        duration_samples: await decodedFrames(context, source),
         audio_preview_path: await upload(context, preview, "audio/mpeg"),
         engine: "kie",
         cover_path: await saveCover(

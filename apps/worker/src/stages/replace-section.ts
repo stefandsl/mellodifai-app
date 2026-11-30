@@ -137,6 +137,24 @@ function fades(context: StageContext) {
   return { crossfade: REWRITE_CROSSFADE, ...(bpm ? { bpm } : {}) };
 }
 
+function cloudWindow(start: number, end: number, frames: number) {
+  const limit = Math.min(1440000, Math.floor(frames / 2));
+  const width = Math.min(limit, end - start + 480000);
+  const left = Math.max(
+    0,
+    Math.min(frames - width, start - Math.floor((width - (end - start)) / 2)),
+  );
+  // Prefer centisecond edges, using exact frames when rounding would exceed the limit.
+  const from = Math.max(end - width, Math.floor(left / 480) * 480);
+  const to = Math.min(
+    frames,
+    from + limit,
+    Math.ceil((left + width) / 480) * 480,
+  );
+  if (from > start || to < end) throw new Error(REWRITE_TEXT.limits);
+  return { from: from / 48000, to: to / 48000 };
+}
+
 async function kieAlternatives(
   context: StageContext,
   edit: SectionEdit,
@@ -147,22 +165,14 @@ async function kieAlternatives(
 ): Promise<Made[]> {
   // Paid: never for a test account or a test song.
   await assertKieAllowed(context);
-  const limit = Math.min(30, Math.floor(duration * 50) / 100);
-  const length = edit.end_s - edit.start_s;
-  const width = Math.min(
-    limit,
-    Math.max(10, Math.ceil((length + 10) * 100) / 100),
-  );
-  const from = Math.max(
-    0,
-    Math.floor(
-      Math.min(duration - width, edit.start_s - (width - length) / 2) * 100,
-    ) / 100,
-  );
   const window =
-    edit.start_sample == null
-      ? { from: edit.start_s, to: edit.end_s }
-      : { from, to: from + width };
+    edit.start_sample != null && edit.end_sample != null
+      ? cloudWindow(
+          edit.start_sample,
+          edit.end_sample,
+          Math.round(duration * 48000),
+        )
+      : { from: edit.start_s, to: edit.end_s };
   const key = kieKey(context.secrets.values);
   if (!key) throw new Error(REWRITE_TEXT.kieKey);
   const client = new KieClient(key);
@@ -212,8 +222,8 @@ async function kieAlternatives(
       title: pack.title,
       ...(pack.exclude ? { negative_tags: pack.exclude } : {}),
       ...(pack.vocalGender ? { vocal_gender: pack.vocalGender } : {}),
-      infill_start_s: Number(window.from.toFixed(2)),
-      infill_end_s: Number(window.to.toFixed(2)),
+      infill_start_s: window.from,
+      infill_end_s: window.to,
     };
     const estimate = { credit: KIE_CREDITS.replace };
     const entry = await openPaidEntry(
@@ -460,17 +470,19 @@ export const replaceSection: StageHandler = async (context) => {
       );
     }
     const probed = await probeSeconds(context, source);
-    const duration =
-      edit.start_sample == null ? probed : Math.round(probed * 48000) / 48000;
+    const frames = Math.round(probed * 48000);
+    const duration = edit.start_sample == null ? probed : frames / 48000;
     if (
       edit.start_sample == null
         ? sectionProblem(edit.start_s, edit.end_s, duration)
-        : edit.start_s < 0 ||
-          edit.end_s <= edit.start_s ||
-          edit.end_s > duration ||
+        : edit.end_sample == null ||
+          edit.start_sample < 0 ||
+          edit.end_sample <= edit.start_sample ||
+          edit.end_sample > frames ||
           (edit.engine === "kie" &&
-            (duration < 20 ||
-              edit.end_s - edit.start_s > Math.min(30, duration / 2)))
+            (frames < 960000 ||
+              edit.end_sample - edit.start_sample >
+                Math.min(1440000, Math.floor(frames / 2))))
     )
       throw new Error(REWRITE_TEXT.limits);
     const made =
@@ -503,13 +515,12 @@ export const replaceSection: StageHandler = async (context) => {
       if (item.file.endsWith(".flac")) await copyFile(item.file, full);
       else await encode(context, item.file, full, "flac");
       const preview = join(dir, `section-${edit.id.slice(0, 8)}-${i + 1}.mp3`);
-      if (edit.start_sample == null)
-        await encode(context, item.file, preview, { mp3: 128 });
+      await encode(context, full, preview, { mp3: 128 });
       alternatives.push({
-        path:
-          edit.start_sample != null
-            ? await upload(context, full, "audio/flac")
-            : await upload(context, preview, "audio/mpeg"),
+        ...(edit.start_sample != null
+          ? { duration_samples: Math.round(duration * 48000) }
+          : {}),
+        path: await upload(context, preview, "audio/mpeg"),
         duration:
           Math.round((await probeSeconds(context, full)) * 100) / 100 ||
           duration,

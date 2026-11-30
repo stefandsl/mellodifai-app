@@ -178,6 +178,7 @@ export async function opsRpc(
   client: SupabaseClient,
   name: string,
   params: Record<string, unknown>,
+  opts?: { realCaps?: boolean },
 ): Promise<{
   // biome-ignore lint/suspicious/noExplicitAny: the legacy assertions read arbitrary result fields
   data: any;
@@ -218,6 +219,7 @@ export async function opsRpc(
     { userId: session.user.id, sessionId: claims.session_id },
     entry[0],
     entry[1].map((key) => input[key] ?? null),
+    opts,
   );
   if (!result.ok)
     return {

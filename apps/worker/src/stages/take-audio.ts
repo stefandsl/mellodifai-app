@@ -4,6 +4,8 @@ import type { Take } from "../db.js";
 import type { StageContext } from "../loop.js";
 import { encode } from "./audio-util.js";
 
+type TakeAudioContext = Pick<StageContext, "ws" | "version" | "storage">;
+
 async function exists(file: string): Promise<boolean> {
   try {
     return (await stat(file)).isFile();
@@ -12,7 +14,7 @@ async function exists(file: string): Promise<boolean> {
   }
 }
 
-async function download(context: StageContext, take: Take, file: string) {
+async function download(context: TakeAudioContext, take: Take, file: string) {
   if (!take.audio_preview_path)
     throw new Error("La versione scelta non ha un audio");
   if (!context.storage.download)
@@ -22,7 +24,7 @@ async function download(context: StageContext, take: Take, file: string) {
 
 // The full-quality copy of a kept rewrite (stages/replace-section.ts sectionFile).
 async function rewrittenFile(
-  context: StageContext,
+  context: TakeAudioContext,
   take: Take,
 ): Promise<string | null> {
   const source = take.source as
@@ -45,7 +47,7 @@ async function rewrittenFile(
 // engine, sections/<edit>-N.mp3 for a rewritten part); anything else (an edit, an older
 // generation) is fetched from storage into `dir`.
 export async function takeAudio(
-  context: StageContext,
+  context: TakeAudioContext,
   take: Take,
   dir: string,
 ): Promise<string> {

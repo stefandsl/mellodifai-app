@@ -439,6 +439,22 @@ describe("kie replace-section", () => {
       expect(
         calls.filter((call) => call.args.includes("-filter_complex")),
       ).toHaveLength(range ? 2 : 0);
+      expect(db.sectionEdits[0]?.alternatives[0]?.path).toMatch(/\.mp3$/u);
+      expect(calls.filter((c) => c.args.includes("128k"))).toHaveLength(2);
+      if (range) {
+        // At 124 BPM from the song's style, the next sixteenth after 21 s is
+        // number 174 and the last one before 33 s is number 272.
+        const graph = calls
+          .find((c) => c.args.includes("-filter_complex"))
+          ?.args.join(" ");
+        const subdivision = (48000 * 60) / 124 / 4;
+        expect(graph).toContain(
+          `atrim=end_sample=${Math.round(174 * subdivision)},`,
+        );
+        expect(graph).toContain(
+          `atrim=start_sample=${Math.round(272 * subdivision)},`,
+        );
+      }
       const saved = db.sectionEdits[0];
       expect(saved?.kie_task_id).toBe("replace-1");
       expect(saved?.kie_submit_state).toBe("submitted");
@@ -450,6 +466,46 @@ describe("kie replace-section", () => {
       );
     },
   );
+  it("covers a sub-centisecond selection at the cloud limit", async () => {
+    const start = 48001;
+    const end = start + 1440000;
+    const { ctx } = await setup({
+      engine: "kie",
+      takeEngine: "kie",
+      take: { kie_task_id: "task", kie_audio_id: "audio" },
+      edit: {
+        start_sample: start,
+        end_sample: end,
+        start_s: start / 48000,
+        end_s: end / 48000,
+      },
+    });
+    const requests = stubKie({
+      "/chat/credit": () => ({ code: 200, data: 87 }),
+      "/jobs/createTask": () => ({
+        code: 200,
+        data: { taskId: "replacement" },
+      }),
+      "/jobs/recordInfo": () =>
+        done([
+          { id: "alt", audio_url: "https://cdn2.suno.ai/a.mp3", duration: 30 },
+        ]),
+      "cdn2.suno.ai/": () => new Response("mp3"),
+    });
+    await rewrite(ctx);
+    const body = requests.find((r) => r.url.includes("createTask"))?.body as {
+      input: { infill_start_s: number; infill_end_s: number };
+    };
+    expect(Math.round(body.input.infill_start_s * 48000)).toBeLessThanOrEqual(
+      start,
+    );
+    expect(Math.round(body.input.infill_end_s * 48000)).toBeGreaterThanOrEqual(
+      end,
+    );
+    expect(
+      body.input.infill_end_s - body.input.infill_start_s,
+    ).toBeLessThanOrEqual(30);
+  });
   it("refuses a Kie replacement before any provider request when reservation is capped", async () => {
     const { ctx } = await setup({ engine: "kie" });
     const ledger = recordingLedger();

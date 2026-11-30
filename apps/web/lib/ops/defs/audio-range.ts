@@ -14,7 +14,6 @@ const input = z
     engine: z.enum(["kie", "ace-step"]),
     start_sample: sample,
     end_sample: sample,
-    duration_samples: sample.positive(),
     lines: z.array(z.number().int().min(0).max(2000)).max(500),
     section: z.string().trim().min(1).max(5000),
     full: z.string().max(5000),
@@ -29,7 +28,6 @@ const input = z
   .refine(
     (v) =>
       v.start_sample < v.end_sample &&
-      v.end_sample <= v.duration_samples &&
       v.accepted_credits === (v.engine === "kie" ? KIE_CREDITS.replace : 0),
   );
 export const audioRange = define(

@@ -106,6 +106,7 @@ export type WorkerUpdate = {
   engines?: Record<string, EngineAvailability>;
 };
 export type Take = {
+  duration_samples?: number | null;
   take_number?: number;
   generation?: number;
   id: string;
@@ -134,6 +135,7 @@ export type Take = {
 };
 // One "Riscrivi una parte" request (migration 20261101000023).
 export type SectionAlternative = {
+  duration_samples?: number;
   path: string;
   duration: number;
   kie_task_id?: string;
