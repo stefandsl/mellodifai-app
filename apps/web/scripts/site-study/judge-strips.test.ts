@@ -16,7 +16,11 @@ import {
   judgeStrips,
   resolveCraftCli,
 } from "./judge-strips.mjs";
-import { diffLayouts, loadLayoutRef } from "./layout-diff.mjs";
+import {
+  diffLayouts,
+  formatLayoutReport,
+  loadLayoutRef,
+} from "./layout-diff.mjs";
 import {
   encodePng,
   renderStrip,
@@ -147,6 +151,35 @@ afterAll(() => {
 describe("site-study J1 layout-diff.mjs and J2 judge-strips.mjs", () => {
   const pricingRefPath = join(LAYOUT_REF_DIR, "pricing.json");
 
+  it("formats passing and failing J1 results for the combined report", () => {
+    const passing = {
+      pass: true,
+      px: 4,
+      checked: 12,
+      worstPx: 4,
+      failures: [],
+      firstSectionFailures: [],
+    };
+    expect(formatLayoutReport(passing)).toBe(
+      "PASSED: every value within 4 px (12 values, worst 4 px)",
+    );
+
+    const failure = "390 #0 Head: h differs by 10 px";
+    expect(
+      formatLayoutReport({
+        ...passing,
+        pass: false,
+        worstPx: 10,
+        failures: [failure],
+        firstSectionFailures: [failure],
+      }).split("\n"),
+    ).toEqual([
+      `FAIL ${failure}`,
+      `First failing section: ${failure}`,
+      "FAILED: 1 differences over 4 px",
+    ]);
+  });
+
   it("J1 reports the first failing section per width when later sections shift", () => {
     const { data } = loadLayoutRef(pricingRefPath);
     for (const [width, first] of [
@@ -190,6 +223,16 @@ describe("site-study J1 layout-diff.mjs and J2 judge-strips.mjs", () => {
       const measurement = field === "pageHeight" ? width : width.sections[1];
       measurement[field] += 4;
       expect(diffLayouts(reference, candidate).pass).toBe(true);
+      const path = join(makeTempDir("within-tolerance-"), "reference.json");
+      writeFileSync(path, JSON.stringify(reference));
+      const accepted = spawnSync(
+        process.execPath,
+        [LAYOUT_DIFF_SCRIPT, path, pricingRefPath],
+        { encoding: "utf8" },
+      );
+      expect(accepted.status).toBe(0);
+      expect(accepted.stdout).toContain("PASSED: every value within 4 px");
+      expect(accepted.stdout).not.toContain("First failing section");
       measurement[field] += 6;
       const result = diffLayouts(reference, candidate);
       expect(result.pass).toBe(false);
