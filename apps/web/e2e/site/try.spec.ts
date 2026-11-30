@@ -1,8 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, type Request, test } from "@playwright/test";
-import fixtures from "../../lib/site/editor-fixtures.json" with {
-  type: "json",
-};
+import fixtures from "../../lib/site/editor-fixtures";
 
 import { expectPlaybackToAdvance, observePlayback } from "./native-playback";
 

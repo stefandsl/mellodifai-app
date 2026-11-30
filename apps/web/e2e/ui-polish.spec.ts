@@ -66,6 +66,33 @@ test.beforeEach(async ({ page, baseURL }) => {
     );
 });
 
+for (const width of [390, 1024, 1440]) {
+  test(`selected recipe fits the create panel at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+    await page.goto("/create?recipe=group-chat-ballad");
+    if (width === 390)
+      await page
+        .getByRole("button", { name: "Crea", exact: true })
+        .last()
+        .click();
+    const recipe = page.getByRole("region", {
+      name: "Ballata della chat di gruppo",
+    });
+    const action = recipe.getByRole("button", { name: "Usa questo prompt" });
+    await expect(action).toBeEnabled();
+    await expect(recipe).toBeInViewport({ ratio: 1 });
+    await expect(recipe).toHaveCSS("display", "flex");
+    await expect(recipe).not.toHaveCSS("box-shadow", "none");
+    await expect(recipe).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    expect(
+      await recipe.evaluate((el) => el.scrollWidth <= el.clientWidth),
+    ).toBe(true);
+    await expect(recipe).toHaveScreenshot(`selected-recipe-${width}.png`);
+  });
+}
+
 test("mobile remake selectors and action fit", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/create");

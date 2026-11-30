@@ -1,6 +1,6 @@
 import { JobSteps } from "@/components/site/job-steps";
 import type { SiteLang } from "@/lib/site/copy";
-import type fixtures from "@/lib/site/editor-fixtures.json";
+import type fixtures from "@/lib/site/editor-fixtures";
 import { recipeStartHref } from "@/lib/site/nav";
 import type { LoadedRecipe } from "@/lib/site/recipes";
 import { SiteButtonLink, SiteHeading, SiteLink } from "@/src/site-primitives";

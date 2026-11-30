@@ -25,7 +25,7 @@ export function JobSteps({
   steps,
 }: {
   lang: SiteLang;
-  steps: Record<Step, { state: string; ms: number }>;
+  steps: Record<Step, { state: "completed" | "skipped"; ms: number }>;
 }) {
   return (
     <ol className="example-steps">
