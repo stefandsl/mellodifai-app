@@ -1,3 +1,5 @@
+@layer theme, base, astryx, components, utilities;
+@import "@astryxdesign/core/astryx.css" layer(astryx);
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";

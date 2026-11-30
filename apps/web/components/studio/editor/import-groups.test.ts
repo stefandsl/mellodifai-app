@@ -6,7 +6,7 @@ it.each(["audio-editor", "rewrite-panel"])(
   "%s separates package imports from studio imports",
   (name) => {
     const source = readFileSync(
-      resolve("components/studio/editor", `${name}.tsx`),
+      resolve(import.meta.dirname, `${name}.tsx`),
       "utf8",
     );
     const boundary = source.slice(0, source.indexOf('from "@/'));

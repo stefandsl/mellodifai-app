@@ -31,6 +31,7 @@ set +a
 pnpm test:db
 pnpm ops rotate-auth-keys.ts --env e2e
 pnpm e2e
+pnpm --filter @mellodifai/web e2e:studio
 pnpm ops stack.ts stop --env e2e --runtime native < /dev/null
 ```
 
@@ -47,6 +48,11 @@ installations; they must not be used for this lab. The application services and
 fake workers are owned by Playwright and shut down with its run. The stack itself
 is started and stopped only through stack.ts.
 
+The `e2e:studio` gate runs only `ui-polish.spec.ts` on Chromium, Firefox and
+WebKit, including the selected recipe card at 390, 1024 and 1440 pixels.
+The full studio suite runs on Chromium in `pnpm e2e`. Issue #120 tracks
+extending that suite to Firefox and WebKit.
+
 pnpm test runs workspace suites sequentially with at most four Vitest workers.
 test:db explicitly uses one worker and a 30-second integration-test budget.
 Native Windows backend creation measured 2.6-5.2 seconds per cold connection,
@@ -61,14 +67,14 @@ needs TEST_LEGACY_FILES or the owner's media directories. Legacy preview output
 uses the worker runtime temp directory, with an explicit test-directory override.
 Playwright uses the exported mdf_web and mdf_auth connections, both checked against the
 same isolated database. No worker configuration from the production stack is
-needed. A working FFmpeg on PATH and the lockfile-compatible Playwright Chromium
+needed. A working FFmpeg on PATH and lockfile-compatible Playwright browsers
 are prerequisites. Screenshot output defaults to the runtime's test-results/screens
 and can be redirected with E2E_SCREENSHOT_DIR. Credential-bearing traces stay off.
 
 ## CI
 
 .github/workflows/ci.yml uses windows-latest, a non-C runtime root, the same
-e2e environment, all seven gates, and unconditional native shutdown. It caches
+e2e environment, the gates above, and unconditional native shutdown. It caches
 only native download archives under a key containing the manifest.json hash;
 installation verifies hashes and rebuilds Auth/Storage through the pinned recipes.
 It does not use the local spike seed directory. Missing publisher downloads fail
@@ -78,4 +84,4 @@ All seven manifest publisher URLs answered HTTP 200 during Run 3. That availabil
 check is not a hosted CI execution or a new checksum verification of remote bodies.
 FFmpeg is not yet a manifest artifact: the workflow requires it on PATH and fails
 with a clear message if the runner lacks it, instead of downloading an unpinned
-binary. Playwright installs its lockfile-selected Chromium from its publisher.
+binary. Playwright installs its lockfile-selected Chromium, Firefox and WebKit.

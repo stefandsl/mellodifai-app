@@ -1,5 +1,9 @@
 "use client";
 
+import { Button as RecipeButton } from "@astryxdesign/core/Button";
+import { Heading } from "@astryxdesign/core/Heading";
+import { Text } from "@astryxdesign/core/Text";
+import { VStack } from "@astryxdesign/core/VStack";
 import type { VisualizerParams } from "@mellodifai/shared";
 import {
   ACE_GUIDANCE,
@@ -38,6 +42,7 @@ import {
   songsTotal,
 } from "@/lib/studio/engines";
 import { st, stf } from "@/lib/studio/i18n";
+import { defaultThemeSlug } from "@/src/astryx-themes";
 import {
   blocker,
   type CreateFormState,
@@ -135,7 +140,7 @@ export function payloadFor(
   };
 }
 
-function Heading() {
+function CreateHeading() {
   const lang = useLocale();
   return (
     <h2 className="flex h-10 items-center border-b border-[var(--hairline)] text-base font-medium">
@@ -319,7 +324,7 @@ export function CreatePanel({
       )}
     >
       <div className="shrink-0 px-4 pt-3">
-        <Heading />
+        <CreateHeading />
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
           <Segmented
             label={`${st(lang, "create.simple")} / ${st(lang, "create.advanced")}`}
@@ -365,26 +370,30 @@ export function CreatePanel({
 
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 pt-3 pb-4 scrollbar-thin">
         {recipe && (
-          <section
+          <VStack
+            as="section"
+            data-astryx-theme={defaultThemeSlug}
             aria-label={recipe.title[lang]}
-            className="grid justify-items-start gap-2 rounded-2xl border border-[var(--hairline)] bg-[var(--surface-1)] p-4"
+            gap={2}
+            padding={4}
+            hAlign="start"
+            className="rounded-2xl bg-[var(--surface-glass)] ring-1 ring-[var(--hairline)]"
           >
-            <h3 className="text-base font-semibold text-[var(--fg)]">
+            <Heading level={3} weight="semibold">
               {recipe.title[lang]}
-            </h3>
-            <p className="text-sm leading-relaxed text-[var(--fg-muted)]">
+            </Heading>
+            <Text as="p" size="sm" color="secondary">
               {recipe.summary[lang]}
-            </p>
-            <Button
-              type="button"
-              disabled={!ready}
+            </Text>
+            <RecipeButton
+              label={lang === "it" ? "Usa questo prompt" : "Use this prompt"}
+              variant="primary"
+              isDisabled={!ready}
               onClick={() =>
                 form.set({ mode: "simple", prompt: recipe.summary[lang] })
               }
-            >
-              {lang === "it" ? "Usa questo prompt" : "Use this prompt"}
-            </Button>
-          </section>
+            />
+          </VStack>
         )}
         <RemakeCard />
         {form.mode === "simple" ? (
