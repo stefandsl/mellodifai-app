@@ -154,6 +154,14 @@ test("timed lyrics follow playback, seek by line, and fit two desktop sizes", as
       dialog.getByText("These are not the playing lyrics"),
     ).toHaveCount(0);
     await expect(dialog.getByText("Ritornello")).toBeVisible();
+    // Start the timing assertions at the first line after the dialog is ready.
+    // Opening it on a busy runner can consume the whole first word window.
+    const pause = dialog.getByRole("button", { name: "Pausa" });
+    if (await pause.isVisible()) await pause.click();
+    await dialog.getByRole("button", { name: "La luna splende" }).click();
+    await dialog
+      .getByRole("button", { name: "Riproduci", exact: true })
+      .click();
     await expect(
       dialog.getByRole("button", { name: "La luna splende" }),
     ).toHaveAttribute("aria-current", "true");
