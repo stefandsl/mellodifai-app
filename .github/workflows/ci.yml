@@ -123,7 +123,7 @@ jobs:
       - run: pnpm test:db
       - run: pnpm ops rotate-auth-keys.ts --env e2e
       - run: pnpm e2e
-      - name: Studio visual checks on Chromium, Firefox and WebKit
+      - name: Studio visual checks on Firefox and WebKit
         run: pnpm --filter @mellodifai/web e2e:studio
       # Postgres logs no statements and the supervisor redacts its own lines; the
       # other service logs can hold tokens and are never printed.
