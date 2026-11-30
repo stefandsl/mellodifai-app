@@ -357,7 +357,9 @@ export function RewritePanel({
     };
   }, [takeKey]);
 
-  const duration = loaded?.duration ?? 0;
+  const storedFrames = take?.durationSamples;
+  const duration =
+    storedFrames != null ? storedFrames / 48000 : (loaded?.duration ?? 0);
   const lyrics = take?.lyrics ?? clip.lyrics;
   const timed = useMemo(
     () => timedLyrics(lyrics, take?.timing ?? null),
@@ -402,6 +404,8 @@ export function RewritePanel({
   }, [linesKey]);
   const max = Math.floor(maxSection(duration) * 10) / 10;
   const sectionLyrics = text.trim() || (!lines.length ? "[Instrumental]" : "");
+  const canRequest =
+    storedFrames != null && !problem && Boolean(sectionLyrics) && busy === null;
   const full = replaceSection(lyrics, lines, text);
   const busyEdit = active || busy !== null;
 
@@ -448,7 +452,7 @@ export function RewritePanel({
   };
 
   const request = async () => {
-    if (!take || problem || !sectionLyrics) return;
+    if (!take || !canRequest) return;
     setConfirm(false);
     setBusy("request");
     audition.stop();
@@ -703,14 +707,16 @@ export function RewritePanel({
             problem ? "text-[var(--danger)]" : "text-[var(--fg-muted)]",
           )}
         >
-          {problemText ??
-            (chosenEngine === "kie"
-              ? lang === "it"
-                ? `Cloud · massimo ${max} s`
-                : `Cloud · up to ${max} s`
-              : lang === "it"
-                ? "Locale · 0 crediti"
-                : "Local · 0 credits")}
+          {storedFrames == null
+            ? st(lang, "rw.measuring")
+            : (problemText ??
+              (chosenEngine === "kie"
+                ? lang === "it"
+                  ? `Cloud · massimo ${max} s`
+                  : `Cloud · up to ${max} s`
+                : lang === "it"
+                  ? "Locale · 0 crediti"
+                  : "Local · 0 credits"))}
         </p>
       </section>
 
@@ -843,7 +849,7 @@ export function RewritePanel({
           </p>
           <button
             type="button"
-            disabled={Boolean(problem) || !sectionLyrics || busy !== null}
+            disabled={!canRequest}
             onClick={() => setConfirm(true)}
             className={cn(
               PILL,
@@ -892,7 +898,7 @@ export function RewritePanel({
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              disabled={busy !== null}
+              disabled={!canRequest}
               onClick={() => setConfirm(true)}
               className={cn(PILL, "bg-cta text-white hover:brightness-110")}
             >
@@ -993,7 +999,7 @@ export function RewritePanel({
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              disabled={busy !== null}
+              disabled={!canRequest}
               onClick={() => setConfirm(true)}
               className={cn(
                 PILL,
@@ -1057,7 +1063,7 @@ export function RewritePanel({
             </DialogClose>
             <button
               type="button"
-              disabled={(chosenEngine === "kie" && low) || busy !== null}
+              disabled={!canRequest || (chosenEngine === "kie" && low)}
               onClick={() => void request()}
               className="inline-flex h-9 items-center gap-2 rounded-full bg-cta px-4 text-[13px] font-medium text-white outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] disabled:opacity-55"
             >

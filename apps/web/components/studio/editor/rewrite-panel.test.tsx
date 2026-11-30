@@ -86,12 +86,16 @@ const clip = {
   takes: [{ id: "t1", number: 1, audioUrl: "/media/t1.mp3", scores: null }],
 } as unknown as Clip;
 
-function data(edit: SectionEditView | null = null): RewriteData {
+function data(
+  edit: SectionEditView | null = null,
+  durationSamples: number | null = 60 * 48000,
+): RewriteData {
   return {
     takes: [
       {
         id: "t1",
         number: 1,
+        durationSamples,
         audioUrl: "/media/t1.mp3",
         lyrics: LYRICS,
         timing: TIMING,
@@ -139,6 +143,29 @@ beforeEach(() => {
 });
 
 describe("Riscrivi una parte", () => {
+  it("waits for the stored take length even when the waveform has loaded", async () => {
+    const panel = (value: RewriteData) => (
+      <LocaleProvider value="it">
+        <RewritePanel clip={clip} data={value} />
+      </LocaleProvider>
+    );
+    const view = render(panel(data(null, null)));
+    await screen.findByRole("img", { name: /Forma d'onda/u });
+    await waitFor(() =>
+      expect(field("Testo della parte")).toHaveValue(
+        "Sono le nove, ho già l'aria stanca\nla prima mail e la voglia mi manca",
+      ),
+    );
+    const submit = screen.getByRole("button", { name: "Ricrea la parte" });
+    expect(submit).toBeDisabled();
+    expect(
+      screen.getByText("Misurazione della durata in corso."),
+    ).toBeVisible();
+    view.rerender(panel(data()));
+    expect(submit).toBeEnabled();
+    expect(screen.queryByText("Misurazione della durata in corso.")).toBeNull();
+  });
+
   it("starts on the first sung line, lights the lines of the part and puts them in the box", async () => {
     await open();
     expect(field("Da")).toHaveValue("0:04.5");
