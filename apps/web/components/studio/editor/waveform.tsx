@@ -190,6 +190,7 @@ export function Waveform({
     >
       <canvas
         ref={canvas}
+        data-duration-samples={Math.round(duration * 48000)}
         role="img"
         aria-label={st(lang, "edit.waveform")}
         onPointerDown={(event) => {

@@ -38,6 +38,7 @@ import { refreshBalance } from "./stages/generate-song.js";
 import { songlessStages, stages } from "./stages/index.js";
 import { ENGINE_ROOT } from "./stages/utils.js";
 import { SupabaseStorage } from "./storage.js";
+import { measureMissingTakes } from "./take-durations.js";
 import { WorkspaceFactory } from "./workspace.js";
 
 // Runs refresh now and every ten minutes, never two at once; the returned function stops it.
@@ -249,6 +250,21 @@ async function main() {
     report,
   });
   const publishing = publishingOn();
+  const workspace = new WorkspaceFactory();
+  const storage = new SupabaseStorage(client);
+  const owner = secrets.values.WORKER_OWNER_ID;
+  const stopMeasurements = startPeriodicRefresh(() =>
+    measureMissingTakes({
+      client,
+      db,
+      engine,
+      workspace,
+      storage,
+      signal: balanceAbort.signal,
+      ...(owner ? { owner } : {}),
+      report,
+    }),
+  );
   const loop = new WorkerLoop({
     db,
     workerId,
@@ -256,9 +272,9 @@ async function main() {
     fakeStages: withPublishingGate(fakeStages, publishing),
     songless: songlessStages,
     fakeSongless,
-    workspace: new WorkspaceFactory(),
+    workspace,
     engine,
-    storage: new SupabaseStorage(client),
+    storage,
     secrets,
     groqLedger: () => serviceLedger(client, null, "groq", ""),
     kieLedger: () => serviceLedger(client, null, "kie", ""),
@@ -300,14 +316,18 @@ async function main() {
         stopScheduler();
         stopPublishing();
         balanceAbort.abort();
-        await Promise.all([loop.stop(), stopBalance()]);
+        await Promise.all([loop.stop(), stopBalance(), stopMeasurements()]);
         await stopLocal();
       },
       forceStop: async () => {
         stopScheduler();
         stopPublishing();
         balanceAbort.abort();
-        await Promise.all([loop.forceStop(), stopBalance()]);
+        await Promise.all([
+          loop.forceStop(),
+          stopBalance(),
+          stopMeasurements(),
+        ]);
         await stopLocal();
       },
     },
@@ -321,7 +341,7 @@ async function main() {
     stopScheduler();
     stopPublishing();
     balanceAbort.abort();
-    await stopBalance();
+    await Promise.all([stopBalance(), stopMeasurements()]);
     await stopLocal();
     removeSignals();
   }

@@ -370,29 +370,32 @@ export function CreatePanel({
 
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 pt-3 pb-4 scrollbar-thin">
         {recipe && (
-          <VStack
-            as="section"
-            data-astryx-theme={defaultThemeSlug}
-            aria-label={recipe.title[lang]}
-            gap={2}
-            padding={4}
-            hAlign="start"
-            className="rounded-2xl bg-[var(--surface-glass)] ring-1 ring-[var(--hairline)]"
-          >
-            <Heading level={3} weight="semibold">
-              {recipe.title[lang]}
-            </Heading>
-            <Text as="p" size="sm" color="secondary">
-              {recipe.summary[lang]}
-            </Text>
-            <RecipeButton
-              label={lang === "it" ? "Usa questo prompt" : "Use this prompt"}
-              variant="primary"
-              isDisabled={!ready}
-              onClick={() =>
-                form.set({ mode: "simple", prompt: recipe.summary[lang] })
-              }
-            />
+          <VStack className="recipe-panel">
+            <link rel="stylesheet" href="/studio-assets/range.css" />
+            <VStack
+              as="section"
+              data-astryx-theme={defaultThemeSlug}
+              aria-label={recipe.title[lang]}
+              gap={2}
+              padding={4}
+              hAlign="start"
+              className="rounded-2xl bg-[var(--surface-glass)] ring-1 ring-[var(--hairline)]"
+            >
+              <Heading level={3} weight="semibold">
+                {recipe.title[lang]}
+              </Heading>
+              <Text as="p" size="sm" color="secondary">
+                {recipe.summary[lang]}
+              </Text>
+              <RecipeButton
+                label={lang === "it" ? "Usa questo prompt" : "Use this prompt"}
+                variant="primary"
+                isDisabled={!ready}
+                onClick={() =>
+                  form.set({ mode: "simple", prompt: recipe.summary[lang] })
+                }
+              />
+            </VStack>
           </VStack>
         )}
         <RemakeCard />

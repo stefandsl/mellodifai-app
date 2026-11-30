@@ -106,6 +106,7 @@ export type WorkerUpdate = {
   engines?: Record<string, EngineAvailability>;
 };
 export type Take = {
+  duration_samples?: number | null;
   take_number?: number;
   generation?: number;
   id: string;
@@ -134,6 +135,7 @@ export type Take = {
 };
 // One "Riscrivi una parte" request (migration 20261101000023).
 export type SectionAlternative = {
+  duration_samples?: number;
   path: string;
   duration: number;
   kie_task_id?: string;
@@ -146,6 +148,8 @@ export type SectionEdit = {
   version_id: string;
   take_id: string;
   engine: "kie" | "ace-step";
+  start_sample?: number | null;
+  end_sample?: number | null;
   start_s: number;
   end_s: number;
   duration_s: number;
@@ -505,8 +509,12 @@ export class SupabaseDb implements Db {
     // numeric columns arrive as strings.
     return {
       ...row,
-      start_s: Number(row.start_s),
-      end_s: Number(row.end_s),
+      start_s:
+        row.start_sample == null
+          ? Number(row.start_s)
+          : row.start_sample / 48000,
+      end_s:
+        row.end_sample == null ? Number(row.end_s) : row.end_sample / 48000,
       duration_s: Number(row.duration_s),
     };
   }

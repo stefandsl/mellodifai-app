@@ -83,6 +83,7 @@ for (const width of [390, 1024, 1440]) {
     const action = recipe.getByRole("button", { name: "Usa questo prompt" });
     await expect(action).toBeEnabled();
     await expect(recipe).toBeInViewport({ ratio: 1 });
+    await expect(recipe).toHaveCSS("display", "flex");
     await expect(recipe).not.toHaveCSS("box-shadow", "none");
     await expect(recipe).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     expect(

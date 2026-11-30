@@ -103,6 +103,11 @@ const wrappers: Record<string, [string, string[], string?]> = {
     ["p_version", "p_take"],
     "job_id",
   ],
+  audio_range_regenerate: [
+    "audio_range_regenerate",
+    ["p_version", "p_range"],
+    "edit_id",
+  ],
   request_section_edit: [
     "section_edit_request",
     [
@@ -173,6 +178,7 @@ export async function opsRpc(
   client: SupabaseClient,
   name: string,
   params: Record<string, unknown>,
+  opts?: { realCaps?: boolean },
 ): Promise<{
   // biome-ignore lint/suspicious/noExplicitAny: the legacy assertions read arbitrary result fields
   data: any;
@@ -213,6 +219,7 @@ export async function opsRpc(
     { userId: session.user.id, sessionId: claims.session_id },
     entry[0],
     entry[1].map((key) => input[key] ?? null),
+    opts,
   );
   if (!result.ok)
     return {

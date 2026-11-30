@@ -344,6 +344,7 @@ async function seed(): Promise<Seeded> {
             generation: 1,
             take_number: n,
             audio_preview_path: path,
+            duration_samples: ((audio.length - 44) / 2) * 6,
             cover_path: coverPath,
             lyric_timing: TIMING,
           })
@@ -1089,6 +1090,7 @@ test.describe("F1 requests", () => {
             generation: 1,
             take_number: n,
             audio_preview_path: path,
+            duration_samples: ((audio.length - 44) / 2) * 6,
             lyric_timing: TIMING,
           })
           .select("id")

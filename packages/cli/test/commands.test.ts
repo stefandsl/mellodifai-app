@@ -64,6 +64,7 @@ it.each([
   ["create", "/api/v1/songs", "POST"],
   ["approve", "/api/v1/songs/version/lyrics/approve", "POST"],
   ["regenerate", "/api/v1/songs/version/generate", "POST"],
+  ["regenerate-range", "/api/v1/songs/version/ranges/regenerate", "POST"],
   ["video", "/api/v1/songs/version/video", "POST"],
 ])("routes %s to the existing HTTP API", async (command, path, method) => {
   const fetcher = vi
@@ -76,6 +77,7 @@ it.each([
       command,
       ...(command === "approve" ||
       command === "regenerate" ||
+      command === "regenerate-range" ||
       command === "video"
         ? ["version"]
         : []),

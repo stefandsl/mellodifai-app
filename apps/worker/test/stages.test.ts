@@ -1102,7 +1102,12 @@ describe("round 2 hardening", () => {
     const original = ctx.engine.withWorkspace.bind(ctx.engine);
     vi.spyOn(ctx.engine, "withWorkspace").mockImplementation((...args) => {
       const e = original(...args);
-      vi.spyOn(e, "run").mockRejectedValue(new Error("balance unavailable"));
+      const run = e.run.bind(e);
+      vi.spyOn(e, "run").mockImplementation((cmd, args, opts) => {
+        if (args.includes("credit"))
+          return Promise.reject(new Error("balance unavailable"));
+        return run(cmd, args, opts);
+      });
       return e;
     });
     expect((await stages.generate_song?.(ctx))?.versionStatus).toBe(
@@ -2708,7 +2713,7 @@ describe("exact stage subprocess contracts", () => {
         ...[1, 2].map((n) =>
           command("node", ["tools/kie.mjs", "lyrics-ts", "fr", String(n)]),
         ),
-        ...[1, 2].map((n) =>
+        ...[1, 2].flatMap((n) => [
           command("ffmpeg", [
             "-y",
             "-i",
@@ -2719,7 +2724,24 @@ describe("exact stage subprocess contracts", () => {
             "mp3",
             out(`take-${n}-preview.part.mp3`),
           ]),
-        ),
+          command(
+            "ffmpeg",
+            [
+              "-nostdin",
+              "-hide_banner",
+              "-nostats",
+              "-i",
+              out(`take-${n}.mp3`),
+              "-vn",
+              "-af",
+              "aresample=48000,astats=measure_perchannel=none:measure_overall=Number_of_samples",
+              "-f",
+              "null",
+              "-",
+            ],
+            ctx.ws.outDir,
+          ),
+        ]),
         command("node", ["tools/kie.mjs", "credit"]),
       ],
       timing: [
