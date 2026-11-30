@@ -27,7 +27,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
-
 import { useLocale } from "@/components/locale-provider";
 import {
   DropdownMenu,
@@ -44,6 +43,7 @@ import {
 import { openStems } from "@/lib/studio/audio-tools";
 import { type Clip, isGenerating, needsAction } from "@/lib/studio/clips";
 import { st, stf } from "@/lib/studio/i18n";
+import { refreshStudio } from "@/lib/studio/refresh";
 import { reusePrompt } from "@/lib/studio/reuse-prompt";
 import { canRewrite, rewriteHref } from "@/lib/studio/rewrite";
 import { canEdit, canSeparate, editorHref } from "@/lib/studio/stems";
@@ -402,7 +402,7 @@ export function MoreMenu({
           <DropdownMenuItem
             onClick={() =>
               void trashSongs([clip.id], lang, {
-                refresh: router.refresh,
+                refresh: refreshStudio,
                 onMoved,
               })
             }
@@ -485,12 +485,11 @@ function RestoreButton({
   onMoved?: (ids: string[]) => void;
 }) {
   const lang = useLocale();
-  const router = useRouter();
   return (
     <button
       type="button"
       onClick={() =>
-        void restoreSongs([clip.id], lang, { refresh: router.refresh, onMoved })
+        void restoreSongs([clip.id], lang, { refresh: refreshStudio, onMoved })
       }
       className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[var(--surface-2)] px-3 text-[13px] outline-none hover:bg-[color-mix(in_oklab,var(--surface-2),var(--fg)_10%)] focus-visible:ring-2 focus-visible:ring-[var(--brand)]"
     >

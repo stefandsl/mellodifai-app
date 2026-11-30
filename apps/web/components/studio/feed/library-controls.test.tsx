@@ -27,6 +27,7 @@ vi.mock("@/app/actions/library", () => ({
   trashVersions: mock.trashVersions,
   restoreVersions: mock.restoreVersions,
 }));
+vi.mock("@/lib/studio/refresh", () => ({ refreshStudio: mock.refresh }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: mock.refresh }),
 }));

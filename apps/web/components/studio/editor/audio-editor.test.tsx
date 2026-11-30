@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { LocaleProvider } from "@/components/locale-provider";
+import { encodeWav } from "@/lib/studio/audio-edit";
 import type { Clip } from "@/lib/studio/clips";
 import { usePlayer } from "@/store/player";
 import { AudioEditor } from "./audio-editor";
@@ -66,6 +67,13 @@ function buffer() {
 }
 
 class FakeContext {
+  createBuffer(count: number, length: number, sampleRate: number) {
+    const channels = Array.from(
+      { length: count },
+      () => new Float32Array(length),
+    );
+    return { sampleRate, getChannelData: (i: number) => channels[i] };
+  }
   currentTime = 0;
   destination = {};
   decodeAudioData = vi.fn(async () => buffer());
@@ -142,6 +150,60 @@ async function setField(name: string, text: string) {
 }
 
 describe("audio editor", () => {
+  it.each([true, false])(
+    "exports identical trimmed PCM bytes with Web Audio available: %s",
+    async (available) => {
+      const rate = 8000;
+      const samples = Float32Array.from({ length: rate * 2 }, (_, i) =>
+        Math.sin(i / 9),
+      );
+      const input = encodeWav([samples], rate);
+      const expected = encodeWav([samples.slice(rate)], rate);
+      vi.stubGlobal("AudioContext", available ? FakeContext : undefined);
+      vi.mocked(fetch).mockResolvedValueOnce(
+        new Response(Uint8Array.from(input)),
+      );
+      const downloaded = Promise.withResolvers<Blob>();
+      vi.stubGlobal(
+        "URL",
+        class extends URL {
+          static createObjectURL(blob: Blob) {
+            downloaded.resolve(blob);
+            return "blob:export";
+          }
+          static revokeObjectURL() {}
+        },
+      );
+      const click = vi
+        .spyOn(HTMLAnchorElement.prototype, "click")
+        .mockImplementation(() => {});
+      try {
+        await open();
+        const preview = screen.getByRole("button", {
+          name: "Ascolta la modifica",
+        });
+        if (available) expect(preview).toBeEnabled();
+        else expect(preview).toBeDisabled();
+        await setField("Inizio", "1");
+        await userEvent.click(
+          screen.getByRole("button", { name: "Scarica WAV" }),
+        );
+        const file = new FileReader();
+        const finished = new Promise<void>((resolve) => {
+          file.onload = () => resolve();
+        });
+        file.readAsArrayBuffer(await downloaded.promise);
+        await finished;
+        expect(
+          Buffer.from(file.result as ArrayBuffer).equals(Buffer.from(expected)),
+        ).toBe(true);
+      } finally {
+        vi.unstubAllGlobals();
+        click.mockRestore();
+      }
+    },
+  );
+
   it("loads the chosen take and starts with the whole song", async () => {
     await open();
     expect(fetch).toHaveBeenCalledWith("https://s/t1.mp3");

@@ -8,10 +8,8 @@ import {
 } from "@mellodifai/shared";
 import { cn } from "cn";
 import { FileAudio, Link2, Loader2, Mic, Upload, X } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useId, useRef, useState } from "react";
 import { toast } from "sonner";
-
 import { importSong } from "@/app/actions/songs-from-songs";
 import { useLocale } from "@/components/locale-provider";
 import {
@@ -31,6 +29,7 @@ import {
   uploadedAudioUrl,
 } from "@/lib/studio/audio-files";
 import { st, stf } from "@/lib/studio/i18n";
+import { refreshStudio } from "@/lib/studio/refresh";
 import { LICENCE_LABEL } from "@/lib/studio/song-source";
 import { sunoLink } from "@/lib/studio/suno-link";
 import { useTranscription } from "@/lib/studio/use-transcription";
@@ -230,7 +229,6 @@ function ItemCard({
 // check title, style, lyrics and licence, and each becomes a song of the library.
 export function ImportDialog() {
   const lang = useLocale();
-  const router = useRouter();
   const open = useImportDialog((s) => s.open);
   const hide = useImportDialog((s) => s.hide);
   const [items, setItems] = useState<ImportItem[]>([]);
@@ -381,7 +379,7 @@ export function ImportDialog() {
           ? st(lang, "imp.done")
           : stf(lang, "imp.doneMany", { n: String(done) }),
       );
-      router.refresh();
+      refreshStudio();
     }
     if (left.length === 0) {
       setItems([]);

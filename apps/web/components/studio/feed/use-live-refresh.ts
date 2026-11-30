@@ -1,10 +1,9 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useEffect, useEffectEvent, useRef } from "react";
-
 import { jobsWatch, versionsWatch } from "@/lib/live/cursors";
 import { checkNow, IDLE_MS, watch } from "@/lib/live/poller";
+import { refreshStudio } from "@/lib/studio/refresh";
 import { createClient } from "@/lib/supabase/browser";
 
 type LiveTable = "versions" | "jobs";
@@ -44,8 +43,7 @@ export function useLiveRefresh(
   revision: unknown,
   tables: LiveTable[] = ["versions", "jobs"],
 ) {
-  const router = useRouter();
-  const refresh = useEffectEvent(() => router.refresh());
+  const refresh = useEffectEvent(() => refreshStudio());
   const key = tables.join(",");
   useEffect(() => {
     const supabase = createClient();

@@ -10,6 +10,67 @@ import {
 import { usePlayer } from "@/store/player";
 
 const cache = new Map<string, Color[]>();
+// A CSS farthest-corner ellipse has radii sqrt(2) times the distances to
+// the farther edges. In relative coordinates the same tile fits any viewport.
+function karaokeMesh(
+  colors: string[],
+  base: string,
+): HTMLCanvasElement | undefined {
+  const tile = document.createElement("canvas");
+  tile.width = tile.height = 512;
+  const ctx = tile.getContext("2d", { alpha: false });
+  if (!ctx) return;
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, tile.width, tile.height);
+  const stops = [
+    [0.16, 0.2, 0.56],
+    [0.84, 0.15, 0.57],
+    [0.45, 0.9, 0.62],
+  ] as const;
+  for (const [index, [x, y, end]] of Array.from(stops.entries()).reverse()) {
+    const color = colors[index];
+    if (!color) return;
+    ctx.setTransform(
+      tile.width * Math.SQRT2 * Math.max(x, 1 - x),
+      0,
+      0,
+      tile.height * Math.SQRT2 * Math.max(y, 1 - y),
+      tile.width * x,
+      tile.height * y,
+    );
+    const gradient = ctx.createRadialGradient(0, 0, 0, 0, 0, end);
+    gradient.addColorStop(0, color);
+    gradient.addColorStop(1, color.replace(")", " / 0)"));
+    ctx.fillStyle = gradient;
+    ctx.fillRect(-2, -2, 4, 4);
+  }
+  return tile;
+}
+
+// Keep the CSS ease-in-out curve but group samples that differ by less than
+// one output channel level. Software compositors can skip those full-screen paints.
+function meshEasing(colors: Color[], base: Color): string {
+  const distance = Math.max(
+    ...colors.flatMap((color) =>
+      color.map((value, i) => Math.abs(value - base[i])),
+    ),
+  );
+  const levels = Math.max(1, Math.ceil(0.35 * distance));
+  const stops: string[] = [];
+  let start = 0;
+  let level = 0;
+  for (let i = 1; i <= 512; i++) {
+    const t = i / 512;
+    const next = Math.round(levels * t * t * (3 - 2 * t));
+    if (next === level) continue;
+    // x and y of cubic-bezier(.42, 0, .58, 1) at the same parameter.
+    const end = 100 * (3 * (1 - t) * t * (0.42 * (1 - t) + 0.58 * t) + t ** 3);
+    stops.push(`${level / levels} ${start}% ${end}%`);
+    level = next;
+    start = end;
+  }
+  return `linear(${stops.join(",")}, 1 ${start}% 100%)`;
+}
 const fallback: Color[] = [
   [94, 42, 64],
   [35, 67, 101],
@@ -44,6 +105,7 @@ export function useGlass() {
 }
 
 export function AmbientBackdrop() {
+  const showLyrics = usePlayer((state) => state.showLyrics);
   const track = usePlayer((state) => state.queue[state.index]);
   const { enabled } = useGlass();
   const [layers, setLayers] = useState<{
@@ -124,12 +186,30 @@ export function AmbientBackdrop() {
 
   useEffect(() => {
     if (!enabled) return;
-    const colors = palette.map((color) => colorCss(guardColor(color, light)));
+    const guarded = palette.map((color) => guardColor(color, light));
+    const colors = guarded.map(colorCss);
     const root = document.documentElement;
     colors.forEach((color, index) => {
       root.style.setProperty(`--ambient-${index + 1}`, color);
     });
-  }, [enabled, palette, light]);
+    if (!showLyrics) return;
+    const base: Color = light ? [246, 244, 241] : [16, 16, 18];
+    const mesh = karaokeMesh(colors, colorCss(base));
+    let active = true;
+    let url: string | undefined;
+    mesh?.toBlob((blob) => {
+      if (!active || !blob) return;
+      url = URL.createObjectURL(blob);
+      root.style.setProperty("--karaoke-mesh", `url("${url}")`);
+      root.style.setProperty("--karaoke-easing", meshEasing(guarded, base));
+    });
+    return () => {
+      active = false;
+      if (url) URL.revokeObjectURL(url);
+      root.style.removeProperty("--karaoke-mesh");
+      root.style.removeProperty("--karaoke-easing");
+    };
+  }, [enabled, palette, light, showLyrics]);
 
   useEffect(() => {
     if (!enabled) return;

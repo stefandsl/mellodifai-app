@@ -98,10 +98,36 @@ function Editor({ clip, url }: { clip: Clip; url: string }) {
         if (!response.ok) throw new Error(String(response.status));
         const bytes = await response.arrayBuffer();
         if (!alive) return;
-        let decoded: Omit<Loaded, "peaks">;
-        if (typeof AudioContext === "function") {
+        if (typeof AudioContext === "function")
           context.current ??= new AudioContext();
-          const buffer = await context.current.decodeAudioData(bytes);
+        const ctx = context.current;
+        let pcm: ReturnType<typeof readPcm16Wav> | undefined;
+        try {
+          pcm = readPcm16Wav(bytes);
+        } catch (error) {
+          if (!ctx) throw error;
+        }
+        let decoded: Omit<Loaded, "peaks">;
+        if (pcm) {
+          // Edit the original samples in both modes. Only preview needs a device buffer.
+          decoded = pcm;
+          if (ctx) {
+            try {
+              const buffer = ctx.createBuffer(
+                pcm.channels.length,
+                pcm.channels[0]?.length ?? 0,
+                pcm.sampleRate,
+              );
+              for (const [index, channel] of pcm.channels.entries())
+                buffer.getChannelData(index).set(channel);
+              decoded.buffer = buffer;
+            } catch {
+              // Some devices only accept a narrower range of preview sample rates.
+              decoded.buffer = await ctx.decodeAudioData(bytes);
+            }
+          }
+        } else if (ctx) {
+          const buffer = await ctx.decodeAudioData(bytes);
           decoded = {
             buffer,
             duration: buffer.duration,
@@ -111,7 +137,7 @@ function Editor({ clip, url }: { clip: Clip; url: string }) {
             ),
           };
         } else {
-          decoded = readPcm16Wav(bytes);
+          throw new Error("Audio decoder unavailable");
         }
         if (!alive) return;
         setLoaded({ ...decoded, peaks: computePeaks(decoded.channels, PEAKS) });

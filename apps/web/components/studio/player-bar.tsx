@@ -187,6 +187,7 @@ export function PlayerBar() {
   const path = track?.audioUrl;
   const [signed, setSigned] = useState<{ path: string; url: string }>();
   const privateMedia = path?.startsWith("/media/");
+  const resume = useRef<{ url: string; at: number } | null>(null);
   const source = privateMedia
     ? signed && signed.path === path
       ? signed.url
@@ -197,17 +198,38 @@ export function PlayerBar() {
     const controller = new AbortController();
     // Resolve the authenticated redirect in the browser. A native media decoder
     // can read the signed file even when it has no access to the session cookie.
-    void fetch(path, { method: "HEAD", signal: controller.signal })
-      .then((response) => {
+    let timer: ReturnType<typeof setTimeout>;
+    let previous: string | undefined;
+    async function resolveMedia(mediaPath: string) {
+      try {
+        const response = await fetch(mediaPath, {
+          method: "HEAD",
+          cache: "no-store",
+          signal: controller.signal,
+        });
         if (!response.ok) throw new Error("Audio unavailable");
-        if (!controller.signal.aborted) setSigned({ path, url: response.url });
-      })
-      .catch(() => {
         if (controller.signal.aborted) return;
-        usePlayer.getState().set({ playing: false });
-        toast.error(st(lang, "player.loadFailed"), { id: "player-load" });
-      });
-    return () => controller.abort();
+        const el = audio.current;
+        if (previous && previous !== response.url && el?.src === previous)
+          resume.current = { url: response.url, at: el.currentTime };
+        previous = response.url;
+        setSigned({ path: mediaPath, url: response.url });
+        timer = setTimeout(() => void resolveMedia(mediaPath), 50 * 60_000);
+      } catch {
+        if (controller.signal.aborted) return;
+        if (!previous) {
+          usePlayer.getState().set({ playing: false });
+          toast.error(st(lang, "player.loadFailed"), { id: "player-load" });
+        }
+        timer = setTimeout(() => void resolveMedia(mediaPath), 60_000);
+      }
+    }
+    void resolveMedia(path);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+      resume.current = null;
+    };
   }, [path, privateMedia, lang]);
   // Counts a play once 30 s of this track were heard; a failed count is not worth a message.
   const plays = useRef<ReturnType<typeof createPlayCounter>>(null);
@@ -298,9 +320,13 @@ export function PlayerBar() {
             if (track?.reaction)
               plays.current?.tick(track.id, event.currentTarget.currentTime);
           }}
-          onLoadedMetadata={(event) =>
-            p.set({ duration: event.currentTarget.duration })
-          }
+          onLoadedMetadata={({ currentTarget }) => {
+            if (resume.current?.url === currentTarget.src) {
+              currentTarget.currentTime = resume.current.at;
+              resume.current = null;
+            }
+            p.set({ duration: currentTarget.duration });
+          }}
           onEnded={() => {
             plays.current?.reset();
             p.ended();
