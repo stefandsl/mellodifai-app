@@ -834,6 +834,7 @@ describe("public site vanilla islands on built static HTML", () => {
   });
 
   it("kind stage: desktop scroll drives all 7 kinds without per-frame layout reads, pauses when hidden, and ignores scroll on mobile", () => {
+    vi.useFakeTimers();
     let desktopMatches = true;
     const mqListeners: ((e: MediaQueryListEvent) => void)[] = [];
     vi.stubGlobal(
@@ -993,6 +994,7 @@ describe("public site vanilla islands on built static HTML", () => {
       expect(body?.getAttribute("data-kind-active")).toBe("4");
       expect(lineEl?.hasAttribute("aria-live")).toBe(false);
       flushRaf();
+      vi.advanceTimersByTime(100);
       expect(statusEl?.textContent).toBe(
         `${titleEl?.textContent}: ${lineEl?.textContent}`,
       );
@@ -1008,6 +1010,7 @@ describe("public site vanilla islands on built static HTML", () => {
   });
 
   it("kind stage: desktop sticky click scrolls to step and keeps choice after 40 px scroll, announces via SSR status region only on click/key, observes only track and sticky, and reads header token", () => {
+    vi.useFakeTimers();
     let reducedMotion = false;
     vi.stubGlobal(
       "matchMedia",
@@ -1140,10 +1143,13 @@ describe("public site vanilla islands on built static HTML", () => {
       const kind5Announcement = `${titleEl?.textContent}: ${lineEl?.textContent}`;
       expect(statusEl?.textContent).toBe("");
       flushRaf();
+      vi.advanceTimersByTime(99);
+      expect(statusEl?.textContent).toBe("");
+      vi.advanceTimersByTime(1);
       expect(statusEl?.textContent).toBe(kind5Announcement);
       btn5?.click();
       expect(statusEl?.textContent).toBe("");
-      flushRaf();
+      vi.advanceTimersByTime(100);
       expect(statusEl?.textContent).toBe(kind5Announcement);
 
       setScrollY(window.scrollY + 40);
@@ -1174,6 +1180,7 @@ describe("public site vanilla islands on built static HTML", () => {
       expect(body?.getAttribute("data-kind-active")).toBe("2");
       expect(lineEl?.hasAttribute("aria-live")).toBe(false);
       flushRaf();
+      vi.advanceTimersByTime(100);
       expect(statusEl?.textContent).toBe(
         `${titleEl?.textContent}: ${lineEl?.textContent}`,
       );

@@ -30,7 +30,11 @@ import {
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { diffLayouts, loadLayoutRef } from "./layout-diff.mjs";
+import {
+  diffLayouts,
+  formatLayoutReport,
+  loadLayoutRef,
+} from "./layout-diff.mjs";
 import {
   defaultRefPathForSlug,
   measurePage,
@@ -438,14 +442,7 @@ if (isMain) {
         lang,
       });
       console.log(`=== J1 numeric (${res.slug} ${res.route}) ===`);
-      for (const msg of res.j1.failures) {
-        console.log(`FAIL ${msg}`);
-      }
-      console.log(
-        res.j1.pass
-          ? `PASSED: every value within ${res.j1.px} px (${res.j1.checked} values, worst ${res.j1.worstPx} px)`
-          : `FAILED: ${res.j1.failures.length} differences over ${res.j1.px} px`,
-      );
+      console.log(formatLayoutReport(res.j1));
       console.log(`=== J2 strips (${res.slug} ${res.route}) ===`);
       console.log(formatStripReport(res.j2));
       process.exit(res.pass ? 0 : 1);

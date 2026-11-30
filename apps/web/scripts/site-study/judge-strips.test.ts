@@ -147,6 +147,40 @@ afterAll(() => {
 describe("site-study J1 layout-diff.mjs and J2 judge-strips.mjs", () => {
   const pricingRefPath = join(LAYOUT_REF_DIR, "pricing.json");
 
+  it("J1 reports the first failing section per width when later sections shift", () => {
+    const { data } = loadLayoutRef(pricingRefPath);
+    for (const [width, first] of [
+      ["390", 0],
+      ["1440", 1],
+    ] as const) {
+      const measurement = data.widths[width];
+      measurement.pageHeight += 10;
+      measurement.sections[first].h += 10;
+      for (const section of measurement.sections.slice(first + 1)) {
+        section.y += 10;
+      }
+    }
+    const path = join(makeTempDir("cascade-"), "candidate.json");
+    writeFileSync(path, JSON.stringify(data));
+    const report = spawnSync(
+      process.execPath,
+      [LAYOUT_DIFF_SCRIPT, pricingRefPath, path],
+      {
+        encoding: "utf8",
+      },
+    );
+    expect(report.status).toBe(1);
+    expect(
+      report.stdout
+        .split(/\r?\n/)
+        .filter((line) => line.startsWith("First failing section")),
+    ).toEqual([
+      expect.stringContaining("390 #0 Head"),
+      expect.stringContaining("1440 #1 Plan cards"),
+    ]);
+    expect(report.stdout).toContain("FAIL 1440 #2");
+  });
+
   it.each(["y", "h", "pageHeight"])(
     "J1 accepts a 4 px difference in %s and rejects a 10 px reference shift",
     (field) => {
