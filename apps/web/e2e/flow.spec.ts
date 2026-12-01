@@ -83,7 +83,9 @@ test("admin completes the French song-to-public-video flow", async ({
     .eq("id", publication.id);
   if (metadataError) throw metadataError;
   await page.getByRole("link", { name: "Libreria", exact: true }).click();
+  await expect(page).toHaveURL(/\/library$/u);
   await page
+    .getByRole("article")
     .locator(`a[href="/projects/${projectId}?lang=fr"]`)
     .first()
     .click();

@@ -209,21 +209,44 @@ test("glass setting changes the shell and karaoke themes without layout overflow
       "style",
       /glass-e2e\.svg/u,
     );
-    let releaseCover: (() => void) | undefined;
-    const coverReady = new Promise<void>((resolve) => {
-      releaseCover = resolve;
-    });
-    let coverBlocked = false;
-    await page.route(/glass-e2e-alt\.svg/u, async (route) => {
-      coverBlocked = true;
-      await coverReady;
-      await route.continue();
+    // The card thumbnail can already be decoded. Delay the player's image
+    // preloads themselves so the transition also exercises a warm browser cache.
+    const coverGate = await page.evaluateHandle(() => {
+      const NativeImage = window.Image;
+      const gate = Promise.withResolvers<void>();
+      let waiting = false;
+      window.Image = class extends NativeImage {
+        override set src(value: string) {
+          if (value.includes("glass-e2e-alt.svg")) {
+            waiting = true;
+            void gate.promise.then(() => {
+              super.src = value;
+            });
+          } else super.src = value;
+        }
+        override get src() {
+          return super.src;
+        }
+      };
+      return {
+        waiting: () => waiting,
+        release: () => {
+          window.Image = NativeImage;
+          gate.resolve();
+        },
+      };
     });
     const oldLayer = await page.locator(".ambient-enter").elementHandle();
     await page.getByRole("button", { name: `Riproduci: ${nextTitle}` }).click();
     try {
-      await expect.poll(() => coverBlocked).toBe(true);
-      await page.waitForTimeout(150);
+      await expect
+        .poll(() => coverGate.evaluate((gate) => gate.waiting()))
+        .toBe(true);
+      await expect(
+        page
+          .locator(".studio-player")
+          .getByRole("button", { name: nextTitle, exact: true }),
+      ).toBeVisible();
       expect(await oldLayer?.evaluate((element) => element.isConnected)).toBe(
         true,
       );
@@ -238,7 +261,7 @@ test("glass setting changes the shell and karaoke themes without layout overflow
         /glass-e2e\.svg/u,
       );
     } finally {
-      releaseCover?.();
+      await coverGate.evaluate((gate) => gate.release());
     }
     await expect(page.locator(".studio-player .cover-enter")).toHaveAttribute(
       "style",
@@ -262,10 +285,23 @@ test("glass setting changes the shell and karaoke themes without layout overflow
       ).toBeLessThanOrEqual(width);
       await page.screenshot({ path: `${shots}/after-${width}x${height}.png` });
     }
-    await page.getByRole("button", { name: "Testo" }).click();
     const dialog = page.getByRole("dialog");
     await page.setViewportSize({ width: 1440, height: 900 });
-    const sampleFps = async () => {
+    // Each theme gets the same viewport, document lifecycle and playback window.
+    const sampleFps = async (theme: "Classico" | "Vetro") => {
+      await page.reload();
+      await page.getByRole("button", { name: `Riproduci: ${title}` }).click();
+      await page.getByRole("button", { name: "Testo" }).click();
+      await dialog.getByRole("button", { name: theme, exact: true }).click();
+      await expect(dialog).toHaveClass(
+        theme === "Vetro" ? /karaoke-theme-glass/u : /karaoke-theme-classic/u,
+      );
+      if (process.env.E2E_NO_AUDIO_OUTPUT !== "1") {
+        await page.locator("audio").evaluate(async (el: HTMLAudioElement) => {
+          el.currentTime = 0;
+          await el.play();
+        });
+      }
       await page.waitForTimeout(600);
       const frames = await page.evaluate(async () => {
         const times: number[] = [];
@@ -293,10 +329,13 @@ test("glass setting changes the shell and karaoke themes without layout overflow
         maxIntervalMs: Math.round(Math.max(...intervals)),
       };
     };
-    const classicPerf = await sampleFps();
-    await dialog.getByRole("button", { name: "Vetro" }).click();
-    await expect(dialog).toHaveClass(/karaoke-theme-glass/u);
-    const glassPerf = await sampleFps();
+    const classicPerf = await sampleFps("Classico");
+    const glassPerf = await sampleFps("Vetro");
+    const playback =
+      process.env.E2E_NO_AUDIO_OUTPUT === "1" ? "no audio output" : "playing";
+    console.log(
+      `Karaoke (${playback}): Vetro ${glassPerf.fps} fps, Classico ${classicPerf.fps} fps`,
+    );
     await writeFile(
       `${shots}/karaoke-perf.json`,
       JSON.stringify({ classic: classicPerf, glass: glassPerf }),
@@ -357,7 +396,25 @@ test("glass setting changes the shell and karaoke themes without layout overflow
         path: `${shots}/karaoke-glass-${width}x${height}.png`,
       });
     }
-    await dialog.getByRole("button", { name: "Neon" }).click();
+    // Exercise modal isolation even in engines that exempt live regions.
+    const notifications = page.locator('body > section[aria-live="polite"]');
+    await notifications.evaluate((el) =>
+      el.setAttribute("aria-hidden", "true"),
+    );
+    await page.route("**/media/**", (route) =>
+      route.request().method() === "HEAD"
+        ? route.fulfill({ status: 503 })
+        : route.continue(),
+    );
+    await page.locator("audio").dispatchEvent("error");
+    const toast = notifications.locator("[data-sonner-toast]");
+    await expect(toast).toBeVisible({ timeout: 5000 });
+    for (const theme of ["Classico", "Neon"]) {
+      await dialog.getByRole("button", { name: theme, exact: true }).click();
+      await expect(toast).toBeVisible();
+    }
+    await notifications.evaluate((el) => el.removeAttribute("aria-hidden"));
+    await page.unroute("**/media/**");
     await expect(dialog).toHaveClass(/karaoke-theme-neon/u);
     await page.screenshot({ path: `${shots}/karaoke-neon-390x844.png` });
     await dialog.getByRole("button", { name: "Chiudi il testo" }).click();

@@ -9,6 +9,7 @@ import {
   test,
 } from "@playwright/test";
 import {
+  E2E_ADMIN_EMAIL,
   getAdminId,
   screenshotDir,
   serviceClient,
@@ -305,8 +306,7 @@ test("an agent asks, the owner approves in the app, the slot publishes through t
   expect(forbidden.status()).toBe(404);
 
   const errors = watchErrors(page);
-  await signIn(page);
-  await page.goto("/settings/publishing");
+  await signIn(page, E2E_ADMIN_EMAIL, "/settings/publishing");
   const card = page.getByRole("region", { name: "Schede in attesa" });
   await expect(card).toContainText(title);
   await card.getByRole("link", { name: "Apri il piano" }).first().click();
@@ -361,7 +361,7 @@ test("an agent asks, the owner approves in the app, the slot publishes through t
   await expect(
     page.getByRole("link", { name: "Apri su YouTube" }).first(),
   ).toHaveAttribute("href", "https://youtu.be/fake-video");
-  await page.goto(`/projects/${project}/publish?lang=it`);
+  await expect(page).toHaveURL(`/projects/${project}/publish?lang=it`);
   await expect(page.getByText("Video su YouTube: pubblico")).toBeVisible();
   await noOverflow(page, "published");
   expect(errors).toEqual([]);

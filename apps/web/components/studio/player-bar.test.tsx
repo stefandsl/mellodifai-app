@@ -115,6 +115,76 @@ it("stops and says so when the audio cannot load, instead of playing at 0:00", (
   );
 });
 
+it.each(["timer", "audio error"])(
+  "renews private audio on %s and keeps its playback position",
+  async (trigger) => {
+    vi.useFakeTimers();
+    const path = "/media/previews/long.wav";
+    const resolve = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: true, url: "https://storage.test/first" })
+      .mockResolvedValueOnce({ ok: true, url: "https://storage.test/renewed" });
+    vi.stubGlobal("fetch", resolve);
+    try {
+      usePlayer.setState({ queue: [track({ audioUrl: path })] });
+      const audio = bar();
+      await act(async () => {});
+      expect(audio.src).toBe("https://storage.test/first");
+      at(audio, 157);
+      if (trigger === "timer")
+        await act(() => vi.advanceTimersByTimeAsync(50 * 60_000));
+      else
+        await act(async () => {
+          fireEvent.error(audio);
+        });
+      expect(audio.src).toBe("https://storage.test/renewed");
+      audio.currentTime = 0;
+      fireEvent.loadedMetadata(audio);
+      expect(audio.currentTime).toBe(157);
+      expect(usePlayer.getState().playing).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  },
+);
+
+it("uses the authenticated redirect target for native playback and ignores stale selections", async () => {
+  const first = "/media/previews/first.wav";
+  const second = "/media/previews/second.wav";
+  const pending = Promise.withResolvers<Response>();
+  const fetchMedia = vi
+    .fn()
+    .mockReturnValueOnce(pending.promise)
+    .mockResolvedValueOnce({
+      ok: true,
+      url: "https://storage.test/second.wav",
+    });
+  vi.stubGlobal("fetch", fetchMedia);
+  try {
+    usePlayer.setState({ queue: [track({ audioUrl: first })] });
+    const audio = bar();
+    expect(audio).not.toHaveAttribute("src");
+    act(() => usePlayer.setState({ queue: [track({ audioUrl: second })] }));
+    await waitFor(() =>
+      expect(audio.src).toBe("https://storage.test/second.wav"),
+    );
+    expect(fetchMedia).toHaveBeenCalledWith(
+      second,
+      expect.objectContaining({ method: "HEAD" }),
+    );
+    await act(async () =>
+      pending.resolve({
+        ok: true,
+        url: "https://storage.test/first.wav",
+      } as Response),
+    );
+    expect(audio.src).toBe("https://storage.test/second.wav");
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 it("shows the reaction the feed already knows", () => {
   useReactions.setState({ server: { v1: "dislike" } });
   bar();

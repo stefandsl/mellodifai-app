@@ -5,6 +5,7 @@ import { fakeDb } from "@/test/fake-supabase";
 
 const db = fakeDb();
 const mock = vi.hoisted(() => ({ refresh: vi.fn() }));
+vi.mock("@/lib/studio/refresh", () => ({ refreshStudio: mock.refresh }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: mock.refresh }),
 }));

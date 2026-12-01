@@ -5,7 +5,6 @@ import {
   t,
   type VersionStatus,
 } from "@mellodifai/shared";
-import { useRouter } from "next/navigation";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import {
   jobEventReader,
@@ -14,6 +13,7 @@ import {
   timelineWatch,
 } from "@/lib/live/cursors";
 import { watch } from "@/lib/live/poller";
+import { refreshStudio } from "@/lib/studio/refresh";
 import { createClient } from "@/lib/supabase/browser";
 import { jobStatusLine, timelineRows } from "@/lib/timeline";
 import { ErrorDetails } from "./error-details";
@@ -51,7 +51,6 @@ export function LiveTimeline({
   const [jobs, setJobs] = useState(initialJobs);
   const [events, setEvents] = useState(initialEvents);
   const lang = useLocale();
-  const router = useRouter();
   const currentStatus = useRef(status);
   const missingVersion = useRef<string | null>(null);
   useEffect(() => {
@@ -63,7 +62,7 @@ export function LiveTimeline({
     if (snapshot.status === null) {
       if (missingVersion.current !== versionId) {
         missingVersion.current = versionId;
-        router.refresh();
+        refreshStudio();
       }
       return;
     }
@@ -71,7 +70,7 @@ export function LiveTimeline({
     setJobs(snapshot.jobs);
     if (snapshot.status && snapshot.status !== currentStatus.current) {
       currentStatus.current = snapshot.status;
-      router.refresh();
+      refreshStudio();
     }
   });
   // The version's status and jobs, read again on every tick and shown when they differ.

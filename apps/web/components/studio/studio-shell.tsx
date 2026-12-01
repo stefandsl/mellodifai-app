@@ -29,7 +29,7 @@ export function StudioShell({
     <TooltipProvider delay={300}>
       <WorkerProvider initial={worker} isAdmin={isAdmin}>
         <PlaylistsProvider value={playlists}>
-          <div className="relative flex h-dvh flex-col overflow-hidden bg-[var(--bg)] text-[var(--fg)]">
+          <div className="studio-shell relative flex h-dvh flex-col overflow-hidden bg-[var(--bg)] text-[var(--fg)]">
             <AmbientBackdrop />
             <div className="relative flex min-h-0 flex-1">
               <Suspense>

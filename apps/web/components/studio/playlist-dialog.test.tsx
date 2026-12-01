@@ -35,6 +35,7 @@ vi.mock("@/app/actions/playlists", () => ({
   removeFromPlaylist: mock.removeFromPlaylist,
   createPlaylist: mock.createPlaylist,
 }));
+vi.mock("@/lib/studio/refresh", () => ({ refreshStudio: mock.refresh }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: mock.refresh, push: vi.fn() }),
 }));

@@ -120,7 +120,6 @@ test("an MP3 from Suno with lyrics and artwork becomes a song that shows both", 
       )
       .toMatch(/^audio_ready:previews\/.+\/take-1-cover\.jpg$/u);
 
-    await page.goto("/library");
     const song = page.getByRole("article", { name: title, exact: true });
     await expect(song).toBeVisible();
     // The card's art is the imported artwork, not the generated pattern.

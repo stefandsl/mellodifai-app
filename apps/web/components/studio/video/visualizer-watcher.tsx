@@ -1,14 +1,13 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { toast } from "sonner";
-
 import { requestVisualizer } from "@/app/actions/visualizer";
 import { useLocale } from "@/components/locale-provider";
 import { mediaUrl } from "@/lib/media";
 import { downloadName } from "@/lib/studio/clips";
 import { st, stf } from "@/lib/studio/i18n";
+import { refreshStudio } from "@/lib/studio/refresh";
 import { createClient } from "@/lib/supabase/browser";
 import { useVideoStudio, type WatchedRender } from "@/store/video-studio";
 
@@ -50,7 +49,6 @@ export async function startRender(
 // when it failed. The studio does not have to stay open.
 export function VisualizerWatcher() {
   const lang = useLocale();
-  const router = useRouter();
   const count = useVideoStudio((s) => s.watched.length);
   useEffect(() => {
     void useVideoStudio.persist.rehydrate();
@@ -116,7 +114,7 @@ export function VisualizerWatcher() {
           continue;
         }
         useVideoStudio.getState().unwatch(item.jobId);
-        router.refresh();
+        refreshStudio();
         if (row.status === "done") {
           const { data: render } = await supabase
             .from("renders")
@@ -161,7 +159,7 @@ export function VisualizerWatcher() {
                   queue: _q,
                   ...again
                 } = item;
-                void startRender(lang, again, router.refresh);
+                void startRender(lang, again, refreshStudio);
               },
             },
           });
@@ -174,6 +172,6 @@ export function VisualizerWatcher() {
       alive = false;
       clearInterval(timer);
     };
-  }, [count, lang, router]);
+  }, [count, lang]);
   return null;
 }

@@ -88,6 +88,23 @@ jobs:
           python -c "import PIL; print('Pillow', PIL.__version__)"
       # pnpm e2e also runs the site suite (playwright.site.config.ts) on Firefox and WebKit.
       - run: pnpm --filter @mellodifai/web exec playwright install chromium firefox webkit
+      - name: Check native WebKit audio playback
+        id: webkit-audio
+        run: |
+          Add-Type -Namespace Audio -Name Devices -MemberDefinition '[System.Runtime.InteropServices.DllImport("winmm.dll")] public static extern uint waveOutGetNumDevs();'
+          $devices = [Audio.Devices]::waveOutGetNumDevs()
+          Write-Host "Windows audio output devices: $devices"
+          $clip = Join-Path $env:RUNNER_TEMP 'webkit-audio-check.wav'
+          ffmpeg -hide_banner -loglevel error -f lavfi -i 'anullsrc=r=8000:cl=mono' -t 2 -c:a pcm_s16le $clip
+          if ($LASTEXITCODE -ne 0) { throw 'Could not create the reference PCM WAV.' }
+          pnpm --dir apps/web exec node scripts/check-webkit-audio.mjs $clip
+          $result = $LASTEXITCODE
+          if ($result -eq 2 -and $devices -eq 0) {
+            Write-Host '::notice::This runner has no audio output and native WebKit could not play the reference WAV. The full playback journeys require the audio-equipped Windows lab.'
+            'no_output=1' >> $env:GITHUB_OUTPUT
+            exit 0
+          }
+          exit $result
       - run: pnpm test
       - name: Keep mismatched visualizer frames
         if: failure()
@@ -123,8 +140,15 @@ jobs:
       - run: pnpm test:db
       - run: pnpm ops rotate-auth-keys.ts --env e2e
       - run: pnpm e2e
-      - name: Studio visual checks on Firefox and WebKit
-        run: pnpm --filter @mellodifai/web e2e:studio
+      - name: Studio journeys on Firefox
+        run: pnpm --filter @mellodifai/web exec playwright test -c playwright.studio.config.ts --project=firefox
+      - name: Studio journeys on WebKit
+        env:
+          E2E_NO_AUDIO_OUTPUT: ${{ steps.webkit-audio.outputs.no_output }}
+        run: |
+          $selection = @()
+          if ($env:E2E_NO_AUDIO_OUTPUT -eq '1') { $selection = @('--grep-invert', '@audio-output') }
+          pnpm --filter @mellodifai/web exec playwright test -c playwright.studio.config.ts --project=webkit @selection
       # Postgres logs no statements and the supervisor redacts its own lines; the
       # other service logs can hold tokens and are never printed.
       - name: Show native lab startup logs

@@ -26,8 +26,8 @@ function view(over: Partial<ScheduleView> = {}): ScheduleView {
   const base = structuredClone(scheduleView) as unknown as ScheduleView;
   return { ...base, state: "draft", approval: null, ...over };
 }
-function show(current: ScheduleView) {
-  return render(
+function dashboard(current: ScheduleView) {
+  return (
     <LocaleProvider value="it">
       <PublishDashboard
         versionId={current.version_id}
@@ -38,9 +38,28 @@ function show(current: ScheduleView) {
         current={current}
         past={[]}
       />
-    </LocaleProvider>,
+    </LocaleProvider>
   );
 }
+function show(current: ScheduleView) {
+  return render(dashboard(current));
+}
+
+it("keeps local edits across an unchanged server refresh and displays a new saved draft", () => {
+  const current = view();
+  const { rerender } = show(current);
+  const thumbnail = screen.getByLabelText("Testo della miniatura");
+  fireEvent.change(thumbnail, { target: { value: "Pubblica adesso" } });
+  rerender(dashboard(structuredClone(current)));
+  expect(thumbnail).toHaveValue("Pubblica adesso");
+
+  const updated = structuredClone(current);
+  const destination = updated.destinations[0];
+  if (!destination) throw new Error("fixture destination missing");
+  destination.draft = { ...destination.draft, thumbnail_text: "Nuovo testo" };
+  rerender(dashboard(updated));
+  expect(thumbnail).toHaveValue("Nuovo testo");
+});
 
 it("shows why a plan cannot be approved when the thumbnail text has no base image", () => {
   const current = view();

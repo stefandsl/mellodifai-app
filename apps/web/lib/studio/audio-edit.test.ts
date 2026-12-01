@@ -13,6 +13,7 @@ import {
   normalizeGain,
   parseClock,
   peakOf,
+  readPcm16Wav,
   renderEdit,
 } from "./audio-edit";
 
@@ -184,5 +185,24 @@ describe("clock text", () => {
     expect(parseClock("1:75")).toBeNull();
     expect(parseClock("abc")).toBeNull();
     expect(parseClock("")).toBeNull();
+  });
+});
+
+describe("PCM WAV editing without Web Audio", () => {
+  it("preserves both channels, native rate and sample values across a padded metadata chunk", () => {
+    const encoded = encodeWav(
+      [Float32Array.of(1, -1), Float32Array.of(0, 0.5)],
+      8000,
+    );
+    const bytes = new Uint8Array(encoded.length + 10);
+    bytes.set(encoded.subarray(0, 36));
+    bytes.set([74, 85, 78, 75, 1, 0, 0, 0, 42, 0], 36);
+    bytes.set(encoded.subarray(36), 46);
+    new DataView(bytes.buffer).setUint32(4, bytes.length - 8, true);
+    const pcm = readPcm16Wav(bytes.buffer);
+    expect(pcm.sampleRate).toBe(8000);
+    expect(pcm.duration).toBe(2 / 8000);
+    expect(encodeWav(pcm.channels, pcm.sampleRate)).toEqual(encoded);
+    expect(() => readPcm16Wav(bytes.buffer.slice(0, -1))).toThrow();
   });
 });

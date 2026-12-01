@@ -2,10 +2,8 @@
 
 import { cn } from "cn";
 import { Check, Loader2, Plus, X } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-
 import {
   addToPlaylist,
   createPlaylist,
@@ -20,6 +18,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { st, stf } from "@/lib/studio/i18n";
+import { refreshStudio } from "@/lib/studio/refresh";
 import { createClient } from "@/lib/supabase/browser";
 import { usePlaylists } from "./playlists-context";
 
@@ -65,7 +64,6 @@ export function AddToPlaylistDialog({
   onDone?: () => void;
 }) {
   const lang = useLocale();
-  const router = useRouter();
   const { playlists } = usePlaylists();
   const [member, setMember] = useState<Record<string, number> | null>(null);
   const [failed, setFailed] = useState(false);
@@ -123,7 +121,7 @@ export function AddToPlaylistDialog({
         }));
         if (added > 0) onDone?.();
       }
-      router.refresh();
+      refreshStudio();
     } catch (error) {
       toast.error(
         st(
@@ -151,7 +149,7 @@ export function AddToPlaylistDialog({
       if (!result.ok) throw new Error("add");
       reportAdded(lang, trimmed, result.count ?? 0, versionIds.length);
       onDone?.();
-      router.refresh();
+      refreshStudio();
       onOpenChange(false);
     } catch (error) {
       toast.error(

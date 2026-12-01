@@ -10,6 +10,66 @@ import {
 import { usePlayer } from "@/store/player";
 
 const cache = new Map<string, Color[]>();
+// A CSS farthest-corner ellipse has radii sqrt(2) times the distances to
+// the farther edges. In relative coordinates the same tile fits any viewport.
+function karaokeMesh(
+  colors: string[],
+  base: string,
+): HTMLCanvasElement | undefined {
+  const tile = document.createElement("canvas");
+  tile.width = tile.height = 512;
+  const ctx = tile.getContext("2d", { alpha: false });
+  if (!ctx) return;
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, tile.width, tile.height);
+  const stops = [
+    [0.16, 0.2, 0.56],
+    [0.84, 0.15, 0.57],
+    [0.45, 0.9, 0.62],
+  ] as const;
+  for (const [index, [x, y, end]] of Array.from(stops.entries()).reverse()) {
+    const color = colors[index];
+    if (!color) return;
+    ctx.setTransform(
+      tile.width * Math.SQRT2 * Math.max(x, 1 - x),
+      0,
+      0,
+      tile.height * Math.SQRT2 * Math.max(y, 1 - y),
+      tile.width * x,
+      tile.height * y,
+    );
+    const gradient = ctx.createRadialGradient(0, 0, 0, 0, 0, end);
+    gradient.addColorStop(0, color);
+    gradient.addColorStop(1, color.replace(")", " / 0)"));
+    ctx.fillStyle = gradient;
+    ctx.fillRect(-2, -2, 4, 4);
+  }
+  return tile;
+}
+
+// Round the ease-in-out curve to the nearest visible veil level. A step spans
+// at most two RGB values, so rounding changes a channel by at most one. Even
+// spacing on either side of the midpoint preserves the half-strength frame.
+function meshEasing(colors: Color[], base: Color): string {
+  const distance = Math.max(
+    ...colors.flatMap((color) =>
+      color.map((value, i) => Math.abs(value - base[i])),
+    ),
+  );
+  const levels = Math.max(2, 2 * Math.ceil((0.35 * distance) / 4));
+  const stops: string[] = [];
+  let start = 0;
+  for (let level = 0; level < levels; level++) {
+    // The ease-in-out curve crosses the rounding boundary at y = 3t² - 2t³.
+    // Invert y and use its Bézier x coordinate as the CSS time percentage.
+    const boundary = (level + 0.5) / levels;
+    const t = 0.5 - Math.sin(Math.asin(1 - 2 * boundary) / 3);
+    const end = 100 * (3 * (1 - t) * t * (0.42 * (1 - t) + 0.58 * t) + t ** 3);
+    stops.push(`${level / levels} ${start}% ${end}%`);
+    start = end;
+  }
+  return `linear(${stops.join(",")}, 1 ${start}% 100%)`;
+}
 const fallback: Color[] = [
   [94, 42, 64],
   [35, 67, 101],
@@ -44,6 +104,7 @@ export function useGlass() {
 }
 
 export function AmbientBackdrop() {
+  const showLyrics = usePlayer((state) => state.showLyrics);
   const track = usePlayer((state) => state.queue[state.index]);
   const { enabled } = useGlass();
   const [layers, setLayers] = useState<{
@@ -124,12 +185,30 @@ export function AmbientBackdrop() {
 
   useEffect(() => {
     if (!enabled) return;
-    const colors = palette.map((color) => colorCss(guardColor(color, light)));
+    const guarded = palette.map((color) => guardColor(color, light));
+    const colors = guarded.map(colorCss);
     const root = document.documentElement;
     colors.forEach((color, index) => {
       root.style.setProperty(`--ambient-${index + 1}`, color);
     });
-  }, [enabled, palette, light]);
+    if (!showLyrics) return;
+    const base: Color = light ? [246, 244, 241] : [16, 16, 18];
+    const mesh = karaokeMesh(colors, colorCss(base));
+    let active = true;
+    let url: string | undefined;
+    mesh?.toBlob((blob) => {
+      if (!active || !blob) return;
+      url = URL.createObjectURL(blob);
+      root.style.setProperty("--karaoke-mesh", `url("${url}")`);
+      root.style.setProperty("--karaoke-easing", meshEasing(guarded, base));
+    });
+    return () => {
+      active = false;
+      if (url) URL.revokeObjectURL(url);
+      root.style.removeProperty("--karaoke-mesh");
+      root.style.removeProperty("--karaoke-easing");
+    };
+  }, [enabled, palette, light, showLyrics]);
 
   useEffect(() => {
     if (!enabled) return;

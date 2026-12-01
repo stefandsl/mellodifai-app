@@ -152,6 +152,61 @@ export function computePeaks(
   return peaks;
 }
 
+// PCM exports can be edited at their native sample rate on hosts without Web Audio.
+export function readPcm16Wav(bytes: ArrayBuffer) {
+  const view = new DataView(bytes);
+  const tag = (offset: number) =>
+    String.fromCharCode(...new Uint8Array(bytes, offset, 4));
+  if (bytes.byteLength < 12 || tag(0) !== "RIFF" || tag(8) !== "WAVE")
+    throw new Error("Expected a RIFF WAVE file");
+  const limit = view.getUint32(4, true) + 8;
+  if (limit > bytes.byteLength) throw new Error("Incomplete WAVE file");
+  let count = 0;
+  let sampleRate = 0;
+  for (let offset = 12; offset + 8 <= limit; ) {
+    const kind = tag(offset);
+    const size = view.getUint32(offset + 4, true);
+    const start = offset + 8;
+    if (start + size > limit) throw new Error("Incomplete WAVE chunk");
+    if (kind === "fmt ") {
+      if (
+        size < 16 ||
+        view.getUint16(start, true) !== 1 ||
+        view.getUint16(start + 14, true) !== 16
+      )
+        throw new Error("Expected 16-bit PCM");
+      count = view.getUint16(start + 2, true);
+      sampleRate = view.getUint32(start + 4, true);
+      if (
+        !count ||
+        count > 32 ||
+        !sampleRate ||
+        view.getUint16(start + 12, true) !== count * 2
+      )
+        throw new Error("Invalid PCM format");
+    } else if (kind === "data" && count) {
+      const frames = size / (count * 2);
+      if (!frames || !Number.isInteger(frames))
+        throw new Error("Invalid PCM data");
+      const channels = Array.from(
+        { length: count },
+        () => new Float32Array(frames),
+      );
+      let pos = start;
+      for (let frame = 0; frame < frames; frame++) {
+        for (const channel of channels) {
+          const value = view.getInt16(pos, true);
+          channel[frame] = value / (value < 0 ? 32768 : 32767);
+          pos += 2;
+        }
+      }
+      return { channels, duration: frames / sampleRate, sampleRate };
+    }
+    offset = start + size + (size % 2);
+  }
+  throw new Error("Missing PCM data");
+}
+
 // A 16-bit PCM WAV file of the channels (interleaved).
 export function encodeWav(
   channels: readonly Float32Array[],

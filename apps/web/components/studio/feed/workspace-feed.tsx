@@ -15,9 +15,7 @@ import {
   Undo2,
 } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-
 import { useLocale } from "@/components/locale-provider";
 import {
   DropdownMenu,
@@ -29,6 +27,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { type Clip, isGenerating, needsAction } from "@/lib/studio/clips";
 import { st, stf } from "@/lib/studio/i18n";
+import { refreshStudio } from "@/lib/studio/refresh";
 import { matchClip } from "@/lib/studio/search";
 import { restoreSongs, trashSongs } from "@/lib/studio/trash-actions";
 import { useDetailsClips } from "@/store/details";
@@ -123,7 +122,6 @@ export function WorkspaceFeed({
   trashLink?: boolean;
 }) {
   const lang = useLocale();
-  const router = useRouter();
   useLiveRefresh(clips);
   useDetailsClips(clips);
   const [query, setQuery] = useState("");
@@ -192,7 +190,7 @@ export function WorkspaceFeed({
   const applyToPicked = async () => {
     setBusy(true);
     const moved = await (trash ? restoreSongs : trashSongs)(picked, lang, {
-      refresh: router.refresh,
+      refresh: refreshStudio,
       onMoved: hide,
     });
     setBusy(false);

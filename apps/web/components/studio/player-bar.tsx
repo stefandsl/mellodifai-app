@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { countPlay } from "@/app/actions/library";
@@ -184,7 +184,76 @@ export function PlayerBar() {
   const audio = useRef<HTMLAudioElement>(null);
   const p = usePlayer();
   const track = p.queue[p.index];
-  const source = track?.audioUrl;
+  const path = track?.audioUrl;
+  const [signed, setSigned] = useState<{ path: string; url: string }>();
+  const privateMedia = path?.startsWith("/media/");
+  const resume = useRef<{ url: string; at: number } | null>(null);
+  const recoverAudio = useRef<(() => boolean) | null>(null);
+  const source = privateMedia
+    ? signed && signed.path === path
+      ? signed.url
+      : undefined
+    : path;
+  useEffect(() => {
+    if (!privateMedia || !path) return;
+    const controller = new AbortController();
+    // Resolve the authenticated redirect in the browser. A native media decoder
+    // can read the signed file even when it has no access to the session cookie.
+    let timer: ReturnType<typeof setTimeout>;
+    let previous: string | undefined;
+    let loading = false;
+    let recovering = false;
+    let lastRecovery = -Infinity;
+    async function resolveMedia(mediaPath: string) {
+      if (loading) return;
+      loading = true;
+      clearTimeout(timer);
+      try {
+        const response = await fetch(mediaPath, {
+          method: "HEAD",
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        if (!response.ok) throw new Error("Audio unavailable");
+        if (controller.signal.aborted) return;
+        if (recovering && response.url === previous)
+          throw new Error("Audio unavailable");
+        const el = audio.current;
+        if (previous && previous !== response.url && el?.src === previous)
+          resume.current = { url: response.url, at: el.currentTime };
+        previous = response.url;
+        setSigned({ path: mediaPath, url: response.url });
+        timer = setTimeout(() => void resolveMedia(mediaPath), 50 * 60_000);
+      } catch {
+        if (controller.signal.aborted) return;
+        if (!previous || recovering) {
+          usePlayer.getState().set({ playing: false });
+          toast.error(st(lang, "player.loadFailed"), { id: "player-load" });
+        }
+        timer = setTimeout(() => void resolveMedia(mediaPath), 60_000);
+      } finally {
+        loading = false;
+        recovering = false;
+      }
+    }
+    recoverAudio.current = () => {
+      if (!previous || audio.current?.src !== previous) return false;
+      if (recovering) return true;
+      // A broken recording can also fail with a freshly signed URL.
+      if (Date.now() - lastRecovery < 60_000) return false;
+      lastRecovery = Date.now();
+      recovering = true;
+      void resolveMedia(path);
+      return true;
+    };
+    void resolveMedia(path);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+      recoverAudio.current = null;
+      resume.current = null;
+    };
+  }, [path, privateMedia, lang]);
   // Counts a play once 30 s of this track were heard; a failed count is not worth a message.
   const plays = useRef<ReturnType<typeof createPlayCounter>>(null);
   plays.current ??= createPlayCounter((id) => {
@@ -194,10 +263,17 @@ export function PlayerBar() {
   // Drive the single audio element from the store.
   useEffect(() => {
     const el = audio.current;
-    if (!el || !track) return;
-    if (p.playing) void el.play().catch(() => p.set({ playing: false }));
+    if (!el || !source) return;
+    let active = true;
+    if (p.playing)
+      void el.play().catch(() => {
+        if (active && !(privateMedia && el.error)) p.set({ playing: false });
+      });
     else el.pause();
-  }, [p.playing, track, p.set]);
+    return () => {
+      active = false;
+    };
+  }, [p.playing, source, p.set, privateMedia]);
   useEffect(() => {
     const el = audio.current;
     if (!el) return;
@@ -258,7 +334,7 @@ export function PlayerBar() {
       >
         <audio
           ref={audio}
-          src={track?.audioUrl}
+          src={source}
           // Lets the Video Studio's analyser read the samples of the signed storage file.
           crossOrigin="anonymous"
           preload="metadata"
@@ -267,15 +343,20 @@ export function PlayerBar() {
             if (track?.reaction)
               plays.current?.tick(track.id, event.currentTarget.currentTime);
           }}
-          onLoadedMetadata={(event) =>
-            p.set({ duration: event.currentTarget.duration })
-          }
+          onLoadedMetadata={({ currentTarget }) => {
+            if (resume.current?.url === currentTarget.src) {
+              currentTarget.currentTime = resume.current.at;
+              resume.current = null;
+            }
+            p.set({ duration: currentTarget.duration });
+          }}
           onEnded={() => {
             plays.current?.reset();
             p.ended();
           }}
           // A file that cannot load would otherwise leave the bar "playing" at 0:00.
           onError={() => {
+            if (recoverAudio.current?.()) return;
             p.set({ playing: false });
             toast.error(st(lang, "player.loadFailed"), { id: "player-load" });
           }}
