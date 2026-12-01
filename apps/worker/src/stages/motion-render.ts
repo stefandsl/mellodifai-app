@@ -63,6 +63,7 @@ export async function renderMotion({
   startSample,
   endSample,
   scenes,
+  signal,
 }: {
   source: string;
   clean: string;
@@ -71,6 +72,7 @@ export async function renderMotion({
   startSample: number;
   endSample: number;
   scenes: Scene[];
+  signal?: AbortSignal;
 }) {
   const { first, end, rate, width, height } = await pictureRange(
     source,
@@ -99,6 +101,7 @@ export async function renderMotion({
       );
       await page.evaluate(() => document.fonts.load("16px studio"));
       for (let i = 0; i < end - first; i++) {
+        signal?.throwIfAborted();
         const s = scenes.find((s) => s.start <= i && i < s.end);
         await page.locator("b").evaluate(
           (el, { s, i }) => {
@@ -134,30 +137,34 @@ export async function renderMotion({
     const graph =
       prefix +
       `[1:v]trim=start_frame=${first}:end_frame=${end},setpts=PTS-STARTPTS[base];[base][2:v]overlay=shortest=1[layer];[0:v]trim=start_frame=${end},setpts=PTS-STARTPTS[after];${first > 0 ? "[before]" : ""}[layer][after]concat=n=${first > 0 ? 3 : 2}:v=1:a=0[out]`;
-    await run("ffmpeg", [
-      "-v",
-      "error",
-      "-y",
-      "-i",
-      source,
-      "-i",
-      clean,
-      "-framerate",
-      rate,
-      "-i",
-      join(frames, "%06d.png"),
-      "-filter_complex",
-      graph,
-      "-map",
-      "[out]",
-      "-map",
-      "0:a?",
-      "-c:a",
-      "copy",
-      "-c:v",
-      "ffv1",
-      output,
-    ]);
+    await run(
+      "ffmpeg",
+      [
+        "-v",
+        "error",
+        "-y",
+        "-i",
+        source,
+        "-i",
+        clean,
+        "-framerate",
+        rate,
+        "-i",
+        join(frames, "%06d.png"),
+        "-filter_complex",
+        graph,
+        "-map",
+        "[out]",
+        "-map",
+        "0:a?",
+        "-c:a",
+        "copy",
+        "-c:v",
+        "ffv1",
+        output,
+      ],
+      { signal },
+    );
   } finally {
     await rm(frames, { recursive: true, force: true });
   }

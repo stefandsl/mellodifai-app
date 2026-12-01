@@ -730,14 +730,16 @@ export function RewritePanel({
         >
           {storedFrames == null
             ? st(lang, "rw.measuring")
-            : (problemText ??
-              (chosenEngine === "kie"
-                ? lang === "it"
-                  ? `Cloud · massimo ${max} s`
-                  : `Cloud · up to ${max} s`
-                : lang === "it"
-                  ? "Locale · 0 crediti"
-                  : "Local · 0 credits"))}
+            : motion
+              ? problemText
+              : (problemText ??
+                (chosenEngine === "kie"
+                  ? lang === "it"
+                    ? `Cloud · massimo ${max} s`
+                    : `Cloud · up to ${max} s`
+                  : lang === "it"
+                    ? "Locale · 0 crediti"
+                    : "Local · 0 credits"))}
         </p>
       </section>
 

@@ -19,6 +19,22 @@ const localModel: SceneModel = async (direction, lyrics, frames) => {
   const model = process.env.MOTION_MODEL;
   if (!model || model.includes(":cloud") || model.endsWith("-cloud"))
     throw new Error("Configure an installed local MOTION_MODEL.");
+  const info = await fetch("http://127.0.0.1:11434/api/show", {
+    method: "POST",
+    redirect: "error",
+    signal: AbortSignal.timeout(10000),
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ model }),
+  });
+  if (!info.ok)
+    throw new Error("Install the configured motion model on the render PC.");
+  const metadata = await info.json();
+  if (
+    metadata.remote_model ||
+    metadata.remote_host ||
+    !metadata.model_info?.["general.architecture"]
+  )
+    throw new Error("Motion graphics require local model weights.");
   const response = await fetch("http://127.0.0.1:11434/api/chat", {
     method: "POST",
     redirect: "error",

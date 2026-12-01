@@ -61,6 +61,7 @@ export async function renderMotionEdit(
     scenes,
     startSample: start,
     endSample: end,
+    signal: ctx.signal,
   });
   const path = await preview(ctx, output, `motion-${edit.id}.mp4`);
   await ctx.db.patchSectionEdit(edit.id, {

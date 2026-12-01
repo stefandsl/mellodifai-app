@@ -59,7 +59,7 @@ begin
       then raise exception 'invalid sample range'; end if;
     if not coalesce(length(trim(p_range->>'prompt')) between 1 and 2000,false) then raise exception 'motion prompt required'; end if;
     select * into picture from public.renders where version_id=p_version and owner_id=a.user_id and kind='master'
-      and path is not null and preview_path is not null order by render_attempt desc,created_at desc limit 1;
+      and render_attempt=owned_version.render_attempt and path is not null and preview_path is not null order by created_at desc limit 1;
     if not found then raise exception 'render the source picture first'; end if;
     if exists(select 1 from public.jobs where version_id=p_version and stage='replace_section' and status in ('queued','running'))
       then raise exception 'wait for the running step'; end if;
@@ -120,7 +120,8 @@ begin
     nullif(alt->>'kie_task_id', ''), nullif(alt->>'kie_audio_id', ''), e.full_lyrics,
     case when jsonb_typeof(alt->'lyric_timing') = 'object' then alt->'lyric_timing' end,
     jsonb_build_object('kind', case when e.engine='motion' then 'motion' else 'replace' end, 'from_take_id', src.id, 'edit_id', e.id,
-      'start', e.start_s, 'end', e.end_s, 'alternative', p_alternative) || case when e.engine='motion' then jsonb_build_object('motion_preview',alt->>'motion_preview','base_edit',alt->>'base_edit') else '{}'::jsonb end)
+      'start', e.start_s, 'end', e.end_s, 'alternative', p_alternative) || case when e.engine='motion' then jsonb_build_object('motion_preview',alt->>'motion_preview','base_edit',alt->>'base_edit',
+        'audio_take',coalesce(src.source->>'audio_take',src.id::text)) else '{}'::jsonb end)
   returning id into new_take;
   -- Keep the other range candidates in the take picker for later comparisons.
   if e.start_sample is not null and e.engine <> 'motion' then

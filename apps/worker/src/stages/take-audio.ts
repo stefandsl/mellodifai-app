@@ -4,7 +4,9 @@ import type { Take } from "../db.js";
 import type { StageContext } from "../loop.js";
 import { encode } from "./audio-util.js";
 
-type TakeAudioContext = Pick<StageContext, "ws" | "version" | "storage">;
+type TakeAudioContext = Pick<StageContext, "ws" | "version" | "storage"> & {
+  db?: Pick<StageContext["db"], "getTake">;
+};
 
 async function exists(file: string): Promise<boolean> {
   try {
@@ -51,6 +53,19 @@ export async function takeAudio(
   take: Take,
   dir: string,
 ): Promise<string> {
+  if (
+    take.source?.kind === "motion" &&
+    typeof take.source.audio_take === "string" &&
+    context.db
+  ) {
+    const audio = await context.db.getTake(take.source.audio_take);
+    if (
+      audio &&
+      audio.version_id === take.version_id &&
+      audio.source?.kind !== "motion"
+    )
+      return takeAudio(context, audio, dir);
+  }
   const rewritten = await rewrittenFile(context, take);
   if (rewritten && (await exists(rewritten))) return rewritten;
   const current =
@@ -83,6 +98,13 @@ export async function materializeEditedTake(
   take: Take,
 ): Promise<void> {
   const rewritten = await rewrittenFile(context, take);
+  if (take.source?.kind === "motion") {
+    const input = await takeAudio(context, take, context.ws.outDir);
+    const target = join(context.ws.outDir, `take-${take.take_number}.mp3`);
+    if (input.endsWith(".mp3")) await copyFile(input, target);
+    else await encode(context, input, target, { mp3: 320 });
+    return;
+  }
   if (take.engine !== "edit" && !rewritten) return;
   const n = take.take_number ?? 1;
   const target = join(context.ws.outDir, `take-${n}.mp3`);

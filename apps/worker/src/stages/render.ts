@@ -34,7 +34,7 @@ export async function preview(
         "mp4",
         output,
       ],
-      { cwd: ENGINE_ROOT, outputs: [output] },
+      { cwd: context.ws.renderDir, outputs: [output] },
     );
     let probeOutput = "";
     const probe = context.engine.withWorkspace(
@@ -55,7 +55,7 @@ export async function preview(
         "default=noprint_wrappers=1:nokey=1",
         output,
       ],
-      { cwd: ENGINE_ROOT },
+      { cwd: context.ws.renderDir },
     );
     size = Number(probeOutput.trim());
     if (result.code !== 0 || !Number.isFinite(size) || size <= 0)

@@ -116,8 +116,8 @@ beforeEach(() => {
   }));
 });
 
-it("registers exactly the thirty-eight 7.3, 7.3b, music-video and publishing operations with their HTTP metadata", () => {
-  expect(TOKEN_OPS).toHaveLength(39);
+it("registers the versioned operations with their HTTP metadata", () => {
+  expect(TOKEN_OPS).toHaveLength(40);
   expect(TOKEN_OPS.map((def) => ({ name: def.name, ...def.http }))).toEqual(
     apiCases.map(({ name, method, path }) => ({
       name,
