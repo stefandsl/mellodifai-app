@@ -39,6 +39,7 @@ import {
 import { callKey, freeCall, openPaidEntry } from "../providers/paid.js";
 import { encode, matchGain, probeSeconds, splice } from "./audio-util.js";
 import { LOCAL_TEXT, LocalGeneration, takeSeeds } from "./local-engine.js";
+import { renderMotionEdit } from "./motion-edit.js";
 import { takeAudio } from "./take-audio.js";
 import { language, upload } from "./utils.js";
 
@@ -441,6 +442,7 @@ export const replaceSection: StageHandler = async (context) => {
     (item) => item.id === edit.take_id,
   );
   if (!take) throw new Error(REWRITE_TEXT.takeGone);
+  if (edit.engine === "motion") return renderMotionEdit(context, edit, take);
   const dir = join(context.ws.root, "sections", edit.id);
   await rm(dir, { recursive: true, force: true });
   await mkdir(dir, { recursive: true });

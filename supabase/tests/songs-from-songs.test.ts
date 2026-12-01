@@ -393,6 +393,24 @@ it.each([false, true])(
   },
 );
 
+it("queues a local motion edit without a spend reservation", async () => {
+  const s = await song();
+  await fixture(async (tx) => {
+    await tx`insert into public.renders(owner_id,version_id,kind,path,preview_path) values (${owner},${s.id},'master','video.mp4','master-preview.mp4')`;
+    const result = await call(tx, "mdf_web", "motion_range_regenerate", [
+      await actorFor(client),
+      s.id,
+      { ...rangeInput(s.take), prompt: "Lift the text" },
+    ]);
+    expect(result).toMatchObject({ ok: true });
+    expect(
+      await tx`select engine,motion_prompt from public.section_edits where id=${result.data.edit_id}`,
+    ).toEqual([{ engine: "motion", motion_prompt: "Lift the text" }]);
+    expect(
+      await tx`select id from public.reservations where version_id=${s.id}`,
+    ).toHaveLength(0);
+  });
+});
 async function finished(editId: string, n = 2) {
   const alternatives = Array.from({ length: n }, (_, i) => ({
     path: `previews/${owner}/x/section-${i + 1}.mp3`,

@@ -9,6 +9,7 @@ import {
   createInput,
   type Handler,
   jobId,
+  motionBody,
   mvElementId,
   mvShotId,
   pack,
@@ -50,6 +51,7 @@ const remakePack = {
   l10n: {},
 };
 const expectedArgs: Record<string, unknown[]> = {
+  motion_range_regenerate: [versionId, motionBody],
   audio_range_regenerate: [versionId, rangeBody],
   songs_list: [null, 20, null, false],
   song_get: [versionId],

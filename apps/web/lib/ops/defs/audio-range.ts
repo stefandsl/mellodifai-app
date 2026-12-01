@@ -2,7 +2,7 @@ import { KIE_CREDITS } from "@mellodifai/shared";
 import { z } from "zod";
 import { define, JobsResult } from "./base";
 
-const sample = z
+export const sample = z
   .number()
   .int()
   .min(0)

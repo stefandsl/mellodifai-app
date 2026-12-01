@@ -3,7 +3,7 @@ import { join } from "node:path";
 import type { StageHandler } from "../loop.js";
 import { ENGINE_ROOT, key, language, upload } from "./utils.js";
 
-async function preview(
+export async function preview(
   context: Parameters<StageHandler>[0],
   source: string,
   name: string,

@@ -372,7 +372,7 @@ export async function loadClips(
       .from("takes")
       // Only whether the stems exist: the full set carries four waveforms.
       .select(
-        "id,version_id,audio_preview_path,cover_path,generation,take_number,scores,lyrics,lyric_timing,stems_at:stems->>created_at,source_kind:source->>kind",
+        "id,version_id,audio_preview_path,cover_path,generation,take_number,scores,lyrics,lyric_timing,stems_at:stems->>created_at,source_kind:source->>kind,motion_preview:source->>motion_preview",
       )
       .in("version_id", ids),
     supabase
@@ -434,6 +434,7 @@ export async function loadClips(
         })),
     );
 
+  const motionPath = new Map<string, string>();
   const audioPath = new Map<string, string>();
   for (const row of rows) {
     const own = (takes ?? []).filter(
@@ -444,6 +445,7 @@ export async function loadClips(
       own
         .filter((item) => item.generation === row.generation_count)
         .sort((a, b) => (a.take_number ?? 0) - (b.take_number ?? 0))[0];
+    if (take?.motion_preview) motionPath.set(row.id, take.motion_preview);
     if (take?.audio_preview_path)
       audioPath.set(row.id, take.audio_preview_path);
   }
@@ -489,6 +491,7 @@ export async function loadClips(
     ...new Set([
       ...takeCover.values(),
       ...audioPath.values(),
+      ...motionPath.values(),
       ...[...currentTakes.values()]
         .flat()
         .flatMap((take) => (take.path ? [take.path] : [])),
@@ -543,7 +546,8 @@ export async function loadClips(
       // Imported songs have no take audio; the master preview carries the same track.
       audioUrl:
         url(audioPath.get(row.id)) ?? url(renderPath.get(`${row.id}:master`)),
-      videoUrl: url(renderPath.get(`${row.id}:master`)),
+      videoUrl:
+        url(motionPath.get(row.id)) ?? url(renderPath.get(`${row.id}:master`)),
       hookUrl: url(renderPath.get(`${row.id}:hook`)),
       href: `/projects/${project?.id ?? ""}?lang=${row.lang}`,
       art: coverArt(cover, row.id),

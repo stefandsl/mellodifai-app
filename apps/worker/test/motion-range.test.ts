@@ -1,0 +1,93 @@
+import { execFileSync } from "node:child_process";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { expect, it } from "vitest";
+import { generateScenes, renderMotion } from "../src/stages/motion-render.js";
+
+function hashes(file: string, stream: string) {
+  return execFileSync(
+    "ffmpeg",
+    [
+      "-v",
+      "error",
+      "-i",
+      file,
+      "-map",
+      stream,
+      "-f",
+      "framehash",
+      "-hash",
+      "sha256",
+      "-",
+    ],
+    { encoding: "utf8" },
+  )
+    .split(/\r?\n/)
+    .filter((line) => /^\d/.test(line))
+    .map((line) => line.split(",").at(-1)?.trim());
+}
+
+it("composites exactly the selected frames and preserves the audio", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "motion-test-"));
+  try {
+    const source = join(dir, "picture.mkv");
+    execFileSync("ffmpeg", [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "testsrc2=s=160x90:r=8:d=1",
+      "-f",
+      "lavfi",
+      "-i",
+      "sine=duration=1",
+      "-c:v",
+      "ffv1",
+      "-c:a",
+      "pcm_s16le",
+      source,
+    ]);
+    const scenes = await generateScenes(
+      "Lift the lyric",
+      "Hello",
+      3,
+      async () => [
+        {
+          start: 0,
+          end: 3,
+          text: "Hello",
+          accent: "#aa88ff",
+          position: "center",
+          motion: "rise",
+        },
+      ],
+    );
+    const original = hashes(source, "0:v");
+    let previous: unknown;
+    for (const n of [1, 2]) {
+      const file = join(dir, `motion-${n}.mkv`);
+      await renderMotion({
+        source,
+        clean: source,
+        output: file,
+        dir,
+        startSample: 6001,
+        endSample: 24001,
+        scenes,
+      });
+      const result = hashes(file, "0:v");
+      expect(result).toHaveLength(8);
+      expect(result.slice(0, 2)).toEqual(original.slice(0, 2));
+      expect(result.slice(5)).toEqual(original.slice(5));
+      for (const i of [2, 3, 4])
+        expect(result[i], String(i)).not.toBe(original[i]);
+      expect(hashes(file, "0:a")).toEqual(hashes(source, "0:a"));
+      if (previous) expect(result).toEqual(previous);
+      previous = result;
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}, 60000);
