@@ -64,7 +64,8 @@ export function firstBootState(layout: NativeLayout): "new" | "done" {
     existsSync(layout.pgdata) && readdirSync(layout.pgdata).length > 0;
   if (existsSync(marks.pending)) {
     // Nothing was created (for example initdb could not load): start over.
-    if (!hasData) {
+    // A done marker means a database existed once: never start over then.
+    if (!hasData && !existsSync(marks.done)) {
       rmSync(marks.pending, { force: true });
       return "new";
     }
