@@ -49,6 +49,7 @@ VIAddVersionKey "LegalCopyright" "MellodifAI"
 !define MUI_FINISHPAGE_TEXT "${APP} si apre nella sua finestra. Le volte successive usa l'icona sul desktop o il menu Start.$\r$\n$\r$\nPer spegnerlo usa 'Ferma MellodifAI' nel menu Start."
 
 !insertmacro MUI_PAGE_WELCOME
+!define MUI_DIRECTORYPAGE_VERIFYONLEAVE
 !define MUI_PAGE_CUSTOMFUNCTION_LEAVE DirectoryLeave
 !insertmacro MUI_PAGE_DIRECTORY
 Page custom EmailPage EmailLeave
@@ -102,7 +103,6 @@ Function PickDrive
 FunctionEnd
 
 Function .onInit
-  StrCpy $Updating "0"
   ; InstallDirRegKey (an earlier install) or /D= has already set $INSTDIR otherwise.
   ${If} $INSTDIR == "$LOCALAPPDATA\MellodifAI"
     StrCpy $BestFree 0
@@ -113,6 +113,7 @@ Function .onInit
       StrCpy $INSTDIR "$BestDrive\MellodifAI-App"
     ${EndIf}
   ${EndIf}
+  StrCpy $Updating "0"
   ${If} ${FileExists} "$INSTDIR\data\config\owner.json"
     StrCpy $Updating "1"
   ${EndIf}
@@ -147,6 +148,7 @@ Function DirectoryLeave
     MessageBox MB_ICONEXCLAMATION|MB_OK "$R0"
     Abort
   ${EndIf}
+  StrCpy $Updating "0"
   ${If} ${FileExists} "$INSTDIR\data\config\owner.json"
     StrCpy $Updating "1"
   ${EndIf}

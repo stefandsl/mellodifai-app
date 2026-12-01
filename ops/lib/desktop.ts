@@ -121,6 +121,7 @@ export function desktopBaseEnv(
   const temp = join(root, "tmp");
   const own: Record<string, string> = {
     MELLODIFAI_ROOT: root,
+    MELLODIFAI_DESKTOP_DATA: root,
     MELLODIFAI_RUNTIME: "native",
     TEMP: temp,
     TMP: temp,
@@ -565,7 +566,7 @@ export function nativeInstallMessage(error: unknown): string {
   const detail =
     redactServiceOutput(
       error instanceof Error ? error.message : String(error),
-      process.env,
+      process.env as Record<string, string>,
     )
       .split(/\r?\n/, 1)[0]
       ?.trim() || "Errore sconosciuto";

@@ -2,7 +2,13 @@
 // it runs before the app's dependencies exist. Layout of an install (docs/windows-app.md):
 //   <install>\node\node.exe   <install>\pnpm\   <install>\app\ (this release)   <install>\data\
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { createRequire } from "node:module";
 import { basename, dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
@@ -136,11 +142,17 @@ async function main() {
   let code = 0;
   if (command === "install" || !existsSync(join(paths.app, "node_modules"))) {
     if (command === "install") {
+      const logs = join(paths.data, "logs");
+      mkdirSync(logs, { recursive: true });
+      const setupLog = join(logs, "setup.log");
+      appendFileSync(
+        setupLog,
+        `${new Date().toISOString()} Avvio preparazione.\n`,
+      );
       env.MELLODIFAI_INSTALL_REPORT = join(paths.data, "install-result.txt");
       writeFileSync(
         env.MELLODIFAI_INSTALL_REPORT,
-        "Installazione dei componenti non riuscita.\r\n" +
-          join(paths.data, "cache", "pnpm"),
+        `Preparazione interrotta.\r\n${setupLog}`,
         "utf16le",
       );
     }
@@ -148,6 +160,16 @@ async function main() {
       "Installo i componenti di MellodifAI (serve Internet, qualche minuto)...",
     );
     code = await exec(installArgs(paths), paths, env);
+    if (code !== 0 && command === "install") {
+      const reason = `Installazione dei pacchetti non riuscita (pnpm, codice ${code}).`;
+      const setupLog = join(paths.data, "logs", "setup.log");
+      appendFileSync(setupLog, `${new Date().toISOString()} ${reason}\n`);
+      writeFileSync(
+        env.MELLODIFAI_INSTALL_REPORT,
+        `${reason}\r\n${setupLog}`,
+        "utf16le",
+      );
+    }
     if (code !== 0)
       console.error(
         "\nInstallazione dei componenti non riuscita. Riprova la preparazione.",
@@ -164,6 +186,8 @@ async function main() {
       env,
     );
   }
+  if (command === "install" && code === 0)
+    rmSync(env.MELLODIFAI_INSTALL_REPORT, { force: true });
   // After the controller stopped everything that holds files in data\: Node removes
   // read-only files (Go's module cache) and paths longer than 260 characters, which the
   // uninstaller's own RMDir leaves behind.

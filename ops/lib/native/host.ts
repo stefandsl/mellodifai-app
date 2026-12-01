@@ -146,7 +146,7 @@ export function assertNativeDiskFree(
       );
     return;
   }
-  const drive = win32.parse(process.env.SystemRoot ?? "C:\\\\Windows").root;
+  const drive = win32.parse(process.env.SystemRoot ?? "C:\\Windows").root;
   if (free(drive) < 20 * 1024 ** 3)
     throw new Error(`Native stack refused: ${drive} has less than 20 GB free`);
 }

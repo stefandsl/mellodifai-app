@@ -1,0 +1,88 @@
+name: Windows installer
+
+on:
+  pull_request:
+    paths:
+      - "apps/windows/**"
+      - "apps/worker/src/runtime.ts"
+      - "ops/desktop.ts"
+      - "ops/lib/**"
+      - ".github/workflows/windows-installer.yml"
+
+jobs:
+  silent-install:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - name: Choose an isolated data volume
+        run: |
+          $scratch = Join-Path $env:RUNNER_TEMP 'installer-smoke'
+          if ([IO.Path]::GetPathRoot($scratch) -eq 'C:\') { throw 'Expected a separate runner volume' }
+          New-Item -ItemType Directory -Force "$scratch/tmp" | Out-Null
+          foreach ($setting in @{
+            TEMP="$scratch/tmp"; TMP="$scratch/tmp"; TMPDIR="$scratch/tmp"
+            MDF_SMOKE=$scratch; npm_config_cache="$scratch/npm"
+            npm_config_store_dir="$scratch/store"; NEXT_TELEMETRY_DISABLED='1'
+          }.GetEnumerator()) { "$($setting.Key)=$($setting.Value)" >> $env:GITHUB_ENV }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build smoke installer
+        timeout-minutes: 10
+        run: |
+          $env:MAKENSIS = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+          if (!(Test-Path $env:MAKENSIS)) {
+            choco install nsis --version=3.11 -y --no-progress
+            if ($LASTEXITCODE) { throw 'NSIS installation failed' }
+          }
+          $pinned = (Get-Content package.json -Raw | ConvertFrom-Json).packageManager
+          npm install --prefix "$env:MDF_SMOKE/tools" --ignore-scripts --no-audit --no-fund $pinned
+          if ($LASTEXITCODE) { throw 'Could not stage pinned pnpm' }
+          $env:PNPM_PACKAGE = "$env:MDF_SMOKE/tools/node_modules/pnpm"
+          # Release builds use the owner's CJK subsets. This health test does
+          # not render lyrics or distribute its exe. Use a licensed repo font.
+          $env:MELLODIFAI_FONTS = "$env:MDF_SMOKE/fonts"
+          foreach ($lang in 'ja','ko','zh') {
+            $dir = New-Item -Type Directory "$env:MELLODIFAI_FONTS/$lang" -Force
+            Copy-Item apps/web/public/site/fonts/figtree-latin-400-normal.woff2 $dir
+            Copy-Item apps/web/public/site/fonts/figtree.LICENSE.txt "$dir/LICENSES.txt"
+          }
+          node apps/windows/src/build.mjs --out "$env:MDF_SMOKE/build"
+      - name: Install and verify web health with low system disk space
+        timeout-minutes: 28
+        run: |
+          $target = "$env:MDF_SMOKE\app"
+          if (Test-Path $target) { throw 'Install target must be fresh' }
+          # Report 1 GiB free only on the system volume, without filling it.
+          @'
+          const fs = require('node:fs');
+          const statfs = fs.statfsSync;
+          fs.statfsSync = function(path, ...args) {
+            const result = statfs.call(this, path, ...args);
+            if (/^C:[\\/]/i.test(String(path))) result.bavail = Math.floor(1024**3 / Number(result.bsize));
+            return result;
+          };
+          require('node:module').syncBuiltinESMExports();
+          '@ | Set-Content "$env:MDF_SMOKE/low-system.cjs"
+          $env:NODE_OPTIONS = '--require "' + "$env:MDF_SMOKE/low-system.cjs" + '"'
+          $exe = (Get-Item "$env:MDF_SMOKE/build/MellodifAI-Setup-*.exe").FullName
+          $p = Start-Process $exe -PassThru -ArgumentList '/S','/EMAIL=tester@example.com',"/D=$target"
+          if (!$p.WaitForExit(1500000) -or $p.ExitCode -ne 0) { throw "Setup failed ($($p.ExitCode))" }
+          $health = Invoke-RestMethod http://127.0.0.1:46300/api/health
+          if ($health.web -ne 'ok' -or $health.db -ne 'ok') { throw 'Installed web or database unhealthy' }
+      - name: Uninstall and verify data removal
+        if: always()
+        timeout-minutes: 9
+        run: |
+          $target = "$env:MDF_SMOKE\app"
+          $exe = "$target/Disinstalla MellodifAI.exe"
+          if (Test-Path $exe) {
+            $p = Start-Process $exe -PassThru -ArgumentList '/S','/REMOVEDATA',"_?=$target"
+            if (!$p.WaitForExit(450000) -or $p.ExitCode -ne 0 -or (Test-Path "$target/data")) {
+              throw 'Silent uninstall failed to remove data'
+            }
+          }
