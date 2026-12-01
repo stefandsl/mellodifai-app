@@ -13,6 +13,8 @@
 9. Preserve the child exit status in hexadecimal and redact stderr before writing startup diagnostics.
 10. Give a missing runtime DLL an actionable Italian repair message.
 11. Show one localized space requirement on the directory page, including its reserve.
+12. Test a first boot that failed before creating data: it must start over by itself, and only a data folder with content may block a start.
+13. Keep the message of a NativeDiagnosticError intact at every boundary that reduces unsafe errors; test the reduction with both error kinds.
 
 ## General
 

@@ -62,10 +62,16 @@ export function firstBootState(layout: NativeLayout): "new" | "done" {
   const marks = witness(layout);
   const hasData =
     existsSync(layout.pgdata) && readdirSync(layout.pgdata).length > 0;
-  if (existsSync(marks.pending))
+  if (existsSync(marks.pending)) {
+    // Nothing was created (for example initdb could not load): start over.
+    if (!hasData) {
+      rmSync(marks.pending, { force: true });
+      return "new";
+    }
     throw new Error(
       "The first boot of this native database did not finish. Run stack.ts reset for a test stack, or restore the database, before starting again.",
     );
+  }
   if (existsSync(marks.done)) {
     if (!hasData)
       throw new Error(

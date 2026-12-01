@@ -62,6 +62,18 @@ export const statePath = (layout: NativeLayout) =>
 export const stopRequestPath = (layout: NativeLayout) =>
   join(layout.run, "stop-request");
 
+/** The text a failed supervisor writes to its state and log. Diagnostic errors
+ * are already redacted and keep their exit code and stderr; any other error
+ * that mentions credentials is reduced.
+ */
+export function supervisorFailure(error: unknown): string {
+  if (error instanceof NativeDiagnosticError) return error.message;
+  const message = error instanceof Error ? error.message : "error";
+  return /password|postgres:|JWT|token/i.test(message)
+    ? "configuration or database error"
+    : message;
+}
+
 export function tsxRuntime(): { node: string; cli: string } {
   return {
     node: process.execPath,
@@ -406,11 +418,7 @@ if (
   stackContext
     .run(env, () => main(env))
     .catch((error: unknown) => {
-      // Configuration errors are operator-safe; anything else is reduced.
-      const message = error instanceof Error ? error.message : "error";
-      const safe = /password|postgres:|JWT|token/i.test(message)
-        ? "configuration or database error"
-        : message;
+      const safe = supervisorFailure(error);
       writeState(statePath(nativeLayout(env)), {
         supervisor: { pid: process.pid, startedAt: "" },
         phase: "failed",
