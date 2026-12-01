@@ -47,26 +47,25 @@ function karaokeMesh(
   return tile;
 }
 
-// Keep the CSS ease-in-out curve but group samples that differ by less than
-// one output channel level. Software compositors can skip those full-screen paints.
+// Round the ease-in-out curve to the nearest visible veil level. A step spans
+// at most two RGB values, so rounding changes a channel by at most one. Even
+// spacing on either side of the midpoint preserves the half-strength frame.
 function meshEasing(colors: Color[], base: Color): string {
   const distance = Math.max(
     ...colors.flatMap((color) =>
       color.map((value, i) => Math.abs(value - base[i])),
     ),
   );
-  const levels = Math.max(1, Math.ceil(0.35 * distance));
+  const levels = Math.max(2, 2 * Math.ceil((0.35 * distance) / 4));
   const stops: string[] = [];
   let start = 0;
-  let level = 0;
-  for (let i = 1; i <= 512; i++) {
-    const t = i / 512;
-    const next = Math.round(levels * t * t * (3 - 2 * t));
-    if (next === level) continue;
-    // x and y of cubic-bezier(.42, 0, .58, 1) at the same parameter.
+  for (let level = 0; level < levels; level++) {
+    // The ease-in-out curve crosses the rounding boundary at y = 3t² - 2t³.
+    // Invert y and use its Bézier x coordinate as the CSS time percentage.
+    const boundary = (level + 0.5) / levels;
+    const t = 0.5 - Math.sin(Math.asin(1 - 2 * boundary) / 3);
     const end = 100 * (3 * (1 - t) * t * (0.42 * (1 - t) + 0.58 * t) + t ** 3);
     stops.push(`${level / levels} ${start}% ${end}%`);
-    level = next;
     start = end;
   }
   return `linear(${stops.join(",")}, 1 ${start}% 100%)`;
