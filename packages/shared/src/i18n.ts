@@ -49,6 +49,10 @@ export type DictKey =
   | "auth.sent"
   | "auth.unavailable"
   | "auth.rateLimited"
+  | "auth.emailRateLimited"
+  | "auth.desktopAction"
+  | "auth.desktopHint"
+  | "auth.desktopRetry"
   | "action.approveGeneration"
   | "auth.notAllowed"
   | "project.create"
@@ -310,7 +314,14 @@ export const DICTIONARY: Record<"it" | "en", Record<DictKey, string>> = {
     "resolve.uploaded": "Caricato, ID video ...",
     "auth.unavailable":
       "Servizio temporaneamente non disponibile. Riprova tra poco.",
-    "auth.rateLimited": "Troppi tentativi, riprova tra qualche minuto",
+    "auth.rateLimited":
+      "Hai richiesto troppi codici di accesso. Riprova tra qualche minuto.",
+    "auth.emailRateLimited":
+      "Hai richiesto troppi codici di accesso. Riprova tra un'ora.",
+    "auth.desktopAction": "Apri MellodifAI dal desktop",
+    "auth.desktopHint":
+      "Su questa installazione desktop accedi senza email: apri il collegamento MellodifAI sul desktop o nel menu Start per ottenere un nuovo link di accesso monouso.",
+    "auth.desktopRetry": "Ho già aperto il link, entra nello studio",
     "auth.code": "Codice a 6 cifre",
     "auth.verifyCode": "Accedi con il codice",
     "action.approveGeneration": "Approva e genera la canzone: 12 crediti kie",
@@ -484,7 +495,14 @@ export const DICTIONARY: Record<"it" | "en", Record<DictKey, string>> = {
     "resolve.uploaded": "Uploaded, video id ...",
     "auth.unavailable":
       "Service temporarily unavailable. Please try again shortly.",
-    "auth.rateLimited": "Too many attempts, please try again in a few minutes",
+    "auth.rateLimited":
+      "Too many sign-in codes were requested. Try again in a few minutes.",
+    "auth.emailRateLimited":
+      "Too many sign-in codes were requested. Try again in an hour.",
+    "auth.desktopAction": "Open MellodifAI from the desktop",
+    "auth.desktopHint":
+      "On this desktop installation you sign in without email: open the MellodifAI shortcut on your desktop or Start menu for a fresh one-time sign-in link.",
+    "auth.desktopRetry": "I opened the link, enter the studio",
     "auth.code": "6-digit code",
     "auth.verifyCode": "Sign in with code",
     "action.approveGeneration": "Approve and generate song: 12 kie credits",

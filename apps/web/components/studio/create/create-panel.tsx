@@ -15,6 +15,7 @@ import {
 } from "@mellodifai/shared";
 import { cn } from "cn";
 import { Music2, Trash2 } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -27,6 +28,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { missingKeysForEngine, missingKeysMessage } from "@/lib/provider-keys";
 import {
   consumeComposerDraft,
   hasDraftQueryParam,
@@ -53,6 +55,7 @@ import {
 } from "@/store/create-form";
 import { useVideoStudio } from "@/store/video-studio";
 import { Counter, InfoTip, Segmented, Tip } from "../ui";
+import { useWorkerState } from "../worker-state";
 import { AudioCard } from "./audio-card";
 import { ClearButton } from "./clear-field";
 import { EngineSelect } from "./engine-select";
@@ -196,6 +199,8 @@ export function CreatePanel({
   const [confirmClear, setConfirmClear] = useState(false);
   const choice = useEngineChoice();
   const { engine } = choice;
+  const worker = useWorkerState();
+  const missingKeys = missingKeysForEngine(engine, worker.providerKeys);
   const controls = engineControls(engine);
   // One line saying why a local engine was dropped; gone as soon as the admin picks again.
   const [fallback, setFallback] = useState<string | null>(null);
@@ -225,7 +230,8 @@ export function CreatePanel({
       (engine === "kie" && (form.audio.duration ?? 0) > KIE_SOURCE_MAX_SECONDS))
       ? ("audioMode" as const)
       : null;
-  const block = blocker(form) ?? audioBlock;
+  const formBlock = blocker(form) ?? audioBlock;
+  const block = missingKeys.length > 0 || Boolean(formBlock);
 
   // A local engine that stops qualifying (PC offline, language added) hands the form back to
   // kie; the stored choice follows so the form never keeps a stale engine.
@@ -435,12 +441,26 @@ export function CreatePanel({
       </div>
 
       <div className="shrink-0 border-t border-[var(--hairline)] bg-[var(--bg)] px-4 pt-3 pb-4">
-        {block && hasContent(form) ? (
+        {missingKeys.length > 0 ? (
+          <div
+            role="status"
+            data-missing-keys={missingKeys.join(",")}
+            className="mb-3 rounded-2xl bg-[var(--surface-2)] px-3.5 py-2.5 text-xs leading-relaxed text-[var(--fg)] ring-1 ring-[var(--hairline)]"
+          >
+            <p>{missingKeysMessage(lang, missingKeys, engine)}</p>
+            <Link
+              href="/settings#keys"
+              className="mt-1.5 inline-flex items-center font-medium text-[var(--brand)] underline underline-offset-4 hover:opacity-90 focus-visible:ring-2 focus-visible:ring-[var(--brand)]"
+            >
+              {st(lang, "keys.openSettings")}
+            </Link>
+          </div>
+        ) : formBlock && hasContent(form) ? (
           <p
             role="status"
             className="mb-2 rounded-full bg-[var(--surface-2)] px-3 py-1 text-center text-xs text-[var(--fg-muted)]"
           >
-            {st(lang, `create.${block}`)}
+            {st(lang, `create.${formBlock}`)}
           </p>
         ) : (
           <p className="mb-2 text-center text-xs text-[var(--fg-subtle)]">

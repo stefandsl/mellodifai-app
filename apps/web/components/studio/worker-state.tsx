@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useState } from "react";
 
+import { type ProviderKeyStatus, parseWorkerKeys } from "@/lib/provider-keys";
 import {
   type EngineMap,
   engineOf,
@@ -19,6 +20,8 @@ export type WorkerInfo = {
   lastSeen: string | null;
   balance: number | null;
   engines: unknown;
+  // Server-computed boolean provider key status (never key values).
+  providerKeys?: ProviderKeyStatus | null;
   // Server clock at render time: the first client render judges freshness with the same
   // clock, so the online dot and the engine choice hydrate exactly as the server drew them.
   renderedAt: number;
@@ -30,6 +33,7 @@ export type WorkerState = {
   balance: number | null;
   online: boolean;
   engines: EngineMap;
+  providerKeys: ProviderKeyStatus | null;
   // Only the admin may use local engines (profiles.role = 'admin').
   isAdmin: boolean;
   // The clock the freshness checks use; moves forward with every refresh of the row.
@@ -42,6 +46,7 @@ export const NO_WORKER: WorkerState = {
   balance: null,
   online: false,
   engines: {},
+  providerKeys: null,
   isAdmin: false,
   now: 0,
 };
@@ -74,6 +79,8 @@ export function useWorker(initial: WorkerInfo) {
           lastSeen: data.last_seen,
           balance: data.kie_balance,
           engines: data.engines,
+          providerKeys:
+            parseWorkerKeys(data.engines) ?? current.providerKeys ?? null,
         }));
     };
     void refresh();
@@ -89,6 +96,8 @@ export function useWorker(initial: WorkerInfo) {
     balance: worker.balance,
     online: workerIsOnline(worker.lastSeen, now),
     engines: parseEngines(worker.engines),
+    providerKeys:
+      parseWorkerKeys(worker.engines) ?? worker.providerKeys ?? null,
     now,
   };
 }

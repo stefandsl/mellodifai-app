@@ -196,6 +196,21 @@ export function workerSettings(
 
 type Secrets = { anon: string; service: string };
 
+/** Boolean-only flags the desktop web server needs: never passes any API key value. */
+export function desktopWebEnvFlags(
+  keys: Record<string, string>,
+): Record<string, string> {
+  const hasOpenRouter = Boolean(
+    keys.LYRICS_OPENROUTER_KEY?.trim() || keys.OPENROUTER_API_KEY?.trim(),
+  );
+  const hasKie = Boolean(keys.KIE_API_KEY?.trim());
+  return {
+    MDF_DESKTOP: "1",
+    MDF_KEY_OPENROUTER: hasOpenRouter ? "1" : "0",
+    MDF_KEY_KIE: hasKie ? "1" : "0",
+  };
+}
+
 /** What each process gets: the web app never sees the service key. */
 export function desktopEnvValues(secrets: Secrets, passwords: RolePasswords) {
   return {
@@ -394,9 +409,11 @@ export function backupStamp(date = new Date()): string {
   return date.toISOString().replaceAll(/[:.]/g, "-");
 }
 
-/** "desktop" is the owner's own backup (kept until he deletes it); "update" is the one every
- * update takes before its migrations (only the newest UPDATE_BACKUPS are kept). */
-export type BackupKind = "desktop" | "update";
+/** "desktop" is the owner's own backup (kept until he deletes it); "before-restore" is the
+ * safety copy saved right before a restore (also kept as a normal restorable entry);
+ * "update" is the one every update takes before its migrations (only the newest UPDATE_BACKUPS
+ * are kept). */
+export type BackupKind = "desktop" | "update" | "before-restore";
 export const UPDATE_BACKUPS = 3;
 
 export function backupFolder(
@@ -408,7 +425,7 @@ export function backupFolder(
 }
 
 export function isBackupFolder(name: string): boolean {
-  return /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z-(desktop|update)$/.test(
+  return /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z-(desktop|update|before-restore)$/.test(
     name,
   );
 }
@@ -562,21 +579,21 @@ export function isAppWindowProcess(
 
 export const MSG = {
   rootOnC:
-    "MellodifAI non puo' tenere i dati sul disco C:. Reinstallalo su un altro disco (per esempio E:).",
+    "MellodifAI non può tenere i dati sul disco C:. Reinstallalo su un altro disco (per esempio E:).",
   notInstalled:
-    "MellodifAI non e' installato correttamente: esegui di nuovo il programma di installazione.",
+    "MellodifAI non è installato correttamente: esegui di nuovo il programma di installazione.",
   ports: (detail: string) =>
     `Windows ha riservato una porta che serve a MellodifAI. Riavvia il PC e riprova.\n(${detail})`,
   portBusy: (port: number) =>
-    `La porta ${port} e' usata da un altro programma. Chiudilo o riavvia il PC, poi riprova.`,
+    `La porta ${port} è usata da un altro programma. Chiudilo o riavvia il PC, poi riprova.`,
   components:
     "Preparo i componenti del database (solo la prima volta, 10-30 minuti, serve Internet)...",
   componentsFailed:
     "Non riesco a preparare i componenti del database. Controlla la connessione a Internet e riprova.",
   alreadyStarting:
-    "MellodifAI si sta gia' avviando (per esempio all'accesso a Windows): aspetto che finisca...",
+    "MellodifAI si sta già avviando (per esempio all'accesso a Windows): aspetto che finisca...",
   startBusy:
-    "MellodifAI si sta gia' avviando da troppo tempo. Riavvia il PC e riprova: i tuoi dati non sono stati toccati.",
+    "MellodifAI si sta già avviando da troppo tempo. Riavvia il PC e riprova: i tuoi dati non sono stati toccati.",
   dbStarting: "Avvio il database...",
   dbFailed:
     "Il database non parte. Riprova tra un minuto; se non basta riavvia il PC. I tuoi dati non sono stati toccati.",
@@ -588,22 +605,24 @@ export const MSG = {
   webFailed: "L'app non risponde.",
   workerStarting: "Avvio il motore che crea canzoni e video...",
   workerFailed:
-    "Il motore delle canzoni si e' fermato: l'app si apre lo stesso, ma non crea canzoni finche' non lo sistemi.",
+    "Il motore delle canzoni si è fermato: l'app si apre lo stesso, ma non crea canzoni finché non lo sistemi.",
   workerKeys: (file: string) =>
     `Per creare canzoni servono le tue chiavi (kie, OpenRouter): aggiungile in ${file}`,
   opening: "Apro MellodifAI...",
-  ready: "MellodifAI e' pronto.",
+  ready: "MellodifAI è pronto.",
   stopping: "Spengo MellodifAI...",
-  stopped: "MellodifAI e' spento. I tuoi dati sono al sicuro.",
+  stopped: "MellodifAI è spento. I tuoi dati sono al sicuro.",
   stopFailed:
-    "MellodifAI non si e' spento del tutto. Riavvia il PC e riprova: i tuoi dati non sono stati toccati.",
+    "MellodifAI non si è spento del tutto. Riavvia il PC e riprova: i tuoi dati non sono stati toccati.",
   backupStart: "Salvo un backup...",
   backupDone: (dir: string) => `Backup salvato in ${dir}`,
   backupFailed: "Backup non riuscito. I tuoi dati non sono stati toccati.",
   backupNoSpace: (needGb: number, freeGb: number) =>
     `Spazio insufficiente per il backup: servono ${needGb} GB, ne restano ${freeGb}. Libera spazio sul disco e riprova: i tuoi dati non sono stati toccati.`,
   restoreNone: (dir: string) => `Non ci sono backup in ${dir}`,
+  restoreSafety: (dir: string) =>
+    `Copia di sicurezza dello stato precedente salvata in ${dir}`,
   restoreDone: "Ripristino completato.",
   log: (file: string) => `Dettagli: ${file}`,
-  unexpected: "Qualcosa e' andato storto.",
+  unexpected: "Qualcosa è andato storto.",
 };

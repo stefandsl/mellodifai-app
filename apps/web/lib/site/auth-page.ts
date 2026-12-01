@@ -5,9 +5,15 @@ import {
   sendSignupLink,
   verifyEmailCode,
 } from "@/lib/auth-email";
+import { isDesktopApp } from "@/lib/provider-keys";
 import { redirectUrl } from "@/lib/redirect-url";
 import { signupOpen } from "@/lib/signup-policy";
 import { getRequestLocale, serveStaticAsset } from "./serve-static-site";
+
+function safeDesktopDestination(next: string | undefined): string {
+  if (!next?.startsWith("/") || next.startsWith("//")) return "/create";
+  return next;
+}
 
 function signup(request: NextRequest) {
   return request.nextUrl.pathname === "/signup";
@@ -55,7 +61,31 @@ async function render(request: NextRequest, notice = "", email = "") {
       (_, prefix) =>
         `${prefix}?${escapeHtml(new URLSearchParams({ next }).toString())}"`,
     );
-  if (page === "login" && process.env.NODE_ENV === "development") {
+  if (page === "login" && isDesktopApp()) {
+    const dest = safeDesktopDestination(next);
+    const desktopBlock = [
+      '<section class="auth-desktop-fallback" data-auth-desktop="true">',
+      `<p class="auth-desktop-title">${escapeHtml(t(lang, "auth.desktopAction"))}</p>`,
+      `<p>${escapeHtml(t(lang, "auth.desktopHint"))}</p>`,
+      `<a class="auth-desktop-retry" href="${escapeHtml(dest)}">${escapeHtml(t(lang, "auth.desktopRetry"))}</a>`,
+      "</section>",
+    ].join("");
+    html = html
+      .replace(
+        /(<p[^>]*data-auth-subtitle="true"[^>]*>)[\s\S]*?(<\/p>)/u,
+        (_, open, close) =>
+          `${open}${escapeHtml(t(lang, "auth.desktopAction"))}${close}`,
+      )
+      .replace(
+        /<form[^>]*data-auth-form="true"[^>]*>[\s\S]*?<\/form>/u,
+        () => desktopBlock,
+      );
+  }
+  if (
+    page === "login" &&
+    process.env.NODE_ENV === "development" &&
+    !isDesktopApp()
+  ) {
     const host = /^http:\/\/(127\.0\.0\.1|localhost):54321\/?$/u.exec(
       process.env.NEXT_PUBLIC_SUPABASE_URL ?? "",
     )?.[1];
@@ -108,6 +138,15 @@ export async function postAuthPage(request: NextRequest) {
   const intent = fields.get("intent");
   if (intent !== "verify" && intent !== "send")
     return new NextResponse(null, { status: 400 });
+  if (!signup(request) && isDesktopApp()) {
+    const notice = t(getRequestLocale(request), "auth.desktopHint");
+    if (request.headers.get("accept") === "application/json")
+      return NextResponse.json(
+        { notice },
+        { headers: { "Cache-Control": "no-store" } },
+      );
+    return render(request, notice, email);
+  }
   const result =
     intent === "verify"
       ? await verifyEmailCode(email, fields.get("code") ?? "", next)

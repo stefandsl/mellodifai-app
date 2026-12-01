@@ -8,11 +8,15 @@ const service = vi.hoisted(() => ({
   sendSignupLink: vi.fn(),
   verifyEmailCode: vi.fn(),
 }));
+const staticSite = vi.hoisted(() => ({
+  lang: "en" as "en" | "it",
+  body: null as string | null,
+}));
 vi.mock("@/lib/auth-email", () => service);
 vi.mock("./serve-static-site", () => ({
-  getRequestLocale: () => "en",
+  getRequestLocale: () => staticSite.lang,
   serveStaticAsset: async (_request: NextRequest, name: string) =>
-    new Response(name),
+    new Response(staticSite.body ?? name),
 }));
 const base = "http://127.0.0.1:3001";
 function request(
@@ -27,6 +31,8 @@ function request(
   });
 }
 beforeEach(() => {
+  staticSite.lang = "en";
+  staticSite.body = null;
   vi.stubEnv("SITE_URL", base);
 });
 afterEach(() => {
@@ -107,5 +113,25 @@ it("rejects unexpected or oversized submissions before contacting auth", async (
       )
     ).status,
   ).toBe(400);
+  expect(service.sendSignInLink).not.toHaveBeenCalled();
+});
+
+it("offers 'Apri MellodifAI dal desktop' instead of an email form on the desktop stack", async () => {
+  vi.stubEnv("MDF_DESKTOP", "1");
+  staticSite.lang = "it";
+  staticSite.body =
+    '<main><p data-auth-subtitle="true">Accedi con il link o il codice ricevuto via email.</p><form method="post" data-auth-form="true"><input id="email" /><button type="submit">Invia</button></form></main>';
+  const html = await (
+    await getAuthPage(new NextRequest(`${base}/login?next=%2Flibrary`))
+  ).text();
+  expect(html).toContain("Apri MellodifAI dal desktop");
+  expect(html).not.toContain('data-auth-form="true"');
+  expect(html).not.toContain("ricevuto via email");
+  expect(html).toContain('href="/library"');
+
+  const post = await postAuthPage(request("/login"));
+  expect(post.status).toBe(200);
+  const body = (await post.json()) as { notice: string };
+  expect(body.notice).toContain("collegamento MellodifAI");
   expect(service.sendSignInLink).not.toHaveBeenCalled();
 });

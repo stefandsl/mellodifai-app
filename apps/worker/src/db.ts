@@ -7,7 +7,7 @@ import type {
   VersionStatus,
 } from "@mellodifai/shared";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import type { EngineAvailability } from "./comfy/availability.js";
+import type { WorkerEnginesPayload } from "./comfy/availability.js";
 import {
   MemoryMusicVideoStore,
   type MusicVideoStore,
@@ -102,8 +102,8 @@ export type WorkerUpdate = {
   kie_balance?: number | null;
   youtube_uploads_today?: number;
   youtube_quota_day?: string | null;
-  // Local engines found on this PC (file checks), read by the studio's engine selector.
-  engines?: Record<string, EngineAvailability>;
+  // Local engines found on this PC (file checks) and boolean provider key presence.
+  engines?: WorkerEnginesPayload;
 };
 export type Take = {
   duration_samples?: number | null;

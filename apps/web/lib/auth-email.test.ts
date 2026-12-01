@@ -53,18 +53,28 @@ it("sends on the server without a session, signup or an arbitrary redirect", asy
   expect(mock.session).not.toHaveBeenCalled();
 });
 
-it("returns the same answer for allowlisted, refused and upstream-limited emails", async () => {
-  for (const error of [
-    null,
-    { code: "signup_disabled" },
-    { status: 429 },
-    { status: 503 },
-  ]) {
+it("returns the same answer for allowlisted, refused and non-rate-limit upstream errors", async () => {
+  for (const error of [null, { code: "signup_disabled" }, { status: 503 }]) {
     mock.send.mockResolvedValue({ error });
     expect(await sendSignInLink(email, "/create")).toEqual({ ok: true });
   }
   mock.send.mockRejectedValue(new Error("transport"));
   expect(await sendSignInLink(email, "/create")).toEqual({ ok: true });
+});
+
+it("tells the user when auth returns 429 over_email_send_rate_limit without revealing membership", async () => {
+  for (const error of [
+    { status: 429, code: "over_email_send_rate_limit" },
+    { status: 429 },
+  ]) {
+    mock.send.mockResolvedValue({ error });
+    const res = await sendSignInLink(email, "/create");
+    expect(res).toMatchObject({ ok: false, code: "rate_limited" });
+    if (!res.ok) {
+      expect(res.error).toContain("troppi codici");
+      expect(res.error).toContain("Riprova");
+    }
+  }
 });
 
 it("limits normalized emails to five send attempts per fifteen minutes", async () => {

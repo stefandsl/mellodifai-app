@@ -32,6 +32,7 @@ import {
   desktopBuildSteps,
   desktopEnvValues,
   desktopPaths,
+  desktopWebEnvFlags,
   engineSettings,
   folderBytes,
   formatEnvFile,
@@ -40,6 +41,7 @@ import {
   isBackupFolder,
   isDesktopProcess,
   listeningPorts,
+  MSG,
   parseEnvFile,
   pruneUpdateBackups,
   runDesktopBuild,
@@ -870,5 +872,59 @@ describe("desktop web build", () => {
     } finally {
       rmSync(base, { recursive: true, force: true });
     }
+  });
+});
+
+describe("desktop web key flags and restore safety backup (T48)", () => {
+  it("passes boolean-only desktop key flags and never exposes secret values", () => {
+    const empty = desktopWebEnvFlags({});
+    expect(empty).toEqual({
+      MDF_DESKTOP: "1",
+      MDF_KEY_OPENROUTER: "0",
+      MDF_KEY_KIE: "0",
+    });
+
+    const configured = desktopWebEnvFlags({
+      OPENROUTER_API_KEY: "sk-or-v1-secret-123",
+      KIE_API_KEY: "kie-secret-456",
+    });
+    expect(configured).toEqual({
+      MDF_DESKTOP: "1",
+      MDF_KEY_OPENROUTER: "1",
+      MDF_KEY_KIE: "1",
+    });
+    expect(JSON.stringify(configured)).not.toContain("secret");
+  });
+
+  it("keeps restore safety copies as normal restorable backup folders in data\\backups", async () => {
+    const folder = backupFolder(
+      "E:\\MellodifAI\\data\\backups",
+      new Date("2026-12-01T15:00:00.000Z"),
+      "before-restore",
+    );
+    const name = folder.split(/[\\/]/u).at(-1) ?? "";
+    expect(name).toBe("2026-12-01T15-00-00-000Z-before-restore");
+    expect(isBackupFolder(name)).toBe(true);
+    expect(MSG.restoreSafety(folder)).toContain(folder);
+
+    const { nativeBackup } = await import("../native-backup.js");
+    await expect(
+      nativeBackup([
+        "backup",
+        "--env",
+        "desktop",
+        folder,
+        "--safety-dir",
+        folder,
+      ]),
+    ).rejects.toThrow(/Usage:/u);
+
+    const desktopSource = readFileSync(
+      join(fileURLToPath(new URL("..", import.meta.url)), "desktop.ts"),
+      "utf8",
+    );
+    expect(desktopSource).toContain('"before-restore"');
+    expect(desktopSource).toContain('"--safety-dir"');
+    expect(desktopSource).toContain("MSG.restoreSafety(safetyDir)");
   });
 });

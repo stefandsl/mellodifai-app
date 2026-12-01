@@ -1,4 +1,4 @@
-import { type OpsErrorCode, t } from "@mellodifai/shared";
+import { type OpsErrorCode, type SongEngine, t } from "@mellodifai/shared";
 import { headers } from "next/headers";
 import type { ZodType } from "zod";
 import type { ActionResult } from "./action-result";
@@ -6,7 +6,45 @@ import { getLocale } from "./locale";
 import { sessionCtx } from "./ops/context";
 import { runOp } from "./ops/run";
 import type { OpDef } from "./ops/types";
+import {
+  missingKeysForEngine,
+  missingKeysMessage,
+  resolveProviderKeys,
+} from "./provider-keys";
 import { isRemote } from "./remote";
+import { createClient } from "./supabase/server";
+
+async function latestWorkerEngines(): Promise<unknown> {
+  try {
+    if (typeof createClient !== "function") return undefined;
+    const supabase = await createClient();
+    const { data } = await supabase
+      .from("workers")
+      .select("engines")
+      .order("last_seen", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    return data?.engines;
+  } catch {
+    return undefined;
+  }
+}
+
+function requestedEngine(input: unknown): SongEngine {
+  if (
+    input &&
+    typeof input === "object" &&
+    "settings" in input &&
+    input.settings &&
+    typeof input.settings === "object" &&
+    "engine" in input.settings
+  ) {
+    const engine = (input.settings as { engine?: unknown }).engine;
+    if (engine === "kie" || engine === "ace-step" || engine === "yue2")
+      return engine;
+  }
+  return "kie";
+}
 
 export function runAction<I, O>(
   def: OpDef<I, O>,
@@ -51,6 +89,21 @@ export async function remoteAction<I, O>(
   }
   try {
     const ctx = await sessionCtx();
+    if (def.name === "song_create") {
+      const parsed = def.input.safeParse(input);
+      if (parsed.success) {
+        const engine = requestedEngine(parsed.data);
+        const keys = resolveProviderKeys(await latestWorkerEngines());
+        const missing = missingKeysForEngine(engine, keys);
+        if (missing.length > 0) {
+          return {
+            ok: false,
+            code: "validation",
+            error: missingKeysMessage(await getLocale(), missing, engine),
+          };
+        }
+      }
+    }
     const result = await runOp(
       def,
       { ...ctx, idempotency_key: options?.idempotencyKey },

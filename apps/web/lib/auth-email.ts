@@ -20,6 +20,27 @@ const input = z.object({
   next: z.string().max(2048),
 });
 
+export function isEmailRateLimitError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const candidate = error as {
+    status?: unknown;
+    code?: unknown;
+    error_code?: unknown;
+    message?: unknown;
+  };
+  if (candidate.status === 429) return true;
+  const code = String(candidate.code ?? candidate.error_code ?? "");
+  if (
+    code === "over_email_send_rate_limit" ||
+    code === "over_request_rate_limit"
+  )
+    return true;
+  const message = String(candidate.message ?? "");
+  return /over_email_send_rate_limit|email rate limit|only request this after/iu.test(
+    message,
+  );
+}
+
 export async function sendSignInLink(
   email: string,
   next: string,
@@ -71,12 +92,26 @@ async function requestLink(
         }
         try {
           const db = await createClient();
-          await db.auth.signInWithOtp({
+          const result = await db.auth.signInWithOtp({
             email,
             options: { shouldCreateUser, emailRedirectTo },
           });
-        } catch {
-          // Delivery, account refusals and upstream quotas must not reveal membership.
+          if (isEmailRateLimitError(result?.error)) {
+            return {
+              ok: false,
+              code: "rate_limited",
+              error: t(await getLocale(), "auth.emailRateLimited"),
+            };
+          }
+        } catch (error) {
+          if (isEmailRateLimitError(error)) {
+            return {
+              ok: false,
+              code: "rate_limited",
+              error: t(await getLocale(), "auth.emailRateLimited"),
+            };
+          }
+          // Delivery, account refusals and non-rate-limit errors must not reveal membership.
         }
         return { ok: true };
       },

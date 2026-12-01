@@ -446,3 +446,52 @@ describe("home hero composer draft handoff", () => {
     expect(window.location.search).toBe("");
   });
 });
+
+describe("provider key readiness before queuing", () => {
+  it("explains missing OpenRouter and kie keys with a link to Le tue chiavi and refuses to queue", async () => {
+    useCreateForm.setState({
+      mode: "simple",
+      prompt: "Una canzone pop allegra sul mare d'estate, 30 secondi",
+    });
+    render(
+      panel(
+        worker({
+          providerKeys: { openrouter: false, kie: false },
+        }),
+      ),
+    );
+    const notice = screen.getByRole("status");
+    expect(notice).toHaveTextContent(/OpenRouter/u);
+    expect(notice).toHaveTextContent(/kie/u);
+    expect(screen.getByRole("link", { name: "Le tue chiavi" })).toHaveAttribute(
+      "href",
+      "/settings#keys",
+    );
+    const submit = screen.getByRole("button", { name: "Crea canzone" });
+    expect(submit).toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(submit);
+    expect(mock.create).not.toHaveBeenCalled();
+  });
+
+  it("allows local engine queuing when OpenRouter is set even without a kie key", async () => {
+    useCreateForm.setState({
+      mode: "simple",
+      prompt: "Una canzone pop allegra sul mare d'estate",
+      engine: "ace-step",
+    });
+    render(
+      panel(
+        worker({
+          providerKeys: { openrouter: true, kie: false },
+        }),
+      ),
+    );
+    expect(
+      screen.queryByRole("link", { name: "Le tue chiavi" }),
+    ).not.toBeInTheDocument();
+    const submit = screen.getByRole("button", { name: "Crea canzone" });
+    expect(submit).toHaveAttribute("aria-disabled", "false");
+    await userEvent.click(submit);
+    expect(mock.create).toHaveBeenCalledOnce();
+  });
+});

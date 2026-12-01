@@ -78,3 +78,18 @@ it("rejects invalid counts before dispatch", async () => {
   });
   expect(mocks.callOps).not.toHaveBeenCalled();
 });
+it("refuses to queue a song server-side when required engine keys are missing", async () => {
+  vi.stubEnv("MDF_KEY_OPENROUTER", "0");
+  vi.stubEnv("MDF_KEY_KIE", "0");
+  try {
+    const result = await createSong(input);
+    expect(result).toMatchObject({ ok: false, code: "validation" });
+    if (!result.ok) {
+      expect(result.error).toContain("OpenRouter");
+      expect(result.error).toContain("kie");
+    }
+    expect(mocks.callOps).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});

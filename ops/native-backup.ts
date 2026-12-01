@@ -1,5 +1,5 @@
-import { existsSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ENV_TABLE, type StackEnv } from "./lib/envs.js";
 import {
@@ -26,7 +26,22 @@ export async function nativeBackup(
   args: string[],
   checkpoint: (step: string) => Promise<void> = async () => {},
 ) {
-  const [action, flag, target, path, confirm] = args;
+  const positional: string[] = [];
+  let safetyDir: string | undefined;
+  for (let i = 0; i < args.length; i += 1) {
+    if (args[i] === "--safety-dir") {
+      const next = args[i + 1];
+      if (!next || next.startsWith("--") || safetyDir !== undefined)
+        throw new Error(
+          "Usage: native-backup.ts <backup|restore|recover-import> --env <env> <directory> [--safety-dir <directory>] [--confirm-production]",
+        );
+      safetyDir = next;
+      i += 1;
+      continue;
+    }
+    positional.push(args[i] as string);
+  }
+  const [action, flag, target, path, confirm] = positional;
   if (
     !action ||
     !["backup", "restore", "recover-import"].includes(action) ||
@@ -34,11 +49,12 @@ export async function nativeBackup(
     !target ||
     !Object.hasOwn(ENV_TABLE, target) ||
     !path ||
-    args.length > 5 ||
-    (confirm && confirm !== "--confirm-production")
+    positional.length > 5 ||
+    (confirm && confirm !== "--confirm-production") ||
+    (safetyDir !== undefined && action !== "restore")
   )
     throw new Error(
-      "Usage: native-backup.ts <backup|restore|recover-import> --env <env> <directory> [--confirm-production]",
+      "Usage: native-backup.ts <backup|restore|recover-import> --env <env> <directory> [--safety-dir <directory>] [--confirm-production]",
     );
   const env = target as StackEnv;
   if (resolveRuntime(undefined) !== "native")
@@ -79,8 +95,12 @@ export async function nativeBackup(
         if (recoveryPhase !== "preparing")
           readBackup(path, env, { allowLegacy });
       }
-      if (action === "restore")
-        before = join(layout.root, `before-restore-${Date.now()}`);
+      if (action === "restore") {
+        before = safetyDir
+          ? resolve(safetyDir)
+          : join(layout.root, `before-restore-${Date.now()}`);
+        mkdirSync(dirname(before), { recursive: true });
+      }
       maintenance = await maintenanceDatabase(env);
       if (action === "backup")
         await backupNative(env, path, undefined, checkpoint);

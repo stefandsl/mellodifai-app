@@ -31,6 +31,7 @@ import {
   desktopBaseEnv,
   desktopBuildSteps,
   desktopPaths,
+  desktopWebEnvFlags,
   engineSettings,
   folderBytes,
   freeBytes,
@@ -258,12 +259,15 @@ function baseEnv(): NodeJS.ProcessEnv {
   return desktopBaseEnv(process.env, P.root);
 }
 
-/** The engine folder and publishing switch, from the owner's keys file (engineSettings). */
-function engine() {
-  const keys = existsSync(P.workerKeys)
+function readWorkerKeys(): Record<string, string> {
+  return existsSync(P.workerKeys)
     ? parseEnvFile(readFileSync(P.workerKeys, "utf8"))
     : {};
-  const settings = engineSettings(keys, P.root);
+}
+
+/** The engine folder and publishing switch, from the owner's keys file (engineSettings). */
+function engine() {
+  const settings = engineSettings(readWorkerKeys(), P.root);
   mkdirSync(settings.MELLODIFAI_ENGINE_ROOT, { recursive: true });
   return settings;
 }
@@ -273,6 +277,7 @@ function webEnv(): NodeJS.ProcessEnv {
     ...baseEnv(),
     ...readEnv(P.webEnv),
     NODE_ENV: "production",
+    ...desktopWebEnvFlags(readWorkerKeys()),
     // The Pubblica pages and ops say publishing is off (apps/web/lib/publishing-off.ts).
     MDF_PUBLISHING: engine().WORKER_PUBLISHING,
   };
@@ -644,7 +649,7 @@ async function restore(args: string[]) {
   try {
     if (!dir) {
       if (!all.length) fail(MSG.restoreNone(P.backups));
-      console.log("Backup disponibili (il piu' recente e' il numero 1):");
+      console.log("Backup disponibili (il più recente è il numero 1):");
       for (const [index, name] of all.slice(0, 15).entries())
         console.log(`  ${index + 1}) ${name}`);
       const choice = Number(
@@ -657,7 +662,7 @@ async function restore(args: string[]) {
     if (!existsSync(join(dir, "manifest.json")))
       fail("Cartella di backup non valida.");
     console.log(
-      `Ripristino ${dir}.\nTutto quello che hai creato dopo quel backup viene sostituito (prima salvo comunque lo stato attuale).`,
+      `Ripristino ${dir}.\nTutto quello che hai creato dopo quel backup viene sostituito (prima salvo comunque una copia di sicurezza in ${P.backups}).`,
     );
     const answer = args.includes("--yes")
       ? "SI"
@@ -669,16 +674,27 @@ async function restore(args: string[]) {
   }
   await killDesktop("worker");
   await killDesktop("web");
+  mkdirSync(P.backups, { recursive: true });
+  const safetyDir = backupFolder(P.backups, new Date(), "before-restore");
   say("Ripristino database e file...");
-  // Saves the current state first and puts it back by itself if anything fails.
+  // Saves the current state first as a normal backup entry in data\backups and puts it back
+  // by itself if anything fails.
   try {
-    await nativeBackup(["restore", "--env", "desktop", dir as string]);
+    await nativeBackup([
+      "restore",
+      "--env",
+      "desktop",
+      dir as string,
+      "--safety-dir",
+      safetyDir,
+    ]);
   } catch (error) {
     log(`restore: ${(error as Error).message}`);
     fail(
       "Ripristino non riuscito: i tuoi dati di prima sono stati rimessi a posto.",
     );
   }
+  say(MSG.restoreSafety(safetyDir));
   await start();
   say(MSG.restoreDone);
 }

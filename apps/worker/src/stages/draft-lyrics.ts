@@ -28,11 +28,32 @@ import {
 } from "./lyric-jury.js";
 import { ENGINE_ROOT } from "./utils.js";
 
+function isMissingFileError(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    (error as { code?: unknown }).code === "ENOENT"
+  );
+}
+
+async function readEngineReferenceFile(
+  lang: string,
+  name: string,
+): Promise<string> {
+  try {
+    return await readFile(join(ENGINE_ROOT, "versions", lang, name), "utf8");
+  } catch (error) {
+    if (isMissingFileError(error)) throw new Error("missing_engine_files");
+    throw error;
+  }
+}
+
 const reference = async (lang: string) =>
   Promise.all(
     ["lyrics.txt", "title.txt", "style.txt"].map(
       async (name) =>
-        `${name}:\n${await (["lyrics.txt", "title.txt", "style.txt"].includes(name) ? readFile(join(ENGINE_ROOT, "versions", lang, name), "utf8") : optionalText(join(ENGINE_ROOT, "versions", lang, name), name.endsWith(".json") ? "{}" : ""))}`,
+        `${name}:\n${await (["lyrics.txt", "title.txt", "style.txt"].includes(name) ? readEngineReferenceFile(lang, name) : optionalText(join(ENGINE_ROOT, "versions", lang, name), name.endsWith(".json") ? "{}" : ""))}`,
     ),
   ).then((files) => files.join("\n\n"));
 
@@ -44,15 +65,9 @@ function sungLines(lyrics: string) {
 
 export async function draftReference(lang: string) {
   const target = await reference(lang);
-  const lyrics = await readFile(
-    join(ENGINE_ROOT, "versions", lang, "lyrics.txt"),
-    "utf8",
-  );
+  const lyrics = await readEngineReferenceFile(lang, "lyrics.txt");
   if (sungLines(lyrics) === 80) return target;
-  const italianLyrics = await readFile(
-    join(ENGINE_ROOT, "versions", "it", "lyrics.txt"),
-    "utf8",
-  );
+  const italianLyrics = await readEngineReferenceFile("it", "lyrics.txt");
   if (sungLines(italianLyrics) !== 80)
     throw new Error("Italian VBP template must contain 80 sung lines");
   return `80-line structural template (Italian; translate into the requested language):\n${await reference("it")}\n\nStyle/vocabulary only (ignore this reference's line count and structure):\n${target}`;
@@ -61,8 +76,7 @@ export async function draftReference(lang: string) {
 // The lyrics the writer reads as its reference, so the jury can fail a draft that copies or
 // paraphrases them. They already go to the same provider in the writer's prompt.
 export async function draftReferenceLyrics(lang: string): Promise<string> {
-  const read = (code: string) =>
-    readFile(join(ENGINE_ROOT, "versions", code, "lyrics.txt"), "utf8");
+  const read = (code: string) => readEngineReferenceFile(code, "lyrics.txt");
   const lyrics = await read(lang);
   return sungLines(lyrics) === 80 || lang === "it"
     ? lyrics
@@ -166,6 +180,7 @@ function worst(jury: JuryReport): number {
 
 export const draftLyrics: StageHandler = async (context) => {
   const secrets = context.secrets.values;
+  const call = openRouterCall(context);
   const budget = await lyricsBudget(secrets);
   const template = await draftReference(context.version.lang);
   const referenceLyrics = await draftReferenceLyrics(context.version.lang);
@@ -175,7 +190,6 @@ export const draftLyrics: StageHandler = async (context) => {
       "",
     )
   ).trim();
-  const call = openRouterCall(context);
   const writers = {
     strong: secrets.LYRICS_MODEL_STRONG ?? DEFAULT_WRITERS.strong,
     fast: secrets.LYRICS_MODEL_FAST ?? DEFAULT_WRITERS.fast,

@@ -1,5 +1,15 @@
 import { initShell } from "./shell";
 
+// End index of every whole word so the demo never cuts a word mid-way (e.g. "Aggiungi una se").
+export function wordEnds(text: string): number[] {
+  const ends: number[] = [];
+  for (const match of text.matchAll(/\S+/gu)) {
+    ends.push((match.index ?? 0) + match[0].length);
+  }
+  if (!ends.length && text.length) ends.push(text.length);
+  return ends;
+}
+
 export function initDemo(root: HTMLElement) {
   const pane = root.parentElement?.querySelector(".auth-pane");
   if (pane) {
@@ -24,25 +34,29 @@ export function initDemo(root: HTMLElement) {
   let index = 0;
   let timer = 0;
   let manual = false;
-  let length = 0;
+  let step = 0;
   const render = () => {
     window.clearTimeout(timer);
     const prompt = chips[index].dataset.demoPrompt ?? "";
+    const stops = wordEnds(prompt);
     description.textContent = prompt;
     for (const chip of chips)
       chip.setAttribute("aria-pressed", String(chip === chips[index]));
-    if (reduced.matches) length = prompt.length;
-    output.textContent = prompt.slice(0, length);
+    if (reduced.matches) step = stops.length;
+    const shown = step === 0 ? 0 : (stops[step - 1] ?? prompt.length);
+    output.textContent = prompt.slice(0, shown);
     if (document.hidden || reduced.matches) return;
-    if (length < prompt.length) {
+    if (step < stops.length) {
+      const next = stops[step] ?? prompt.length;
+      const delay = Math.max(42, (next - shown) * 42);
       timer = window.setTimeout(() => {
-        length++;
+        step++;
         render();
-      }, 42);
+      }, delay);
     } else if (!manual) {
       timer = window.setTimeout(() => {
         index = (index + 1) % chips.length;
-        length = 0;
+        step = 0;
         render();
       }, 3200);
     }
@@ -51,7 +65,7 @@ export function initDemo(root: HTMLElement) {
     chip.addEventListener("click", () => {
       manual = true;
       index = i;
-      length = 0;
+      step = 0;
       render();
     });
   }
