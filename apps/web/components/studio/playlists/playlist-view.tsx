@@ -46,6 +46,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import type { Clip } from "@/lib/studio/clips";
+import { consumeSubmitEnter, isImeKeydown } from "@/lib/studio/enter-key";
 import { st, stf } from "@/lib/studio/i18n";
 import type { PlaylistInfo } from "@/lib/studio/playlists";
 import { useDetails, useDetailsClips } from "@/store/details";
@@ -104,11 +105,12 @@ function NameEditor({ playlist }: { playlist: PlaylistInfo }) {
         aria-label={st(lang, "pl.rename")}
         onChange={(event) => setValue(event.target.value)}
         onKeyDown={(event) => {
-          if (event.nativeEvent.isComposing) return;
-          if (event.key === "Enter") {
-            event.preventDefault();
+          if (consumeSubmitEnter(event)) {
             void save();
-          } else if (event.key === "Escape") {
+          } else if (
+            event.key === "Escape" &&
+            !isImeKeydown(event.nativeEvent)
+          ) {
             event.preventDefault();
             if (!busy) setEditing(false);
           }

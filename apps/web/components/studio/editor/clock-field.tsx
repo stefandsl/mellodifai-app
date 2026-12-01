@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-
 import { formatClock, parseClock } from "@/lib/studio/audio-edit";
+import { consumeSubmitEnter } from "@/lib/studio/enter-key";
 
 // A time field: shows m:ss.s, takes the same or plain seconds; Enter or leaving it commits.
 export function ClockField({
@@ -33,8 +33,7 @@ export function ClockField({
         onChange={(event) => setDraft(event.target.value)}
         onBlur={commit}
         onKeyDown={(event) => {
-          if (event.key === "Enter") {
-            event.preventDefault();
+          if (consumeSubmitEnter(event)) {
             commit();
           } else if (event.key === "Escape") {
             setDraft(null);

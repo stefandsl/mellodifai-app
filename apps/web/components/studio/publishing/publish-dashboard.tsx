@@ -767,7 +767,7 @@ export function PublishDashboard({
             {pt(lang, "history")}
           </h2>
           <ol className="grid gap-1 text-sm">
-            {[...current.events].reverse().map((event) => (
+            {current.events.toReversed().map((event) => (
               <li
                 key={`${event.at}-${event.kind}`}
                 className="flex flex-wrap gap-x-3"

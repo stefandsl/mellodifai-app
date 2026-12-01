@@ -196,7 +196,10 @@ test("library actions, karaoke and trimmed WAV export keep the song data", async
           ).data?.[0]?.version_id,
       )
       .toBe(version.data.id);
-    await page.goto("/library");
+    // Playlist creation refreshes the layout. Its sidebar link witnesses the new state.
+    await expect(
+      page.locator(`a[href="/playlists/${playlist.id}"]`).first(),
+    ).toBeAttached();
     await song.getByRole("button", { name: "Aggiungi a playlist" }).click();
     await dialog
       .getByRole("button", { name: new RegExp(playlistName, "u") })
@@ -260,6 +263,14 @@ test("library actions, karaoke and trimmed WAV export keep the song data", async
     await song.getByRole("button", { name: "Altre opzioni" }).click();
     await page.getByRole("menuitem", { name: "Modifica audio" }).click();
     await expect(page).toHaveURL(/\/editor\/[0-9a-f-]+/u);
+    const normalize = page.getByRole("switch", { name: /Normalizza/u });
+    await expect(normalize).toHaveAttribute("switch", "");
+    await expect(normalize).toHaveCSS("appearance", "none");
+    await normalize.focus();
+    await normalize.press("Space");
+    await expect(normalize).toBeChecked();
+    await normalize.press("Space");
+    await expect(normalize).not.toBeChecked();
     await page.getByRole("textbox", { name: "Inizio" }).fill("0:02");
     await page.getByRole("textbox", { name: "Inizio" }).press("Enter");
     await page.getByRole("textbox", { name: "Fine" }).fill("0:08");
@@ -310,7 +321,7 @@ test("library actions, karaoke and trimmed WAV export keep the song data", async
           ).data?.trashed_at,
       )
       .not.toBeNull();
-    await page.goto("/library?tab=trash");
+    await page.getByRole("link", { name: "Cestino", exact: true }).click();
     await page
       .getByRole("article", { name: title })
       .getByRole("button", { name: "Ripristina" })

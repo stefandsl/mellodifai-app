@@ -9,13 +9,13 @@ import { cn } from "cn";
 import { Loader2, RefreshCw, Sparkles, Square, Wand2 } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
-
 import {
   cancelLyricsAssist,
   readLyricsAssistState,
   requestLyricsAssist,
 } from "@/app/actions/lyrics-assist";
 import { useLocale } from "@/components/locale-provider";
+import { consumeSubmitEnter } from "@/lib/studio/enter-key";
 import { type StudioKey, st, stf } from "@/lib/studio/i18n";
 import { useCreateForm } from "@/store/create-form";
 import { Tip } from "../ui";
@@ -235,8 +235,7 @@ export function LyricsAi({
             placeholder={st(lang, "assist.briefPlaceholder")}
             onChange={(event) => setBrief(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.shiftKey) {
-                event.preventDefault();
+              if (!event.shiftKey && consumeSubmitEnter(event)) {
                 void run("write", brief.trim());
               } else if (event.key === "Escape") setBriefOpen(false);
             }}

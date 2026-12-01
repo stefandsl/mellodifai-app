@@ -5,9 +5,9 @@ import { Loader2, Search, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-
 import { useLocale } from "@/components/locale-provider";
 import type { Clip } from "@/lib/studio/clips";
+import { consumeSubmitEnter, isImeKeydown } from "@/lib/studio/enter-key";
 import { st, stf } from "@/lib/studio/i18n";
 import { searchClips, searchNames } from "@/lib/studio/search";
 import { useDetails, useDetailsClips } from "@/store/details";
@@ -96,8 +96,8 @@ export function SearchView({ clips }: { clips: Clip[] }) {
   );
   const newest = useMemo(
     () =>
-      [...clips]
-        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      clips
+        .toSorted((a, b) => b.createdAt.localeCompare(a.createdAt))
         .slice(0, SUGGESTED),
     [clips],
   );
@@ -119,7 +119,12 @@ export function SearchView({ clips }: { clips: Clip[] }) {
   };
 
   const onKeyDown = (event: React.KeyboardEvent) => {
-    if (event.nativeEvent.isComposing) return;
+    const entry = entries[active];
+    if (entry && consumeSubmitEnter(event)) {
+      activate(entry);
+      return;
+    }
+    if (isImeKeydown(event.nativeEvent)) return;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       if (entries.length === 0) return;
       event.preventDefault();
@@ -132,12 +137,6 @@ export function SearchView({ clips }: { clips: Clip[] }) {
             ? last
             : prev - 1,
       );
-    } else if (event.key === "Enter") {
-      const entry = entries[active];
-      if (entry) {
-        event.preventDefault();
-        activate(entry);
-      }
     } else if (event.key === "Escape" && text) {
       event.preventDefault();
       setText("");

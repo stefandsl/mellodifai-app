@@ -41,6 +41,7 @@ import {
   minutesPhrase,
   songsTotal,
 } from "@/lib/studio/engines";
+import { consumeSubmitEnter } from "@/lib/studio/enter-key";
 import { st, stf } from "@/lib/studio/i18n";
 import { defaultThemeSlug } from "@/src/astryx-themes";
 import {
@@ -313,8 +314,7 @@ export function CreatePanel({
         submit();
       }}
       onKeyDown={(event) => {
-        if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-          event.preventDefault();
+        if ((event.metaKey || event.ctrlKey) && consumeSubmitEnter(event)) {
           submit();
         }
       }}

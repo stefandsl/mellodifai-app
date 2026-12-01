@@ -1,3 +1,5 @@
+import { consumeSubmitEnter } from "../../studio/enter-key";
+
 // Shared interactive shell for static public site pages (header scroll state,
 // agents hover/keyboard menu, phone modal menu, and post-LCP web font loading).
 
@@ -191,7 +193,7 @@ function initAgentsMenu(): void {
   });
 
   trigger.addEventListener("keydown", (e) => {
-    if (e.key === "ArrowDown" || e.key === "Enter" || e.key === " ") {
+    if (e.key === "ArrowDown" || consumeSubmitEnter(e) || e.key === " ") {
       e.preventDefault();
       open(true);
     } else if (e.key === "Escape") {
