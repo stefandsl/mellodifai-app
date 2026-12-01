@@ -396,7 +396,25 @@ test("glass setting changes the shell and karaoke themes without layout overflow
         path: `${shots}/karaoke-glass-${width}x${height}.png`,
       });
     }
-    await dialog.getByRole("button", { name: "Neon" }).click();
+    // Exercise modal isolation even in engines that exempt live regions.
+    const notifications = page.locator('body > section[aria-live="polite"]');
+    await notifications.evaluate((el) =>
+      el.setAttribute("aria-hidden", "true"),
+    );
+    await page.route("**/media/**", (route) =>
+      route.request().method() === "HEAD"
+        ? route.fulfill({ status: 503 })
+        : route.continue(),
+    );
+    await page.locator("audio").dispatchEvent("error");
+    const toast = notifications.locator("[data-sonner-toast]");
+    await expect(toast).toBeVisible({ timeout: 5000 });
+    for (const theme of ["Classico", "Neon"]) {
+      await dialog.getByRole("button", { name: theme, exact: true }).click();
+      await expect(toast).toBeVisible();
+    }
+    await notifications.evaluate((el) => el.removeAttribute("aria-hidden"));
+    await page.unroute("**/media/**");
     await expect(dialog).toHaveClass(/karaoke-theme-neon/u);
     await page.screenshot({ path: `${shots}/karaoke-neon-390x844.png` });
     await dialog.getByRole("button", { name: "Chiudi il testo" }).click();
