@@ -61,7 +61,7 @@ fs.statfsSync = function(path, ...args) {
 };
 require('node:module').syncBuiltinESMExports();
 """, encoding="utf-8")
-    env = dict(os.environ, NODE_OPTIONS=f'--require "{preload}"')
+    env = dict(os.environ, NODE_OPTIONS=f'--require "{preload.as_posix()}"')
     proc = subprocess.Popen([exe, "/EMAIL=tester@example.com", f"/D={target}"], env=env)
     try:
         dialog = wait_for(lambda: next((h for h in windows(proc.pid)
@@ -82,7 +82,7 @@ require('node:module').syncBuiltinESMExports();
         wait_for(lambda: any("Questo programma" in text for text in controls()))
         capture("welcome")
         advance()
-        wait_for(lambda: "Cartella di destinazione" in controls())
+        wait_for(lambda: any("Scegli dove installare" in text for text in controls()))
         capture("directory")
         advance()
         wait_for(lambda: "Il tuo account" in controls())

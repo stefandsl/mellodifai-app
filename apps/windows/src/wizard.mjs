@@ -1,7 +1,16 @@
+import { meshTheme } from "../../web/src/themes/mesh/mesh.js";
 import { decodePng, resize } from "./icon.mjs";
 
-// MUI's welcome and finish sidebar. Mesh colours are ink950, ember500,
-// brass500 and iris500 from apps/web/src/themes/mesh/meshTheme.ts.
+// Read the dark RGB triple from the generated light-dark() token.
+function darkRgb(token) {
+  const match = /rgb\((\d+) (\d+) (\d+)(?: \/ [\d.]+)?\)\)$/.exec(
+    meshTheme.tokens[token],
+  );
+  if (!match) throw new Error(`Missing Mesh colour: ${token}`);
+  return match.slice(1).map(Number);
+}
+
+// MUI's bottom-up 24-bit welcome and finish sidebar.
 export function wizardBitmap(png) {
   const width = 164;
   const height = 314;
@@ -16,14 +25,15 @@ export function wizardBitmap(png) {
   bmp.writeUInt16LE(1, 26);
   bmp.writeUInt16LE(24, 28);
   const mark = resize(decodePng(png), 96);
+  const ink = darkRgb("--color-background-body");
   const glows = [
-    { x: 152, y: 296, color: [242, 51, 61] },
-    { x: 12, y: 312, color: [224, 154, 58] },
-    { x: 0, y: 38, color: [124, 92, 255] },
+    { x: 152, y: 296, color: darkRgb("--mesh-ember") },
+    { x: 12, y: 312, color: darkRgb("--mesh-brass") },
+    { x: 0, y: 38, color: darkRgb("--mesh-iris") },
   ];
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
-      const rgb = [7, 7, 10];
+      const rgb = [...ink];
       for (const glow of glows) {
         const a =
           0.62 *

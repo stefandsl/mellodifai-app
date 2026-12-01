@@ -70,7 +70,7 @@ jobs:
           };
           require('node:module').syncBuiltinESMExports();
           '@ | Set-Content "$env:MDF_SMOKE/low-system.cjs"
-          $env:NODE_OPTIONS = '--require "' + "$env:MDF_SMOKE/low-system.cjs" + '"'
+          $env:NODE_OPTIONS = '--require "' + "$env:MDF_SMOKE/low-system.cjs".Replace('\', '/') + '"'
           $exe = (Get-Item "$env:MDF_SMOKE/build/MellodifAI-Setup-*.exe").FullName
           $p = Start-Process $exe -PassThru -ArgumentList '/S','/EMAIL=tester@example.com',"/D=$target"
           if (!$p.WaitForExit(1500000) -or $p.ExitCode -ne 0) { throw "Setup failed ($($p.ExitCode))" }
