@@ -341,6 +341,7 @@ export async function runStackCommand(
 
 export interface RuntimeFlags extends Flags, NativeFlags {
   runtime?: string | undefined;
+  log?: ((message: string) => void) | undefined;
 }
 
 /** Entry for the command line and for callers that follow the configured
@@ -378,7 +379,7 @@ async function runSelectedStack(
             await loadStackSecrets(target),
             await readStackPasswords(target),
           ),
-    log: (message) => process.stderr.write(`${message}\n`),
+    log: flags.log ?? ((message) => process.stderr.write(`${message}\n`)),
   });
 }
 

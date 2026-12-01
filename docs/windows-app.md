@@ -14,10 +14,10 @@ volume before copying files. It protects drive roots, unrelated files and the ow
 tree, including paths reached through junctions. Enter your email, select your shortcuts (desktop
 icon, start at Windows logon) and press Installa. If a MellodifAI icon is already on the
 desktop (for example the one that opens production) it stays, and the new one is called
-"MellodifAI app". A black window called MellodifAI prepares the app: the first time it
-downloads and builds its components (10-30 minutes, needs Internet), creates the database and
-your account (the email you wrote, with administrator role), then opens MellodifAI in its own
-window, already signed in.
+"MellodifAI app". The installer prepares the app in place without opening a separate console
+window: the first time it downloads and builds its components (5-35 minutes depending on the PC
+and Internet connection), creates the database and your account (the email you wrote, with
+administrator role), then opens MellodifAI in its own window, already signed in.
 
 **Every day.** Double-click the MellodifAI icon on the desktop (or in the Start menu). The app
 opens in its own window (Microsoft Edge in app mode, with its own profile under
@@ -45,9 +45,10 @@ off, replaces the app files, saves a backup of your data, then starts the new ve
 songs, videos, keys and account stay.
 
 **Uninstall.** Start menu > MellodifAI > Disinstalla MellodifAI (or Windows Settings > Apps).
-Answer No to keep your data in `<folder>\data`: a new installation in the same folder finds it
-again. Answer Yes to delete database, songs and backups as well. Nothing outside the
-installation folder, the shortcuts and the per-user registry entries is touched.
+The "I tuoi dati" page defaults to keeping your data in `<folder>\data`: a new installation in
+the same folder finds it again. Choose "Elimina" to delete database, songs and backups as well.
+Nothing outside the installation folder, the shortcuts and the per-user registry entries is
+touched.
 
 **If something goes wrong** the black window says what to do in one line and keeps itself open;
 the details are in `<folder>\data\logs\desktop-<date>.log` and the database's own logs in

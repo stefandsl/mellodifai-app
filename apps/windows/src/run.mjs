@@ -4,15 +4,17 @@
 import { spawn } from "node:child_process";
 import {
   appendFileSync,
+  closeSync,
   existsSync,
   mkdirSync,
+  openSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { createRequire } from "node:module";
 import { basename, dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 export function layout(here) {
   const app = resolve(here, "..", "..", "..");
@@ -119,16 +121,67 @@ export function shouldPause(command, code, interactive, args = []) {
   return code !== 0 || ["status", "backup", "restore"].includes(command);
 }
 
-function exec(args, paths, env) {
+/** File URL of the tsx ESM loader: loading via `node --import` avoids the tsx CLI
+ * wrapper, which spawns a second node.exe with its own visible console on Windows. */
+export function tsxLoaderUrl(appDir) {
+  return pathToFileURL(
+    createRequire(join(appDir, "ops", "package.json")).resolve("tsx"),
+  ).href;
+}
+
+/** Arguments for launching ops/desktop.ts directly under Node with the tsx loader. */
+export function desktopArgs(paths, tsxLoader, command, args, ownerExists) {
+  return [
+    "--import",
+    tsxLoader,
+    paths.desktop,
+    ...desktopCommand(command, args, ownerExists),
+  ];
+}
+
+/** Spawn options for child processes launched by run.mjs: always keep any console hidden. */
+export function childSpawnOptions(paths, env, stdio = "inherit") {
+  return {
+    cwd: paths.app,
+    env,
+    stdio,
+    windowsHide: true,
+  };
+}
+
+/** Spawn options for pnpm during setup: keep hidden and send raw output to the log file. */
+export function pnpmSpawnOptions(paths, env, logFd) {
+  return childSpawnOptions(paths, env, ["ignore", logFd, logFd]);
+}
+
+function exec(args, paths, env, run = spawn) {
   return new Promise((done) => {
-    const child = spawn(process.execPath, args, {
-      cwd: paths.app,
-      env,
-      stdio: "inherit",
-      windowsHide: false,
-    });
+    const child = run(process.execPath, args, childSpawnOptions(paths, env));
     child.on("error", () => done(1));
     child.on("close", (code) => done(code ?? 1));
+  });
+}
+
+export function execToLog(args, paths, env, logFile, run = spawn) {
+  mkdirSync(dirname(logFile), { recursive: true });
+  const fd = openSync(logFile, "a");
+  return new Promise((done) => {
+    let child;
+    try {
+      child = run(process.execPath, args, pnpmSpawnOptions(paths, env, fd));
+    } catch {
+      closeSync(fd);
+      done(1);
+      return;
+    }
+    const finish = (code) => {
+      try {
+        closeSync(fd);
+      } catch {}
+      done(code);
+    };
+    child.on("error", () => finish(1));
+    child.on("close", (code) => finish(code ?? 1));
   });
 }
 
@@ -141,10 +194,10 @@ async function main() {
   process.title = "MellodifAI";
   let code = 0;
   if (command === "install" || !existsSync(join(paths.app, "node_modules"))) {
+    const logs = join(paths.data, "logs");
+    mkdirSync(logs, { recursive: true });
+    const setupLog = join(logs, "setup.log");
     if (command === "install") {
-      const logs = join(paths.data, "logs");
-      mkdirSync(logs, { recursive: true });
-      const setupLog = join(logs, "setup.log");
       appendFileSync(
         setupLog,
         `${new Date().toISOString()} Avvio preparazione.\n`,
@@ -159,10 +212,9 @@ async function main() {
     console.log(
       "Installo i componenti di MellodifAI (serve Internet, qualche minuto)...",
     );
-    code = await exec(installArgs(paths), paths, env);
+    code = await execToLog(installArgs(paths), paths, env, setupLog);
     if (code !== 0 && command === "install") {
       const reason = `Installazione dei pacchetti non riuscita (pnpm, codice ${code}).`;
-      const setupLog = join(paths.data, "logs", "setup.log");
       appendFileSync(setupLog, `${new Date().toISOString()} ${reason}\n`);
       writeFileSync(report, `${reason}\r\n${setupLog}`, "utf16le");
     }
@@ -172,12 +224,10 @@ async function main() {
       );
   }
   if (code === 0) {
-    const tsx = createRequire(join(paths.app, "ops", "package.json")).resolve(
-      "tsx/cli",
-    );
+    const loader = tsxLoaderUrl(paths.app);
     const owner = existsSync(join(paths.data, "config", "owner.json"));
     code = await exec(
-      [tsx, paths.desktop, ...desktopCommand(command, args, owner)],
+      desktopArgs(paths, loader, command, args, owner),
       paths,
       env,
     );

@@ -26,11 +26,13 @@ import {
   backupBytesNeeded,
   backupFolder,
   buildStamp,
+  buildStepSpawnOptions,
   DESKTOP,
   type DesktopProcess,
   desktopBaseEnv,
   desktopBuildSteps,
   desktopPaths,
+  detachedSpawnOptions,
   engineSettings,
   folderBytes,
   freeBytes,
@@ -43,15 +45,18 @@ import {
   parseEnvFile,
   pruneUpdateBackups,
   runDesktopBuild,
+  runSpawnOptions,
   SIGN_IN_WAIT_MS,
   SITE_URL,
   signInBeacon,
   signInLaunch,
   stopEverything,
+  tsxLoaderUrl,
   validOwnerEmail,
   WEB_HOST,
   WEB_PORT,
   WORKER_KEYS_TEMPLATE,
+  workerArgs,
   workerSettings,
 } from "./lib/desktop.js";
 import { oneAtATime, StartBusy } from "./lib/desktop-lock.js";
@@ -98,7 +103,7 @@ function run(
   return new Promise((done) => {
     let stdout = "";
     let stderr = "";
-    const child = spawn(cmd, args, { cwd, windowsHide: true });
+    const child = spawn(cmd, args, runSpawnOptions(cwd));
     const timer = setTimeout(() => {
       child.kill();
       done({ code: -1, stdout, stderr: `${stderr}timed out` });
@@ -140,7 +145,7 @@ async function ensureComponents() {
   } catch {}
   say(MSG.components);
   try {
-    await runStack("install", "desktop", { runtime: "native" });
+    await runStack("install", "desktop", { runtime: "native", log });
     nativeTools();
   } catch (error) {
     fail(nativeInstallMessage(error));
@@ -203,13 +208,11 @@ function spawnDetached(
   return new Promise((done, reject) => {
     out.once("error", reject);
     out.once("open", (fd) => {
-      const child = spawn(process.execPath, args, {
-        cwd,
-        env,
-        detached: true,
-        windowsHide: true,
-        stdio: ["ignore", fd, fd],
-      });
+      const child = spawn(
+        process.execPath,
+        args,
+        detachedSpawnOptions(cwd, env, fd),
+      );
       child.unref();
       writeFileSync(pidFile(kind), String(child.pid));
       log(`started ${kind} pid ${child.pid}`);
@@ -283,7 +286,7 @@ async function startStack() {
   await ensureComponents();
   say(MSG.dbStarting);
   try {
-    await runStack("start", "desktop", { runtime: "native" });
+    await runStack("start", "desktop", { runtime: "native", log });
   } catch (error) {
     const message = (error as Error).message;
     log(`stack start: ${message}`);
@@ -330,9 +333,7 @@ async function ensureBuild() {
   const saved = existsSync(STAMP) ? readFileSync(STAMP, "utf8").trim() : "";
   if (existsSync(join(webDir, ".next", "BUILD_ID")) && saved === stamp) return;
   say(MSG.building);
-  const tsx = createRequire(join(app, "ops", "package.json")).resolve(
-    "tsx/cli",
-  );
+  const tsxLoader = tsxLoaderUrl(join(app, "ops", "package.json"));
   const next = createRequire(join(webDir, "package.json")).resolve(
     "next/dist/bin/next",
   );
@@ -342,15 +343,14 @@ async function ensureBuild() {
   let built: number;
   try {
     built = await runDesktopBuild(
-      desktopBuildSteps({ tsx, webDir, next }),
+      desktopBuildSteps({ tsxLoader, webDir, next }),
       (step) =>
         new Promise<number>((done) => {
-          const child = spawn(process.execPath, step.args, {
-            cwd: webDir,
-            env: buildEnv,
-            windowsHide: true,
-            stdio: ["ignore", "pipe", "pipe"],
-          });
+          const child = spawn(
+            process.execPath,
+            step.args,
+            buildStepSpawnOptions(webDir, buildEnv),
+          );
           child.stdout.pipe(file, { end: false });
           child.stderr.pipe(file, { end: false });
           child.on("error", () => done(-1));
@@ -396,13 +396,11 @@ async function ensureWorker(ownerId: string | undefined) {
   const keys = parseEnvFile(readFileSync(P.workerKeys, "utf8"));
   if (!Object.keys(keys).length) say(MSG.workerKeys(P.workerKeys));
   say(MSG.workerStarting);
-  const tsx = createRequire(join(workerDir, "package.json")).resolve("tsx/cli");
-  await spawnDetached(
-    "worker",
-    [tsx, join(workerDir, "src", "main.ts"), "--stack=desktop"],
-    workerDir,
-    { ...baseEnv(), ...workerSettings(app, P, ownerId, engine()) },
-  );
+  const tsxLoader = tsxLoaderUrl(join(workerDir, "package.json"));
+  await spawnDetached("worker", workerArgs(workerDir, tsxLoader), workerDir, {
+    ...baseEnv(),
+    ...workerSettings(app, P, ownerId, engine()),
+  });
   const until = Date.now() + 90_000;
   while (Date.now() < until) {
     await sleep(3000);
@@ -543,7 +541,7 @@ async function setup(args: string[]) {
   if (!args.includes("--no-browser")) await openBrowser();
 }
 
-const stopStack = () => runStack("stop", "desktop", { runtime: "native" });
+const stopStack = () => runStack("stop", "desktop", { runtime: "native", log });
 
 /** Every port of this install: the web app and each native service. */
 const DESKTOP_PORTS = [

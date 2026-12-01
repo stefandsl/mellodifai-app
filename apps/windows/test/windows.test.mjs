@@ -7,19 +7,25 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { deflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { findMakensis, fontsSource, versionName } from "../src/build.mjs";
 import { decodePng, ICON_SIZES, pngToIco, resize } from "../src/icon.mjs";
 import {
   childEnv,
+  childSpawnOptions,
+  desktopArgs,
   desktopCommand,
+  execToLog,
   installArgs,
   layout,
+  pnpmSpawnOptions,
   removableData,
   removeData,
   shouldPause,
+  tsxLoaderUrl,
 } from "../src/run.mjs";
 
 function crc32(buffer) {
@@ -282,6 +288,82 @@ describe("shortcut shim", () => {
       desktopCommand("install", ["--email", "a@b.it", "--unattended"], false),
     ).toEqual(["setup", "--email", "a@b.it"]);
   });
+
+  it("hides child consoles and uses node --import <tsx loader> instead of tsx/cli", () => {
+    const repoRoot = resolve(
+      fileURLToPath(new URL("../../..", import.meta.url)),
+    );
+    const env = childEnv(paths, { PATH: "C:\\Windows" });
+    expect(childSpawnOptions(paths, env)).toEqual({
+      cwd: paths.app,
+      env,
+      stdio: "inherit",
+      windowsHide: true,
+    });
+    expect(pnpmSpawnOptions(paths, env, 9)).toEqual({
+      cwd: paths.app,
+      env,
+      stdio: ["ignore", 9, 9],
+      windowsHide: true,
+    });
+    const loader = tsxLoaderUrl(repoRoot);
+    expect(loader).toMatch(/^file:\/\/\/.*\/tsx\/dist\/loader\.mjs$/);
+    expect(
+      desktopArgs(
+        paths,
+        loader,
+        "install",
+        ["--email", "a@b.it", "--unattended"],
+        false,
+      ),
+    ).toEqual([
+      "--import",
+      loader,
+      paths.desktop,
+      "setup",
+      "--email",
+      "a@b.it",
+    ]);
+    const runSrc = readFileSync(
+      new URL("../src/run.mjs", import.meta.url),
+      "utf8",
+    );
+    expect(runSrc).not.toMatch(/windowsHide:\s*false/);
+    expect(runSrc).not.toContain("tsx/cli");
+  });
+
+  it("sends pnpm output to the setup log file with windowsHide: true", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "mdf-runlog-"));
+    const logFile = join(dir, "logs", "setup.log");
+    const recorded = [];
+    const { spawn } = await import("node:child_process");
+    try {
+      const code = await execToLog(
+        [
+          "-e",
+          "console.log('pnpm stdout line'); console.error('pnpm stderr line');",
+        ],
+        { ...paths, app: dir },
+        process.env,
+        logFile,
+        (cmd, args, opts) => {
+          recorded.push(opts);
+          return spawn(cmd, args, opts);
+        },
+      );
+      expect(code).toBe(0);
+      expect(recorded).toHaveLength(1);
+      expect(recorded[0].windowsHide).toBe(true);
+      expect(recorded[0].stdio[0]).toBe("ignore");
+      expect(typeof recorded[0].stdio[1]).toBe("number");
+      expect(recorded[0].stdio[2]).toBe(recorded[0].stdio[1]);
+      const logged = readFileSync(logFile, "utf8");
+      expect(logged).toContain("pnpm stdout line");
+      expect(logged).toContain("pnpm stderr line");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("installer build", () => {
@@ -345,16 +427,18 @@ describe("installer build", () => {
       "autostart",
     ])
       expect(script).toContain(`'\${RUN} ${command}'`);
-    // Data is removed only when the owner says so.
-    expect(script).toMatch(/MB_DEFBUTTON2[^\n]*IDNO keep_data/);
-    // The silent install runs unattended, and same-named links of the owner's survive.
+    // Data is removed only when the owner explicitly selects delete on the Italian page.
+    expect(script).toContain("UninstPage custom un.DataPage un.DataLeave");
+    expect(script).not.toContain("MB_YESNO");
+    // Setup runs inside the installer with no separate console window, and same-named links survive.
+    expect(script).not.toMatch(/^\s*ExecWait\b/m);
     expect(script).toMatch(
-      /\$\{If\} \$\{Silent\}\s+ExecWait[^\n]*--unattended/,
+      /\$\{If\} \$\{Silent\}\s+nsExec::ExecToLog[^\n]*--unattended/,
     );
     expect(script).toContain('StrCpy $3 "MellodifAI app.lnk"');
-    // A hung Docker CLI once kept the old version's stop running for 6.5 hours.
+    // Every nsExec::ExecToLog call has a bounded timeout (install x3, update stop, uninstall stop, remove-data).
     const calls = script.match(/nsExec::ExecToLog[^\r\n]*/g) ?? [];
-    expect(calls.length).toBe(3);
+    expect(calls.length).toBe(6);
     for (const call of calls) expect(call).toContain("/TIMEOUT=");
     expect(script).not.toContain('Delete "$DESKTOP\\MellodifAI.lnk"');
   });

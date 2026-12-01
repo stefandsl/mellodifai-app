@@ -93,6 +93,15 @@ require('node:module').syncBuiltinESMExports();
         wait_for(lambda: "Il tuo account" in controls())
         advance()
         wait_for(lambda: "Selezione componenti" in controls())
+        components = "\n".join(controls())
+        if components.count("Seleziona componenti da installare") > 0:
+            raise AssertionError(
+                f"Repeated default components text still present:\n{components}"
+            )
+        if "L'app MellodifAI" not in components:
+            raise AssertionError(
+                f"Expected populated component description on entry:\n{components}"
+            )
         capture("components")
         advance()
         wait_for(lambda: "Installazione incompleta" in controls(), 480)

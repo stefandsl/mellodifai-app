@@ -91,6 +91,25 @@ jobs:
           if (!$p.WaitForExit(1500000) -or $p.ExitCode -ne 0) { throw "Setup failed ($($p.ExitCode))" }
           $health = Invoke-RestMethod http://127.0.0.1:46300/api/health
           if ($health.web -ne 'ok' -or $health.db -ne 'ok') { throw 'Installed web or database unhealthy' }
+          $prefix = $target.TrimEnd('\') + '\'
+          $installed = @(Get-Process | Where-Object {
+            $_.Path -and $_.Path.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase)
+          })
+          if ($installed.Count -eq 0) { throw "Expected running MellodifAI processes under $prefix" }
+          $visible = @($installed | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero })
+          if ($visible.Count -gt 0) {
+            $desc = $visible | ForEach-Object { "$($_.ProcessName) (PID $($_.Id), Path=$($_.Path), Title='$($_.MainWindowTitle)', HWND=$($_.MainWindowHandle))" }
+            throw "Unexpected visible window(s) owned by installed MellodifAI processes: $($desc -join '; ')"
+          }
+          $helpers = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object {
+            $_.CommandLine -and $_.CommandLine.IndexOf($target, [System.StringComparison]::OrdinalIgnoreCase) -ge 0
+          } | ForEach-Object { Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue } | Where-Object {
+            $_ -and $_.MainWindowHandle -ne [IntPtr]::Zero
+          })
+          if ($helpers.Count -gt 0) {
+            $desc = $helpers | ForEach-Object { "$($_.ProcessName) (PID $($_.Id), Title='$($_.MainWindowTitle)', HWND=$($_.MainWindowHandle))" }
+            throw "Unexpected visible window(s) owned by MellodifAI helper processes: $($desc -join '; ')"
+          }
       - name: Verify the installed PE dependency closure
         timeout-minutes: 5
         run: |
@@ -114,6 +133,16 @@ jobs:
           if (!$p.WaitForExit(1500000) -or $p.ExitCode -ne 0) { throw 'Silent update failed' }
           $health = Invoke-RestMethod http://127.0.0.1:46300/api/health
           if ($health.web -ne 'ok' -or $health.db -ne 'ok') { throw 'Updated installation unhealthy' }
+          $prefix = $target.TrimEnd('\') + '\'
+          $installed = @(Get-Process | Where-Object {
+            $_.Path -and $_.Path.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase)
+          })
+          if ($installed.Count -eq 0) { throw "Expected running MellodifAI processes under $prefix after update" }
+          $visible = @($installed | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero })
+          if ($visible.Count -gt 0) {
+            $desc = $visible | ForEach-Object { "$($_.ProcessName) (PID $($_.Id), Path=$($_.Path), Title='$($_.MainWindowTitle)', HWND=$($_.MainWindowHandle))" }
+            throw "Unexpected visible window(s) after update: $($desc -join '; ')"
+          }
       - name: Uninstall and verify data removal
         if: always()
         timeout-minutes: 9
