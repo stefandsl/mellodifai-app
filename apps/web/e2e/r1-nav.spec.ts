@@ -39,7 +39,14 @@ test("native document navigation during a project timeline refresh", async ({
     await clickDuringRefresh(page, path, async () => {
       await db
         .from("versions")
-        .update({ status: "lyrics_review" })
+        .update({
+          status: "lyrics_review",
+          lyric_pack: {
+            title: "Navigation",
+            lyrics: "Una riga di prova",
+            style: "Pop",
+          },
+        })
         .eq("id", version.data.id)
         .throwOnError();
     });
