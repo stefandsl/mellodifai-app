@@ -21,6 +21,7 @@ export const SITE_STATIC_SOURCES = [
   "apps/web/scripts/site-study/changelog-data.mjs",
   "apps/web/lib/site",
   "apps/web/lib/ops",
+  "apps/web/lib/studio/enter-key.ts",
   "apps/web/app/actions/schemas.ts",
   "apps/web/lib/theme.ts",
   "apps/web/components/site",

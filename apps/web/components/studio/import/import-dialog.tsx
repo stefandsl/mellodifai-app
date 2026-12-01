@@ -28,6 +28,7 @@ import {
   uploadAudio,
   uploadedAudioUrl,
 } from "@/lib/studio/audio-files";
+import { consumeSubmitEnter } from "@/lib/studio/enter-key";
 import { st, stf } from "@/lib/studio/i18n";
 import { refreshStudio } from "@/lib/studio/refresh";
 import { LICENCE_LABEL } from "@/lib/studio/song-source";
@@ -458,8 +459,7 @@ export function ImportDialog() {
                   placeholder={st(lang, "imp.linkPlaceholder")}
                   onChange={(event) => setLink(event.target.value)}
                   onKeyDown={(event) => {
-                    if (event.key === "Enter") {
-                      event.preventDefault();
+                    if (consumeSubmitEnter(event)) {
                       void fetchLink();
                     }
                   }}

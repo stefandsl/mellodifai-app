@@ -492,11 +492,12 @@ function Editor({ clip, url }: { clip: Clip; url: string }) {
           </span>
           <input
             type="checkbox"
+            switch=""
             role="switch"
             aria-checked={params.normalize}
             checked={params.normalize}
             onChange={(event) => update({ normalize: event.target.checked })}
-            className="peer sr-only"
+            className="peer sr-only appearance-none"
           />
           <span
             aria-hidden

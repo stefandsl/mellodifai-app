@@ -4,12 +4,12 @@ import { cn } from "cn";
 import { ChevronRight, Info } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
 import { useId, useRef, useState } from "react";
-
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { consumeSubmitEnter } from "@/lib/studio/enter-key";
 
 export function Tip({
   label,
@@ -205,8 +205,7 @@ function EditableValue({
         onFocus={(event) => event.currentTarget.select()}
         onChange={(event) => setText(event.target.value)}
         onKeyDown={(event) => {
-          if (event.key === "Enter") {
-            event.preventDefault();
+          if (consumeSubmitEnter(event)) {
             finish(true);
           } else if (event.key === "Escape") {
             // Only this field: an open window around it stays open.

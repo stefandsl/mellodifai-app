@@ -23,6 +23,22 @@ import {
   writeTagSnapshot,
 } from "./changelog-data.mjs";
 
+it("keeps the underlying tag snapshot and git errors", () => {
+  const path = join(makeTempDir("broken-"), "tags.json");
+  writeFileSync(path, "{");
+  expect(() => readTagSnapshot(path)).toThrow(
+    expect.objectContaining({ cause: expect.any(SyntaxError) }),
+  );
+  const cause = new Error("git unavailable");
+  expect(() =>
+    collectGitTags({
+      runGit: () => {
+        throw cause;
+      },
+    }),
+  ).toThrow(expect.objectContaining({ cause }));
+});
+
 const WEB_DIR = resolve(import.meta.dirname, "../..");
 const REPO_ROOT = resolve(WEB_DIR, "../..");
 const TMP_ROOT = join(

@@ -30,7 +30,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
-
 import {
   acceptRemake,
   cancelRemake,
@@ -43,6 +42,7 @@ import {
 } from "@/app/actions/remake";
 import { useLocale } from "@/components/locale-provider";
 import { kieCredits } from "@/lib/studio/engines";
+import { consumeSubmitEnter } from "@/lib/studio/enter-key";
 import { type StudioKey, st, stf } from "@/lib/studio/i18n";
 import { type RemakeView, useRemake } from "@/lib/studio/use-remake";
 import { useCreateForm } from "@/store/create-form";
@@ -145,8 +145,7 @@ function StartForm({ onStarted }: { onStarted: () => Promise<void> }) {
             setInvalid(false);
           }}
           onKeyDown={(event) => {
-            if (event.key === "Enter") {
-              event.preventDefault();
+            if (consumeSubmitEnter(event)) {
               submit();
             }
           }}
@@ -692,8 +691,7 @@ function LineRow({
             }
             onBlur={save}
             onKeyDown={(event) => {
-              if (event.key === "Enter") {
-                event.preventDefault();
+              if (consumeSubmitEnter(event)) {
                 save();
               } else if (event.key === "Escape") {
                 setDraft(shown);
@@ -882,8 +880,7 @@ function Review({
           }}
           onKeyDown={(event) => {
             // Inside the create panel's form: Enter must not create a song.
-            if (event.key === "Enter") {
-              event.preventDefault();
+            if (consumeSubmitEnter(event)) {
               event.currentTarget.blur();
             }
           }}

@@ -161,6 +161,7 @@ export function loadRecipes(options: LoadRecipesOptions = {}): LoadedRecipe[] {
     } catch (err) {
       throw new Error(
         `Invalid JSON in ${jsonPath}: ${err instanceof Error ? err.message : String(err)}`,
+        { cause: err },
       );
     }
 

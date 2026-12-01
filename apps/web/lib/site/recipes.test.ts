@@ -54,6 +54,19 @@ afterAll(() => {
 });
 
 describe("real song recipes catalog (content/recipes)", () => {
+  it("retains the parse error and recipe path for malformed JSON", () => {
+    const contentDir = makeTempDir("invalid-json");
+    mkdirSync(join(contentDir, "broken"));
+    const file = join(contentDir, "broken", "recipe.json");
+    writeFileSync(file, "{");
+    expect(() => loadRecipes({ contentDir, checkManifest: false })).toThrow(
+      expect.objectContaining({
+        message: expect.stringContaining(file),
+        cause: expect.any(SyntaxError),
+      }),
+    );
+  });
+
   it("loads at least 12 valid published recipes covering all four kinds", () => {
     const recipes = getPublishedRecipes();
     expect(recipes.length).toBeGreaterThanOrEqual(12);

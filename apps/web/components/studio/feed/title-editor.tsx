@@ -6,10 +6,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
-
 import { renameVersion } from "@/app/actions/library";
 import { useLocale } from "@/components/locale-provider";
 import type { Clip } from "@/lib/studio/clips";
+import { consumeSubmitEnter, isImeKeydown } from "@/lib/studio/enter-key";
 import { st } from "@/lib/studio/i18n";
 
 // The song title on a card. A pencil (shown on hover, always on touch screens) turns it into
@@ -68,11 +68,12 @@ export function TitleEditor({
         aria-label={st(lang, "clip.renameLabel")}
         onChange={(event) => setValue(event.target.value)}
         onKeyDown={(event) => {
-          if (event.nativeEvent.isComposing) return;
-          if (event.key === "Enter") {
-            event.preventDefault();
+          if (consumeSubmitEnter(event)) {
             void save();
-          } else if (event.key === "Escape") {
+          } else if (
+            event.key === "Escape" &&
+            !isImeKeydown(event.nativeEvent)
+          ) {
             event.preventDefault();
             cancel();
           }

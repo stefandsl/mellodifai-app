@@ -332,6 +332,7 @@ export function readTagSnapshot(snapshotPath) {
     const detail = err instanceof Error ? err.message : String(err);
     throw new Error(
       `changelog-data: invalid JSON in tag snapshot ${abs} (${detail}).`,
+      { cause: err },
     );
   }
   const rawList = Array.isArray(parsed) ? parsed : parsed?.tags;
@@ -388,6 +389,7 @@ function readLiveGitTags(repoRoot, runGit) {
     const detail = err instanceof Error ? err.message : String(err);
     throw new Error(
       `changelog-data: failed to read git tags in ${repoRoot} (${detail}). Fetch tags before building: git fetch --no-tags --depth=1 origin "+refs/tags/*:refs/tags/*"`,
+      { cause: err },
     );
   }
   const tags = parseGitTagLines(stdout);
