@@ -188,7 +188,9 @@ it("retries initdb only when its entry point has not run, without logging tool o
   expect(text).toContain("STATUS_DLL_INIT_FAILED");
   expect(text).not.toContain("private-output");
   expect(text).not.toContain("synthetic-value");
-  const ordinary = recordingRunner([{ code: 1, stdout: "", stderr: "" }]);
+  const ordinary = recordingRunner([
+    { code: -1073741515, stdout: "", stderr: "loader detail" },
+  ]);
   await expect(
     initCluster(
       layout,
@@ -196,7 +198,7 @@ it("retries initdb only when its entry point has not run, without logging tool o
       "synthetic-value",
       ordinary,
     ),
-  ).rejects.toThrow("initdb failed");
+  ).rejects.toThrow(/initdb failed.*0xC0000135.*loader detail/s);
   expect(ordinary.calls).toHaveLength(1);
 });
 

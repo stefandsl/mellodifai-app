@@ -12,7 +12,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { basename, join, resolve } from "node:path";
+import { basename, delimiter, join, resolve } from "node:path";
 import postgres, { type Sql } from "postgres";
 import { writePrivate } from "../private-file.js";
 import { type Runner, realRunner } from "../run.js";
@@ -21,8 +21,11 @@ import type { NativeTools } from "./build.js";
 import {
   DllInitializationError,
   dllInitializationExit,
+  hexExit,
   logOffset,
+  NativeDiagnosticError,
   observeService,
+  redactServiceOutput,
 } from "./diagnostics.js";
 import {
   executable,
@@ -59,10 +62,16 @@ export function firstBootState(layout: NativeLayout): "new" | "done" {
   const marks = witness(layout);
   const hasData =
     existsSync(layout.pgdata) && readdirSync(layout.pgdata).length > 0;
-  if (existsSync(marks.pending))
+  if (existsSync(marks.pending)) {
+    // Nothing was created (for example initdb could not load): start over.
+    if (!hasData) {
+      rmSync(marks.pending, { force: true });
+      return "new";
+    }
     throw new Error(
       "The first boot of this native database did not finish. Run stack.ts reset for a test stack, or restore the database, before starting again.",
     );
+  }
   if (existsSync(marks.done)) {
     if (!hasData)
       throw new Error(
@@ -81,9 +90,18 @@ function tool(tools: NativeTools, name: string): string {
   return join(tools.pgBin, executable(name));
 }
 
-function toolEnvironment(layout: NativeLayout): Record<string, string> {
+function toolEnvironment(
+  layout: NativeLayout,
+  tools: NativeTools,
+): Record<string, string> {
   // LC_MESSAGES keeps tool output in English whatever the desktop language.
-  return { ...baseEnvironment(layout), LC_MESSAGES: "C", LANG: "C" };
+  const base = baseEnvironment(layout);
+  return {
+    ...base,
+    PATH: `${tools.pgBin}${delimiter}${base.PATH}`,
+    LC_MESSAGES: "C",
+    LANG: "C",
+  };
 }
 
 async function runTool(
@@ -183,11 +201,13 @@ export async function initCluster(
           "--icu-locale=en-US",
           `--locale=${process.platform === "win32" ? "en-US" : "en_US.UTF-8"}`,
         ],
-        { env: toolEnvironment(layout) },
+        { env: toolEnvironment(layout, tools) },
       ),
     );
     if (result.code !== 0)
-      throw new Error("PostgreSQL initdb failed; the data folder is unusable");
+      throw new NativeDiagnosticError(
+        `PostgreSQL initdb failed (${hexExit(result.code)}): ${redactServiceOutput(result.stderr, { password: superPassword }).slice(-4096).trim() || "(no stderr)"}`,
+      );
   } finally {
     rmSync(passwordFile, { force: true });
   }
@@ -205,7 +225,7 @@ async function pgCtl(
   args: string[],
 ): Promise<number> {
   mkdirSync(layout.logs, { recursive: true });
-  const environment = toolEnvironment(layout);
+  const environment = toolEnvironment(layout, tools);
   const sink = serviceLog(join(layout.logs, "pg_ctl.log"), environment);
   try {
     return await retryInitialization(
@@ -359,7 +379,7 @@ export function postgresService(
       ]);
       const child = spawn(launch.command, launch.args, {
         env: {
-          ...toolEnvironment(layout),
+          ...toolEnvironment(layout, tools),
           ...launch.env,
         } as NodeJS.ProcessEnv,
         // The server and every backend inherit this pipe; the supervisor
@@ -507,7 +527,7 @@ async function psqlFile(
       ],
       {
         env: {
-          ...toolEnvironment(layout),
+          ...toolEnvironment(layout, tools),
           PGPASSWORD: password,
           PGCLIENTENCODING: "UTF8",
         },

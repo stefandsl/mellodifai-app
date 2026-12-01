@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { existsSync, realpathSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -28,10 +29,16 @@ export interface StackValues {
 
 const checkout = fileURLToPath(new URL("../../", import.meta.url));
 
+/** Carry the command's selected stack through nested and concurrent file operations. */
+export const stackContext = new AsyncLocalStorage<StackEnv>();
+
 /** Validate before creating runtime files, including through existing junctions. */
-export function runtimePath(path: string): string {
-  if (!isAbsolute(path) || /^[cC]:[/\\]/.test(path)) {
-    throw new Error("Runtime paths must be absolute and outside C:");
+export function runtimePath(
+  path: string,
+  env = stackContext.getStore(),
+): string {
+  if (!isAbsolute(path)) {
+    throw new Error("Runtime paths must be absolute");
   }
   const target = resolve(path);
   const inside = (base: string, child: string) => {
@@ -41,14 +48,23 @@ export function runtimePath(path: string): string {
       (!rel.startsWith(`..${sep}`) && rel !== ".." && !isAbsolute(rel))
     );
   };
-  let ancestor = target;
-  while (!existsSync(ancestor) && dirname(ancestor) !== ancestor)
-    ancestor = dirname(ancestor);
-  const canonical = existsSync(ancestor)
-    ? resolve(realpathSync(ancestor), relative(ancestor, target))
-    : target;
+  const canonicalPath = (target: string) => {
+    let ancestor = target;
+    while (!existsSync(ancestor) && dirname(ancestor) !== ancestor)
+      ancestor = dirname(ancestor);
+    return existsSync(ancestor)
+      ? resolve(realpathSync(ancestor), relative(ancestor, target))
+      : target;
+  };
+  const canonical = canonicalPath(target);
+  const desktop = env === "desktop" && runtimeRoot();
+  const desktopPath =
+    desktop &&
+    inside(desktop, target) &&
+    inside(canonicalPath(desktop), canonical);
   if (
-    /^[cC]:[/\\]/.test(canonical) ||
+    (!desktopPath &&
+      (/^[cC]:[/\\]/.test(target) || /^[cC]:[/\\]/.test(canonical))) ||
     inside(checkout, target) ||
     inside(realpathSync(checkout), canonical)
   ) {
@@ -66,7 +82,8 @@ export function stackDir(env: StackEnv): string {
   return runtimePath(
     env === "ci"
       ? join(runnerTemp(), "stack")
-      : join(runtimePath(runtimeRoot()), "stacks", env),
+      : join(runtimePath(runtimeRoot(), env), "stacks", env),
+    env,
   );
 }
 
@@ -75,11 +92,12 @@ function signingKey(env: StackEnv): string {
   // Preflight ruling 6: dev/e2e keys must also be outside the scanned stacks tree.
   return runtimePath(
     join(
-      runtimePath(runtimeRoot()),
+      runtimePath(runtimeRoot(), env),
       "secrets/supabase",
       env === "prod" ? "" : env,
       "signing_keys.json",
     ),
+    env,
   );
 }
 

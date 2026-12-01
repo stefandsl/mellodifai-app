@@ -120,7 +120,7 @@ export function loadManifest(
 }
 
 /** Immutable artifacts live under the runtime root unless a shared cache is
- * named explicitly; either way never on the system volume or in the checkout.
+ * named explicitly. Desktop installations keep them in their own data folder.
  */
 export function nativeCacheRoot(): string {
   return runtimePath(

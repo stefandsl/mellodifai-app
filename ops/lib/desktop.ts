@@ -12,9 +12,11 @@ import {
 } from "node:fs";
 import { createServer } from "node:http";
 import { connect } from "node:net";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, resolve, win32 } from "node:path";
 import { pathToFileURL } from "node:url";
 import { ENV_TABLE, runtimePath, stackDir } from "./envs.js";
+import { redactServiceOutput } from "./native/diagnostics.js";
+import { dataReserveBytes } from "./native/logs.js";
 import { databaseUrl } from "./pg.js";
 import { writePrivate } from "./private-file.js";
 import type { RolePasswords } from "./roles.js";
@@ -27,7 +29,7 @@ export const WEB_PORT = Number(new URL(SITE_URL).port);
 export const API_URL = `http://127.0.0.1:${DESKTOP.ports.api}`;
 
 export function desktopPaths(root = runtimeRoot()) {
-  const base = runtimePath(root);
+  const base = runtimePath(root, "desktop");
   const stack = stackDir("desktop");
   return {
     root: base,
@@ -273,7 +275,7 @@ export const WORKER_KEYS_TEMPLATE = `# MellodifAI: le tue chiavi per i servizi e
 # KIE_API_KEY=
 # OPENROUTER_API_KEY=
 #
-# Motore e pubblicazione su YouTube: spenti finche' non indichi il TUO motore, con le TUE
+# Motore e pubblicazione su YouTube: spenti finché non indichi il TUO motore, con le TUE
 # credenziali YouTube (mai quello della produzione). Engine and publishing, off until set:
 # MELLODIFAI_ENGINE_ROOT=E:\\cartella\\del\\tuo\\motore
 # MELLODIFAI_PUBLISHING=on
@@ -577,9 +579,30 @@ export function isAppWindowProcess(
   );
 }
 
+export function nativeInstallMessage(error: unknown): string {
+  const diagnostic = redactServiceOutput(
+    error instanceof Error ? error.message : String(error),
+    process.env as Record<string, string>,
+  );
+  const detail =
+    diagnostic.split(/\r?\n/, 1)[0]?.trim() || "Errore sconosciuto";
+  if (/0xC0000135/i.test(diagnostic))
+    return "Manca una DLL necessaria al database. Reinstalla MellodifAI con il programma di installazione aggiornato.";
+  if (/spazio insufficiente/i.test(detail)) return detail;
+  if (/ENOSPC|disk full|no space left/i.test(detail))
+    return `Spazio insufficiente su ${win32.parse(runtimeRoot()).root}: libera almeno ${Math.ceil(dataReserveBytes() / 1024 ** 3)} GB per la riserva dei dati.`;
+  if (
+    /fetch failed|download failed|ENOTFOUND|EAI_AGAIN|ECONNRESET|ETIMEDOUT/i.test(
+      detail,
+    )
+  )
+    return `Download non riuscito. Controlla la connessione a Internet. (${detail})`;
+  if (/EADDRINUSE|port .*in use|excluded|reserved port/i.test(detail))
+    return `Porta non disponibile: ${detail}`;
+  return `Preparazione non riuscita: ${detail}`;
+}
+
 export const MSG = {
-  rootOnC:
-    "MellodifAI non può tenere i dati sul disco C:. Reinstallalo su un altro disco (per esempio E:).",
   notInstalled:
     "MellodifAI non è installato correttamente: esegui di nuovo il programma di installazione.",
   ports: (detail: string) =>
@@ -588,8 +611,6 @@ export const MSG = {
     `La porta ${port} è usata da un altro programma. Chiudilo o riavvia il PC, poi riprova.`,
   components:
     "Preparo i componenti del database (solo la prima volta, 10-30 minuti, serve Internet)...",
-  componentsFailed:
-    "Non riesco a preparare i componenti del database. Controlla la connessione a Internet e riprova.",
   alreadyStarting:
     "MellodifAI si sta già avviando (per esempio all'accesso a Windows): aspetto che finisca...",
   startBusy:

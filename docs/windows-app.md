@@ -8,10 +8,10 @@ is not touched by anything here.
 ## For the owner
 
 **Install.** Double-click `MellodifAI-Setup-<version>.exe` as your normal user (no administrator,
-no Docker, no WSL). Keep the suggested folder (a disk other than C:, for example
-`E:\MellodifAI-App`; the installer refuses C:, the production root `E:\mellodifai` in any
-letter case or through a junction and every folder inside it, and a folder that holds other
-files), write your email, keep the boxes you want (desktop
+no Docker, no WSL). Choose an empty folder. The default uses the non-system fixed drive with the
+most free space, or `%LOCALAPPDATA%\MellodifAI` on a single-drive PC. Setup checks the selected
+volume before copying files. It protects drive roots, unrelated files and the owner's production
+tree, including paths reached through junctions. Enter your email, select your shortcuts (desktop
 icon, start at Windows logon) and press Installa. If a MellodifAI icon is already on the
 desktop (for example the one that opens production) it stays, and the new one is called
 "MellodifAI app". A black window called MellodifAI prepares the app: the first time it
@@ -24,7 +24,7 @@ opens in its own window (Microsoft Edge in app mode, with its own profile under
 `<folder>\data\browser`), signed in, at `http://127.0.0.1:46300`. If it was off, the black
 window first turns it on and closes by itself.
 
-**After a restart of the PC** nothing is needed if you ticked "Avvia all'accesso a Windows":
+**After a restart of the PC** nothing is needed if you ticked "Avvio automatico":
 MellodifAI starts itself in a minimised window. The icon then only opens the window.
 
 **Start menu, folder MellodifAI:**
@@ -53,9 +53,10 @@ installation folder, the shortcuts and the per-user registry entries is touched.
 the details are in `<folder>\data\logs\desktop-<date>.log` and the database's own logs in
 `<folder>\data\stacks\desktop\native\logs`. The most common cases:
 
-- "Windows ha riservato una porta" or "La porta ... e' usata": restart the PC.
-- "Non riesco a preparare i componenti": check Internet and open the icon again; the download
-  continues where it stopped.
+- "Windows ha riservato una porta" or "La porta ... è usata": restart the PC.
+- After failed preparation, the finish page shows the reason and log location. Free space
+  on the named drive for a disk error, or check the connection for a download error, then
+  select "Riprova la preparazione".
 - "Per creare canzoni servono le tue chiavi": open "Le tue chiavi" and add them.
 
 ## For maintainers
@@ -84,7 +85,15 @@ hands over to the controller. Dependencies, native components and the web build 
 owner's PC rather than shipped: pnpm's junctions and Next's build hold absolute paths, so
 building in place is what makes any install folder work, and it keeps the installer small.
 
-Installed layout (`<folder>`, default the non-system fixed drive with most free space):
+On NTFS the clean 2026-12-01 install occupied 5,154,428,352 bytes (4.80 GiB) once
+the health endpoint reported web, database and ops ready. The measurement sums file
+allocation sizes inside the install, counts hard links once and skips junctions. The
+directory page includes only the extra preparation footprint in `AddSize` because NSIS
+already counts bundled files. Setup also requires the native runtime's 5 GiB free reserve.
+The native preparation budget includes the Go, native and npm caches, the database and
+the web build. Update `ops/lib/native/desktop-space.json` after measuring a fresh release.
+
+Installed layout:
 
 ```
 <folder>\app\        this release (replaced on update)

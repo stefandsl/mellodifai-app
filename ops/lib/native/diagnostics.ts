@@ -6,6 +6,9 @@ export class NativeDiagnosticError extends Error {}
 
 export class DllInitializationError extends NativeDiagnosticError {}
 
+export const hexExit = (code: number) =>
+  `0x${(code >>> 0).toString(16).toUpperCase().padStart(8, "0")}`;
+
 export function dllInitializationExit(code: number | null): boolean {
   return code !== null && code >>> 0 === 0xc0000142;
 }
@@ -160,7 +163,7 @@ export function observeService(
     child.once("exit", (code, signal) => {
       ended = true;
       exitCode = code;
-      outcome = `exit code ${code ?? "none"}, signal ${signal ?? "none"}`;
+      outcome = `exit code ${code ?? "none"}, signal ${signal ?? "none"}${code === null ? "" : ` (${hexExit(code)})`}`;
       resolve();
     });
     child.once("error", (error) => {

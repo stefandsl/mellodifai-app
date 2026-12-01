@@ -274,9 +274,9 @@ export function nativePlan(input: PlanInput): ProcessSpec[] {
       args: [],
       env: {
         ...base,
+        ...contract.rest,
         // PostgREST loads libpq from the PostgreSQL binaries.
         PATH: `${tools.pgBin}${delimiter}${base.PATH}`,
-        ...contract.rest,
         // EDB's Windows libintl can abort (exit 3) when libpq's startup
         // threads initialize translated messages concurrently. The C locale
         // bypasses catalog initialization; this does not change DB collation.

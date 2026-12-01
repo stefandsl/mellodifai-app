@@ -4,7 +4,13 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { composeEnvironment, prepareCompose } from "./lib/compose.js";
 import { writeDesktopEnv } from "./lib/desktop.js";
-import { ENV_TABLE, runtimePath, type StackEnv, stackDir } from "./lib/envs.js";
+import {
+  ENV_TABLE,
+  runtimePath,
+  type StackEnv,
+  stackContext,
+  stackDir,
+} from "./lib/envs.js";
 import { provisionTestLogins } from "./lib/logins.js";
 import { resolveRuntime } from "./lib/native/layout.js";
 import { type NativeFlags, runNativeCommand } from "./lib/native/stack.js";
@@ -346,6 +352,14 @@ export async function runStack(
   env: StackEnv,
   flags: RuntimeFlags = {},
 ): Promise<string | undefined> {
+  return stackContext.run(env, () => runSelectedStack(cmd, env, flags));
+}
+
+async function runSelectedStack(
+  cmd: string,
+  env: StackEnv,
+  flags: RuntimeFlags,
+) {
   if (resolveRuntime(flags.runtime) === "docker") {
     if (cmd === "install" || cmd === "status" || flags.initProduction)
       throw new Error("This stack command exists only for the native runtime");
