@@ -164,7 +164,15 @@ export function PublishDashboard({
   const lang = useLocale();
   const router = useRouter();
   const { pending, run } = useAction();
-  const [draft, setDraft] = useState<DraftFields>(toDraft(current, defaults));
+  const saved = toDraft(current, defaults);
+  const savedFields = JSON.stringify([
+    versionId,
+    current?.schedule_id,
+    saved,
+    current?.slot_at,
+  ]);
+  const [previousSavedFields, setPreviousSavedFields] = useState(savedFields);
+  const [draft, setDraft] = useState<DraftFields>(saved);
   const [tagsText, setTagsText] = useState(draft.tags.join(", "));
   const [slot, setSlot] = useState(
     current?.slot_at ? romeInput(current.slot_at) : "",
@@ -176,16 +184,16 @@ export function PublishDashboard({
     const timer = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(timer);
   }, []);
-  // A server refresh (approval, veto, worker progress) brings a new draft and slot.
-  useEffect(() => {
-    const next = toDraft(current, defaults);
-    setDraft(next);
-    setTagsText(next.tags.join(", "));
+  // A route refresh also sends fresh objects when the stored fields are identical.
+  // Reset the controls before display only when the server sends different saved values.
+  if (previousSavedFields !== savedFields) {
+    setPreviousSavedFields(savedFields);
+    setDraft(saved);
+    setTagsText(saved.tags.join(", "));
     setSlot(current?.slot_at ? romeInput(current.slot_at) : "");
-  }, [current, defaults]);
+  }
 
   const lint = useMemo(() => lintYouTubeDraft(draft), [draft]);
-  const saved = toDraft(current, defaults);
   const dirty = JSON.stringify(saved) !== JSON.stringify(draft);
   // Problems only the server can see. The base thumbnail and the cover in Storage are for the
   // saved draft; the failed QA belongs to the render, so no edit of the draft removes it.
