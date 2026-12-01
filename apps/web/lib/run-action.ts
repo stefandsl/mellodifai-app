@@ -6,17 +6,24 @@ import { getLocale } from "./locale";
 import { sessionCtx } from "./ops/context";
 import { runOp } from "./ops/run";
 import type { OpDef } from "./ops/types";
-import { missingKeysMessage, type ProviderKey } from "./provider-keys";
+import {
+  type KeyNoticeAudience,
+  missingKeysMessage,
+  type ProviderKey,
+} from "./provider-keys";
 import { isRemote } from "./remote";
 
-function missingKeysDetails(
-  details: unknown,
-): { missing: ProviderKey[]; engine: SongEngine } | null {
+function missingKeysDetails(details: unknown): {
+  missing: ProviderKey[];
+  engine: SongEngine;
+  audience: KeyNoticeAudience;
+} | null {
   if (!details || typeof details !== "object") return null;
   const record = details as {
     reason?: unknown;
     missing?: unknown;
     engine?: unknown;
+    audience?: unknown;
   };
   if (record.reason !== "missing_keys" || !Array.isArray(record.missing))
     return null;
@@ -28,7 +35,11 @@ function missingKeysDetails(
     record.engine === "ace-step" || record.engine === "yue2"
       ? record.engine
       : "kie";
-  return { missing, engine };
+  const audience: KeyNoticeAudience =
+    record.audience === "server-admin" || record.audience === "member"
+      ? record.audience
+      : "desktop-admin";
+  return { missing, engine, audience };
 }
 
 export function runAction<I, O>(
@@ -89,6 +100,7 @@ export async function remoteAction<I, O>(
             await getLocale(),
             missingKeys.missing,
             missingKeys.engine,
+            missingKeys.audience,
           ),
         };
       }

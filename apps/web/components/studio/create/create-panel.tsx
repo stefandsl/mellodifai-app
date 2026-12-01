@@ -28,7 +28,11 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { missingKeysForEngine, missingKeysMessage } from "@/lib/provider-keys";
+import {
+  keyNoticeAudience,
+  missingKeysForEngine,
+  missingKeysMessage,
+} from "@/lib/provider-keys";
 import {
   consumeComposerDraft,
   hasDraftQueryParam,
@@ -201,6 +205,10 @@ export function CreatePanel({
   const { engine } = choice;
   const worker = useWorkerState();
   const missingKeys = missingKeysForEngine(engine, worker.providerKeys);
+  const keyAudience = keyNoticeAudience({
+    desktop: Boolean(worker.isDesktop),
+    isAdmin: worker.isAdmin,
+  });
   const controls = engineControls(engine);
   // One line saying why a local engine was dropped; gone as soon as the admin picks again.
   const [fallback, setFallback] = useState<string | null>(null);
@@ -447,13 +455,22 @@ export function CreatePanel({
             data-missing-keys={missingKeys.join(",")}
             className="mb-3 rounded-2xl bg-[var(--surface-2)] px-3.5 py-2.5 text-xs leading-relaxed text-[var(--fg)] ring-1 ring-[var(--hairline)]"
           >
-            <p>{missingKeysMessage(lang, missingKeys, engine)}</p>
-            <Link
-              href="/settings#keys"
-              className="mt-1.5 inline-flex items-center font-medium text-[var(--brand)] underline underline-offset-4 hover:opacity-90 focus-visible:ring-2 focus-visible:ring-[var(--brand)]"
-            >
-              {st(lang, "keys.openSettings")}
-            </Link>
+            <p>{missingKeysMessage(lang, missingKeys, engine, keyAudience)}</p>
+            {keyAudience === "desktop-admin" ? (
+              <Link
+                href="/settings#keys"
+                className="mt-1.5 inline-flex items-center font-medium text-[var(--brand)] underline underline-offset-4 hover:opacity-90 focus-visible:ring-2 focus-visible:ring-[var(--brand)]"
+              >
+                {st(lang, "keys.openSettings")}
+              </Link>
+            ) : keyAudience === "server-admin" ? (
+              <Link
+                href="/credits"
+                className="mt-1.5 inline-flex items-center font-medium text-[var(--brand)] underline underline-offset-4 hover:opacity-90 focus-visible:ring-2 focus-visible:ring-[var(--brand)]"
+              >
+                {st(lang, "nav.credits")}
+              </Link>
+            ) : null}
           </div>
         ) : formBlock && hasContent(form) ? (
           <p

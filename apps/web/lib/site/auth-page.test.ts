@@ -200,3 +200,45 @@ it("shows the real cause and a working code fallback when the desktop one-time l
   expect(noOwnerHtml).not.toContain("Apri MellodifAI dal desktop");
   expect(noOwnerHtml).not.toContain('data-auth-form="true"');
 });
+
+it("reads the desktop Mailpit port from the shared stack table instead of a literal (Finding 5)", async () => {
+  const { ENV_TABLE } = await import("../../../../ops/lib/envs");
+  const { DESKTOP_MAILPIT_PORT } = await import(
+    "../../../../ops/lib/auth-origins"
+  );
+  expect(DESKTOP_MAILPIT_PORT).toBe(ENV_TABLE.desktop.ports.inbucket);
+
+  vi.stubEnv("MDF_DESKTOP", "1");
+  staticSite.lang = "it";
+  staticSite.body =
+    '<main><p data-auth-subtitle="true">Sub</p><form method="post" data-auth-form="true"><input id="email" /></form></main>';
+  const defaultHtml = await (
+    await getAuthPage(
+      new NextRequest(`${base}/login?desktop_error=link-failed`),
+    )
+  ).text();
+  expect(defaultHtml).toContain(
+    `http://127.0.0.1:${ENV_TABLE.desktop.ports.inbucket}`,
+  );
+
+  // Changing the shared stack table port must change the rendered Mailpit URL.
+  vi.resetModules();
+  vi.doMock("../../../../ops/lib/auth-origins", async (importOriginal) => {
+    const actual =
+      await importOriginal<typeof import("../../../../ops/lib/auth-origins")>();
+    return { ...actual, DESKTOP_MAILPIT_PORT: 46999 };
+  });
+  try {
+    const { getAuthPage: reloadedGetAuthPage } = await import("./auth-page");
+    const overriddenHtml = await (
+      await reloadedGetAuthPage(
+        new NextRequest(`${base}/login?desktop_error=link-failed`),
+      )
+    ).text();
+    expect(overriddenHtml).toContain("http://127.0.0.1:46999");
+    expect(overriddenHtml).not.toContain("http://127.0.0.1:46324");
+  } finally {
+    vi.doUnmock("../../../../ops/lib/auth-origins");
+    vi.resetModules();
+  }
+});

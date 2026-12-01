@@ -68,29 +68,54 @@ export function resolveProviderKeys(
   return null;
 }
 
+export type KeyNoticeAudience = "desktop-admin" | "server-admin" | "member";
+
+export function keyNoticeAudience(options: {
+  desktop: boolean;
+  isAdmin: boolean;
+}): KeyNoticeAudience {
+  if (!options.isAdmin) return "member";
+  return options.desktop ? "desktop-admin" : "server-admin";
+}
+
 export function missingKeysMessage(
   lang: "it" | "en",
   missing: readonly ProviderKey[],
-  engine: SongEngine = "kie",
+  _engine: SongEngine = "kie",
+  audience: KeyNoticeAudience = "desktop-admin",
 ): string {
   const needsOpenRouter = missing.includes("openrouter");
   const needsKie = missing.includes("kie");
+  if (!needsOpenRouter && !needsKie) return "";
+  if (audience === "member") {
+    return lang === "it"
+      ? "La creazione di canzoni non è disponibile al momento. Contatta l'amministratore."
+      : "Song creation is unavailable right now. Contact the administrator.";
+  }
+  if (audience === "server-admin") {
+    if (lang === "it") {
+      if (needsOpenRouter && needsKie)
+        return "Per creare con Suno mancano la chiave OpenRouter (per la bozza dei testi) e la chiave kie (per Suno) sul motore del server. Configurale sul server e riavvia il motore.";
+      if (needsOpenRouter)
+        return "Manca la chiave OpenRouter (serve per la bozza dei testi) sul motore del server. Configurala sul server e riavvia il motore.";
+      return "Manca la chiave kie (serve per generare la canzone con Suno) sul motore del server. Configurala sul server e riavvia il motore.";
+    }
+    if (needsOpenRouter && needsKie)
+      return "Creating with Suno requires the OpenRouter key (for the lyric draft) and the kie key (for Suno) on the server worker. Configure them on the server and restart the worker.";
+    if (needsOpenRouter)
+      return "The OpenRouter key is missing (needed for the lyric draft) on the server worker. Configure it on the server and restart the worker.";
+    return "The kie key is missing (needed for Suno) on the server worker. Configure it on the server and restart the worker.";
+  }
   if (lang === "it") {
     if (needsOpenRouter && needsKie)
       return "Per creare con Suno mancano la chiave OpenRouter (per la bozza dei testi) e la chiave kie (per Suno). Aggiungile in Le tue chiavi e riavvia MellodifAI.";
     if (needsOpenRouter)
-      return engine === "kie"
-        ? "Manca la chiave OpenRouter (serve per la bozza dei testi). Aggiungila in Le tue chiavi e riavvia MellodifAI."
-        : "Manca la chiave OpenRouter (serve per la bozza dei testi). Aggiungila in Le tue chiavi e riavvia MellodifAI.";
-    if (needsKie)
-      return "Manca la chiave kie (serve per generare la canzone con Suno). Aggiungila in Le tue chiavi e riavvia MellodifAI.";
-    return "";
+      return "Manca la chiave OpenRouter (serve per la bozza dei testi). Aggiungila in Le tue chiavi e riavvia MellodifAI.";
+    return "Manca la chiave kie (serve per generare la canzone con Suno). Aggiungila in Le tue chiavi e riavvia MellodifAI.";
   }
   if (needsOpenRouter && needsKie)
     return "Creating with Suno requires your OpenRouter key (for the lyric draft) and your kie key (for Suno). Add them in Your keys and restart MellodifAI.";
   if (needsOpenRouter)
     return "Your OpenRouter key is missing (needed for the lyric draft). Add it in Your keys and restart MellodifAI.";
-  if (needsKie)
-    return "Your kie key is missing (needed for Suno). Add it in Your keys and restart MellodifAI.";
-  return "";
+  return "Your kie key is missing (needed for Suno). Add it in Your keys and restart MellodifAI.";
 }

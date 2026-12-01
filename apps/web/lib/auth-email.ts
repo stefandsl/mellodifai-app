@@ -21,6 +21,19 @@ const input = z.object({
   next: z.string().max(2048),
 });
 
+function clientAddress(requestHeaders: Headers): string {
+  const cfIp = requestHeaders.get("cf-connecting-ip")?.trim();
+  if (cfIp) return cfIp.toLowerCase();
+  const realIp = requestHeaders.get("x-real-ip")?.trim();
+  if (realIp) return realIp.toLowerCase();
+  const forwarded = requestHeaders
+    .get("x-forwarded-for")
+    ?.split(",")[0]
+    ?.trim();
+  if (forwarded) return forwarded.toLowerCase();
+  return "local";
+}
+
 export async function sendSignInLink(
   email: string,
   next: string,
@@ -54,10 +67,12 @@ async function requestLink(
       async run({ email, next }) {
         let emailRedirectTo: string;
         let siteUrl: string;
+        let clientIp: string;
         try {
           const requestHeaders = await headers();
           const env = signInEnvironment();
           siteUrl = env.siteUrl;
+          clientIp = clientAddress(requestHeaders);
           emailRedirectTo = emailRedirect(
             requestHeaders.get("origin") ??
               requestOrigin(requestHeaders, env.siteUrl),
@@ -72,10 +87,16 @@ async function requestLink(
             error: t(await getLocale(), "error.validation"),
           };
         }
-        // App-side install-wide hourly limit runs for every normalized email (known or unknown)
-        // before Supabase, matching GoTrue's auth.rate_limit.email_sent without leaking existence.
+        // Limit per client IP and per normalized email before Supabase so known and unknown
+        // emails always get the same answer and one visitor cannot lock out other clients.
+        // Keep the install-wide cap high enough that only a distributed attack reaches it.
+        const siteLimit = emailSentLimitForSite(siteUrl);
+        const perEmailHourly = Math.min(8, siteLimit);
+        const installWideCap = Math.max(300, siteLimit * 10);
         if (
-          !rateLimit(siteUrl, "signInHourly", emailSentLimitForSite(siteUrl)).ok
+          !rateLimit(clientIp, "signInIpHourly").ok ||
+          !rateLimit(email, "signInEmailHourly", perEmailHourly).ok ||
+          !rateLimit(siteUrl, "signInHourly", installWideCap).ok
         ) {
           return {
             ok: false,

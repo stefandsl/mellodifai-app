@@ -10,10 +10,6 @@ import type { StageHandler } from "../loop.js";
 import { isCapRefusal } from "../providers/ledger.js";
 import { openRouterCall, openRouterRequest } from "../providers/openrouter.js";
 import {
-  defaultReferenceFile,
-  type ReferenceFileName,
-} from "./default-reference.js";
-import {
   combine,
   DEFAULT_JUDGES,
   DEFAULT_WRITERS,
@@ -31,6 +27,8 @@ import {
 } from "./lyric-jury.js";
 import { ENGINE_ROOT } from "./utils.js";
 
+type ReferenceFileName = "lyrics.txt" | "title.txt" | "style.txt";
+
 function isMissingFileError(error: unknown): boolean {
   return (
     typeof error === "object" &&
@@ -40,30 +38,35 @@ function isMissingFileError(error: unknown): boolean {
   );
 }
 
-async function readEngineReferenceFile(
-  lang: string,
-  name: ReferenceFileName,
-): Promise<string> {
-  try {
-    return await readFile(join(ENGINE_ROOT, "versions", lang, name), "utf8");
-  } catch (error) {
-    // A fresh desktop install starts with an empty data\engine folder: fall back to the
-    // built-in 80-line VBP structural template so drafting works as soon as keys are added.
-    if (isMissingFileError(error)) return defaultReferenceFile(lang, name);
-    throw error;
-  }
-}
-
 const REFERENCE_FILES: readonly ReferenceFileName[] = [
   "lyrics.txt",
   "title.txt",
   "style.txt",
 ];
 
-const reference = async (lang: string) =>
+const readReferenceFile = (
+  lang: string,
+  name: ReferenceFileName,
+  engineRoot = ENGINE_ROOT,
+) => readFile(join(engineRoot, "versions", lang, name), "utf8");
+
+async function tryReadLyrics(
+  lang: string,
+  engineRoot = ENGINE_ROOT,
+): Promise<string | null> {
+  try {
+    return await readReferenceFile(lang, "lyrics.txt", engineRoot);
+  } catch (error) {
+    if (isMissingFileError(error)) return null;
+    throw error;
+  }
+}
+
+const reference = async (lang: string, engineRoot = ENGINE_ROOT) =>
   Promise.all(
     REFERENCE_FILES.map(
-      async (name) => `${name}:\n${await readEngineReferenceFile(lang, name)}`,
+      async (name) =>
+        `${name}:\n${await readReferenceFile(lang, name, engineRoot)}`,
     ),
   ).then((files) => files.join("\n\n"));
 
@@ -73,24 +76,61 @@ function sungLines(lyrics: string) {
     .filter((line) => line.trim() && !line.trim().startsWith("[")).length;
 }
 
-export async function draftReference(lang: string) {
-  const target = await reference(lang);
-  const lyrics = await readEngineReferenceFile(lang, "lyrics.txt");
-  if (sungLines(lyrics) === 80) return target;
-  const italianLyrics = await readEngineReferenceFile("it", "lyrics.txt");
+export async function draftReference(lang: string, engineRoot = ENGINE_ROOT) {
+  if (lang !== "it") {
+    const lyrics = await tryReadLyrics(lang, engineRoot);
+    if (lyrics === null) {
+      const italianLyrics = await readReferenceFile(
+        "it",
+        "lyrics.txt",
+        engineRoot,
+      );
+      if (sungLines(italianLyrics) !== 80)
+        throw new Error("Italian VBP template must contain 80 sung lines");
+      return `80-line structural template (Italian; translate into the requested language):\n${await reference("it", engineRoot)}`;
+    }
+    const target = await reference(lang, engineRoot);
+    if (sungLines(lyrics) === 80) return target;
+    const italianLyrics = await readReferenceFile(
+      "it",
+      "lyrics.txt",
+      engineRoot,
+    );
+    if (sungLines(italianLyrics) !== 80)
+      throw new Error("Italian VBP template must contain 80 sung lines");
+    return `80-line structural template (Italian; translate into the requested language):\n${await reference("it", engineRoot)}\n\nStyle/vocabulary only (ignore this reference's line count and structure):\n${target}`;
+  }
+  const target = await reference("it", engineRoot);
+  const italianLyrics = await readReferenceFile("it", "lyrics.txt", engineRoot);
   if (sungLines(italianLyrics) !== 80)
     throw new Error("Italian VBP template must contain 80 sung lines");
-  return `80-line structural template (Italian; translate into the requested language):\n${await reference("it")}\n\nStyle/vocabulary only (ignore this reference's line count and structure):\n${target}`;
+  return target;
 }
 
 // The lyrics the writer reads as its reference, so the jury can fail a draft that copies or
 // paraphrases them. They already go to the same provider in the writer's prompt.
-export async function draftReferenceLyrics(lang: string): Promise<string> {
-  const read = (code: string) => readEngineReferenceFile(code, "lyrics.txt");
-  const lyrics = await read(lang);
-  return sungLines(lyrics) === 80 || lang === "it"
+export async function draftReferenceLyrics(
+  lang: string,
+  engineRoot = ENGINE_ROOT,
+): Promise<string> {
+  if (lang === "it") return readReferenceFile("it", "lyrics.txt", engineRoot);
+  const lyrics = await tryReadLyrics(lang, engineRoot);
+  if (lyrics === null) return readReferenceFile("it", "lyrics.txt", engineRoot);
+  return sungLines(lyrics) === 80
     ? lyrics
-    : `${await read("it")}\n\n${lyrics}`;
+    : `${await readReferenceFile("it", "lyrics.txt", engineRoot)}\n\n${lyrics}`;
+}
+
+export async function draftReferenceTitle(
+  lang: string,
+  engineRoot = ENGINE_ROOT,
+): Promise<string> {
+  if (lang !== "it") {
+    const lyrics = await tryReadLyrics(lang, engineRoot);
+    if (lyrics === null)
+      return (await readReferenceFile("it", "title.txt", engineRoot)).trim();
+  }
+  return (await readReferenceFile(lang, "title.txt", engineRoot)).trim();
 }
 
 // The model writes only the creative fields; the worker owns everything else.
@@ -194,9 +234,7 @@ export const draftLyrics: StageHandler = async (context) => {
   const budget = await lyricsBudget(secrets);
   const template = await draftReference(context.version.lang);
   const referenceLyrics = await draftReferenceLyrics(context.version.lang);
-  const referenceTitle = (
-    await readEngineReferenceFile(context.version.lang, "title.txt")
-  ).trim();
+  const referenceTitle = await draftReferenceTitle(context.version.lang);
   const writers = {
     strong: secrets.LYRICS_MODEL_STRONG ?? DEFAULT_WRITERS.strong,
     fast: secrets.LYRICS_MODEL_FAST ?? DEFAULT_WRITERS.fast,

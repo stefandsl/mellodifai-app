@@ -183,7 +183,7 @@ export async function loadRewrite(
     supabase
       .from("workers")
       .select("kie_balance,last_seen")
-      .order("last_seen", { ascending: false })
+      .order("last_seen", { ascending: false, nullsFirst: false })
       .limit(1),
     supabase
       .from("mv_projects")

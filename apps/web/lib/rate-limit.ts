@@ -9,8 +9,18 @@ const limits = {
     hits: new Map<string, number[]>(),
   },
   signIn: { max: 5, windowMs: 15 * 60_000, hits: new Map<string, number[]>() },
+  signInEmailHourly: {
+    max: 8,
+    windowMs: 3_600_000,
+    hits: new Map<string, number[]>(),
+  },
+  signInIpHourly: {
+    max: 15,
+    windowMs: 3_600_000,
+    hits: new Map<string, number[]>(),
+  },
   signInHourly: {
-    max: 30,
+    max: 300,
     windowMs: 3_600_000,
     hits: new Map<string, number[]>(),
   },

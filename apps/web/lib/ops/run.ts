@@ -3,6 +3,8 @@ import type { OpsResult, SongEngine } from "@mellodifai/shared";
 import { revalidatePath } from "next/cache";
 import { callOps } from "@/lib/db/ops-client";
 import {
+  isDesktopApp,
+  keyNoticeAudience,
   missingKeysForEngine,
   missingKeysMessage,
   resolveProviderKeys,
@@ -20,19 +22,35 @@ const SONG_CREATE_OPS: ReadonlySet<string> = new Set([
   "admin_project_create",
 ]);
 
-async function latestWorkerEngines(): Promise<unknown> {
+async function latestWorkerAndRole(userId?: string): Promise<{
+  engines: unknown;
+  isAdmin: boolean;
+}> {
   try {
-    if (typeof createClient !== "function") return undefined;
+    if (typeof createClient !== "function")
+      return { engines: undefined, isAdmin: isDesktopApp() };
     const supabase = await createClient();
-    const { data } = await supabase
-      .from("workers")
-      .select("engines")
-      .order("last_seen", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    return data?.engines;
+    const [workerRes, profileRes] = await Promise.all([
+      supabase
+        .from("workers")
+        .select("engines")
+        .order("last_seen", { ascending: false, nullsFirst: false })
+        .limit(1)
+        .maybeSingle(),
+      userId
+        ? supabase
+            .from("profiles")
+            .select("role")
+            .eq("id", userId)
+            .maybeSingle()
+        : Promise.resolve({ data: null }),
+    ]);
+    return {
+      engines: workerRes.data?.engines,
+      isAdmin: profileRes.data?.role === "admin",
+    };
   } catch {
-    return undefined;
+    return { engines: undefined, isAdmin: isDesktopApp() };
   }
 }
 
@@ -100,16 +118,23 @@ export async function runOp<I, O>(
       return { ok: false, code: "validation", message: "Invalid input" };
     if (SONG_CREATE_OPS.has(def.name)) {
       const engine = requestedEngine(parsed.data);
-      const workerEngines =
-        ctx.actor_kind === "session" ? await latestWorkerEngines() : undefined;
-      const keys = resolveProviderKeys(workerEngines);
+      const desktop = isDesktopApp();
+      const sessionInfo =
+        ctx.actor_kind === "session"
+          ? await latestWorkerAndRole(ctx.user_id)
+          : { engines: undefined, isAdmin: true };
+      const keys = resolveProviderKeys(sessionInfo.engines);
       const missing = missingKeysForEngine(engine, keys);
       if (missing.length > 0) {
+        const audience = keyNoticeAudience({
+          desktop,
+          isAdmin: sessionInfo.isAdmin,
+        });
         return {
           ok: false,
           code: "validation",
-          message: missingKeysMessage("en", missing, engine),
-          details: { reason: "missing_keys", missing, engine },
+          message: missingKeysMessage("en", missing, engine, audience),
+          details: { reason: "missing_keys", missing, engine, audience },
         };
       }
     }

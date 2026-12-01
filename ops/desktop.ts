@@ -266,8 +266,9 @@ function readWorkerKeys(): Record<string, string> {
 
 /** The engine folder and publishing switch, from the owner's keys file (engineSettings). */
 function engine() {
-  const settings = engineSettings(readWorkerKeys(), P.root);
-  mkdirSync(settings.MELLODIFAI_ENGINE_ROOT, { recursive: true });
+  const settings = engineSettings(readWorkerKeys(), app);
+  if (!existsSync(settings.MELLODIFAI_ENGINE_ROOT))
+    mkdirSync(settings.MELLODIFAI_ENGINE_ROOT, { recursive: true });
   return settings;
 }
 
@@ -427,6 +428,8 @@ async function start() {
   requireInstall();
   for (const dir of [P.logs, P.run, P.backups, P.config])
     mkdirSync(dir, { recursive: true });
+  // Remove any leftover private sign-in page from a previous session.
+  rmSync(SIGN_IN_PAGE, { force: true });
   try {
     await oneAtATime(
       join(P.run, "start.lease"),
@@ -499,7 +502,6 @@ async function openBrowser() {
       spawn(command, args, { detached: true, stdio: "ignore" }).unref();
     },
     log,
-    sleep,
     waitMs: SIGN_IN_WAIT_MS,
   });
 }

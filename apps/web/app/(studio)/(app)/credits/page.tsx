@@ -16,7 +16,7 @@ export default async function CreditsPage() {
   const { data: worker } = await supabase
     .from("workers")
     .select("id,last_seen,kie_balance,engines")
-    .order("last_seen", { ascending: false })
+    .order("last_seen", { ascending: false, nullsFirst: false })
     .limit(1)
     .maybeSingle();
   const balance = worker?.kie_balance ?? null;

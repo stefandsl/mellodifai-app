@@ -77,17 +77,23 @@ const folderKey = (path: string) =>
     .replace(/[\\/]+$/u, "")
     .toLowerCase();
 
+/** The engine files shipped inside the installed app folder (tools/kie.mjs, versions/{it,en}). */
+export function shippedEngineRoot(appDir: string): string {
+  return join(appDir, "apps", "worker", "engine");
+}
+
 /**
  * Where the worker's engines run and whether it may publish. By default the engine folder is
- * `<data>\engine` (empty: engine stages fail with a clear error, nothing paid) and
- * publishing is off. The owner turns both on in his keys file with
+ * the shipped copy inside `<app>\apps\worker\engine` (so drafting, Suno via kie, and balance
+ * checks work on a fresh install as soon as keys are added) and publishing is off. The owner
+ * can point at his own engine copy in his keys file with
  * MELLODIFAI_ENGINE_ROOT=<his own engine copy, with his own YouTube credentials> and
  * MELLODIFAI_PUBLISHING=on. Refused, after resolving junctions and in any letter case: any
  * folder on C: and production's engine folder or a folder inside it.
  */
 export function engineSettings(
   keys: Record<string, string>,
-  dataRoot: string,
+  appDir: string,
   productionRoots: readonly string[] = PRODUCTION_ENGINE_ROOTS,
 ): { MELLODIFAI_ENGINE_ROOT: string; WORKER_PUBLISHING: "on" | "off" } {
   const chosen = keys.MELLODIFAI_ENGINE_ROOT?.trim();
@@ -101,7 +107,7 @@ export function engineSettings(
     if (!production && !real.startsWith("c:")) own = resolve(chosen);
   }
   return {
-    MELLODIFAI_ENGINE_ROOT: own ?? join(dataRoot, "engine"),
+    MELLODIFAI_ENGINE_ROOT: own ?? shippedEngineRoot(appDir),
     WORKER_PUBLISHING:
       own && keys.MELLODIFAI_PUBLISHING?.trim().toLowerCase() === "on"
         ? "on"
@@ -582,9 +588,10 @@ export async function launchDesktopSignIn(deps: {
   ensureBrowserDir: (path: string) => void;
   spawnBrowser: (command: string, args: string[]) => void;
   log: (line: string) => void;
-  sleep?: (ms: number) => Promise<void>;
   waitMs?: number;
 }): Promise<DesktopSignInResult> {
+  // Remove any private sign-in page left over from an earlier launch before proceeding.
+  deps.removeFile(deps.signInPagePath);
   let link: string | null = null;
   let errorReason: DesktopSignInErrorReason | null = null;
   if (!deps.ownerExists) {
@@ -628,18 +635,15 @@ export async function launchDesktopSignIn(deps: {
   const html = signInPage(link, beacon?.url);
   await deps.writePrivateFile(deps.signInPagePath, html);
   openTarget(pathToFileURL(deps.signInPagePath).href);
+  // Delete the private page immediately once the browser's beacon confirms it was read.
+  // Never delete it on a timer before the browser finishes cold-starting: if there is no
+  // beacon (or it did not fire yet), leave the owner-only file until the next start/stop.
   if (beacon) {
     const loaded = await beacon.loaded;
     deps.log(
       loaded ? "sign-in page loaded" : "sign-in page not loaded within 60 s",
     );
-    deps.removeFile(deps.signInPagePath);
-  } else {
-    const pause =
-      deps.sleep ??
-      ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
-    await pause(Math.min(waitMs, 10_000));
-    deps.removeFile(deps.signInPagePath);
+    if (loaded) deps.removeFile(deps.signInPagePath);
   }
   return { mode, signedIn: true, reason: null };
 }

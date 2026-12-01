@@ -55,6 +55,9 @@ export function emailSentLimitForSite(siteUrl: string | undefined): number {
 // Stacks whose worker runs the owner's real (paid) engines. Tests never target them.
 export const OWNER_STACK_PORTS = ["44321", "44322", "46321", "46322"];
 
+/** Native desktop Mailpit web UI port (single source shared with ENV_TABLE.desktop.ports.inbucket). */
+export const DESKTOP_MAILPIT_PORT = 46324;
+
 /** Dev and the desktop app expose PAT-only MCP without an OAuth service. */
 export function patOnlySite(siteUrl: string | undefined): boolean {
   return (

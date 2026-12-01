@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import {
   isDesktopApp,
+  keyNoticeAudience,
   missingKeysForEngine,
   missingKeysMessage,
   parseWorkerKeys,
@@ -57,16 +58,76 @@ describe("provider-keys", () => {
     expect(isDesktopApp({})).toBe(false);
   });
 
-  it("formats plain Italian and English messages naming the missing keys", () => {
-    const itBoth = missingKeysMessage("it", ["openrouter", "kie"], "kie");
-    expect(itBoth).toContain("OpenRouter");
-    expect(itBoth).toContain("kie");
-    expect(itBoth).toContain("Le tue chiavi");
-    expect(itBoth).not.toMatch(/[A-Z_]{4,}=/u);
+  it("formats plain Italian and English messages per audience (Finding 6)", () => {
+    expect(keyNoticeAudience({ desktop: true, isAdmin: true })).toBe(
+      "desktop-admin",
+    );
+    expect(keyNoticeAudience({ desktop: false, isAdmin: true })).toBe(
+      "server-admin",
+    );
+    expect(keyNoticeAudience({ desktop: true, isAdmin: false })).toBe("member");
+    expect(keyNoticeAudience({ desktop: false, isAdmin: false })).toBe(
+      "member",
+    );
 
-    const enBoth = missingKeysMessage("en", ["openrouter", "kie"], "kie");
-    expect(enBoth).toContain("OpenRouter");
-    expect(enBoth).toContain("kie");
-    expect(enBoth).toContain("Your keys");
+    const desktopIt = missingKeysMessage(
+      "it",
+      ["openrouter", "kie"],
+      "kie",
+      "desktop-admin",
+    );
+    expect(desktopIt).toContain("OpenRouter");
+    expect(desktopIt).toContain("kie");
+    expect(desktopIt).toContain("Le tue chiavi");
+    expect(desktopIt).not.toMatch(/[A-Z_]{4,}=/u);
+
+    const desktopEn = missingKeysMessage(
+      "en",
+      ["openrouter", "kie"],
+      "kie",
+      "desktop-admin",
+    );
+    expect(desktopEn).toContain("OpenRouter");
+    expect(desktopEn).toContain("kie");
+    expect(desktopEn).toContain("Your keys");
+
+    const serverIt = missingKeysMessage(
+      "it",
+      ["openrouter", "kie"],
+      "kie",
+      "server-admin",
+    );
+    expect(serverIt).toContain("OpenRouter");
+    expect(serverIt).toContain("kie");
+    expect(serverIt).toContain("server");
+    expect(serverIt).not.toContain("Le tue chiavi");
+
+    const serverEn = missingKeysMessage(
+      "en",
+      ["openrouter", "kie"],
+      "kie",
+      "server-admin",
+    );
+    expect(serverEn).toContain("server worker");
+    expect(serverEn).not.toContain("Your keys");
+
+    const memberIt = missingKeysMessage(
+      "it",
+      ["openrouter", "kie"],
+      "kie",
+      "member",
+    );
+    expect(memberIt).toContain("amministratore");
+    expect(memberIt).not.toContain("Le tue chiavi");
+    expect(memberIt).not.toContain("OpenRouter");
+
+    const memberEn = missingKeysMessage(
+      "en",
+      ["openrouter", "kie"],
+      "kie",
+      "member",
+    );
+    expect(memberEn).toContain("administrator");
+    expect(memberEn).not.toContain("Your keys");
   });
 });

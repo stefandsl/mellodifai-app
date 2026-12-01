@@ -1,5 +1,6 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -52,6 +53,7 @@ import {
   SIGN_IN_WAIT_MS,
   SITE_URL,
   StopFailed,
+  shippedEngineRoot,
   signInBeacon,
   signInLaunch,
   stopEverything,
@@ -262,16 +264,19 @@ describe("desktop env files", () => {
       "I:/MellodifAI/app",
       paths,
       "owner-1",
-      engineSettings({}, "I:/MellodifAI/data"),
+      engineSettings({}, "I:/MellodifAI/app"),
       "PC1",
     );
     expect(settings.MELLODIFAI_FONTS).toBe(join("I:/MellodifAI/app", "fonts"));
+    expect(settings.MELLODIFAI_ENGINE_ROOT).toBe(
+      shippedEngineRoot("I:/MellodifAI/app"),
+    );
     expect(settings.WORKER_ID).toBe("desktop-PC1");
     expect(settings.WORKER_OWNER_ID).toBe("owner-1");
     // Later files win: the stack's own keys override the owner's file.
     expect(settings.WORKER_ENV_FILES).toBe("D:/keys.env;D:/stack.env");
     expect(
-      workerSettings("I:/app", paths, undefined, engineSettings({}, "I:/d")),
+      workerSettings("I:/app", paths, undefined, engineSettings({}, "I:/app")),
     ).not.toHaveProperty("WORKER_OWNER_ID");
   });
 
@@ -475,6 +480,7 @@ describe("desktop update backups", () => {
 });
 
 describe("desktop engine and publishing", () => {
+  const app = "I:\\MellodifAI\\app";
   const data = "I:\\MellodifAI\\data";
   const paths = {
     root: "D:/data",
@@ -482,14 +488,36 @@ describe("desktop engine and publishing", () => {
     workerEnv: "D:/stack.env",
   };
 
-  it("keeps the engine in the app's own data folder and publishing off until the owner sets his own", () => {
+  it("points the desktop engine at the shipped copy by default and ships every file needed for drafting, kie and balance (Finding 1)", () => {
+    const shipped = shippedEngineRoot(repo);
+    expect(engineSettings({}, repo)).toEqual({
+      MELLODIFAI_ENGINE_ROOT: shipped,
+      WORKER_PUBLISHING: "off",
+    });
+    for (const rel of [
+      ["tools", "kie.mjs"],
+      ["versions", "it", "lyrics.txt"],
+      ["versions", "it", "title.txt"],
+      ["versions", "it", "style.txt"],
+      ["versions", "en", "lyrics.txt"],
+      ["versions", "en", "title.txt"],
+      ["versions", "en", "style.txt"],
+    ]) {
+      expect(
+        existsSync(join(shipped, ...rel)),
+        `shipped engine missing ${rel.join("/")}`,
+      ).toBe(true);
+    }
+  });
+
+  it("keeps the engine on the app's shipped copy and publishing off until the owner sets his own", () => {
     const own = {
-      MELLODIFAI_ENGINE_ROOT: join(data, "engine"),
+      MELLODIFAI_ENGINE_ROOT: shippedEngineRoot(app),
       WORKER_PUBLISHING: "off",
     };
-    expect(engineSettings({}, data)).toEqual(own);
+    expect(engineSettings({}, app)).toEqual(own);
     // Publishing alone is not enough: it needs the owner's own engine and credentials.
-    expect(engineSettings({ MELLODIFAI_PUBLISHING: "on" }, data)).toEqual(own);
+    expect(engineSettings({ MELLODIFAI_PUBLISHING: "on" }, app)).toEqual(own);
     // Production's engine folder (its YouTube token) is refused in any letter case.
     expect(
       engineSettings(
@@ -497,11 +525,11 @@ describe("desktop engine and publishing", () => {
           MELLODIFAI_ENGINE_ROOT: "c:/users/someone/documents/SUNO-REMAKE/",
           MELLODIFAI_PUBLISHING: "on",
         },
-        data,
+        app,
       ),
     ).toEqual(own);
     expect(
-      engineSettings({ MELLODIFAI_ENGINE_ROOT: "F:/mine/engine" }, data),
+      engineSettings({ MELLODIFAI_ENGINE_ROOT: "F:/mine/engine" }, app),
     ).toEqual({
       MELLODIFAI_ENGINE_ROOT: resolve("F:/mine/engine"),
       WORKER_PUBLISHING: "off",
@@ -512,17 +540,17 @@ describe("desktop engine and publishing", () => {
           MELLODIFAI_ENGINE_ROOT: "F:/mine/engine",
           MELLODIFAI_PUBLISHING: "on",
         },
-        data,
+        app,
       ).WORKER_PUBLISHING,
     ).toBe("on");
   });
 
-  it("starts the real worker and remake code with every path under the app's data folder", () => {
+  it("starts the real worker and remake code with every path inside the app install and data folder", () => {
     const settings = workerSettings(
-      "I:/MellodifAI/app",
+      app,
       { ...paths, root: data },
       "owner-1",
-      engineSettings({}, data),
+      engineSettings({}, app),
       "PC1",
     );
     // What baseEnv in desktop.ts adds for every process of the app.
@@ -564,20 +592,22 @@ describe("desktop engine and publishing", () => {
     };
     // No ComfyUI: the shared port 8188 is production's server.
     expect(result.local).toBe(false);
-    expect(result.paths[0]).toBe(join(data, "engine"));
-    const outside = result.paths.filter((path) => {
-      const rel = relative(data, resolve(path));
-      return rel.startsWith("..") || isAbsolute(rel);
-    });
+    expect(result.paths[0]).toBe(shippedEngineRoot(app));
+    const outside = result.paths.filter((path) =>
+      [data, app].every((root) => {
+        const rel = relative(root, resolve(path));
+        return rel.startsWith("..") || isAbsolute(rel);
+      }),
+    );
     expect(outside).toEqual([]);
     expect(result.publishing).toBe(false);
   });
 });
 
 describe("desktop engine folder choice", () => {
-  const data = "I:\\MellodifAI\\data";
+  const app = "I:\\MellodifAI\\app";
   const own = {
-    MELLODIFAI_ENGINE_ROOT: join(data, "engine"),
+    MELLODIFAI_ENGINE_ROOT: shippedEngineRoot(app),
     WORKER_PUBLISHING: "off",
   };
 
@@ -588,7 +618,7 @@ describe("desktop engine folder choice", () => {
           MELLODIFAI_ENGINE_ROOT: "c:\\Engines\\mine",
           MELLODIFAI_PUBLISHING: "on",
         },
-        data,
+        app,
       ),
     ).toEqual(own);
   });
@@ -611,10 +641,10 @@ describe("desktop engine folder choice", () => {
           join(link, "publish"),
           production.toUpperCase(),
         ])
-          expect(engineSettings(keys(root), data, [production])).toEqual(own);
+          expect(engineSettings(keys(root), app, [production])).toEqual(own);
         const mine = join(base, "mine");
         mkdirSync(mine);
-        expect(engineSettings(keys(mine), data, [production])).toEqual({
+        expect(engineSettings(keys(mine), app, [production])).toEqual({
           MELLODIFAI_ENGINE_ROOT: mine,
           WORKER_PUBLISHING: "on",
         });
@@ -696,7 +726,7 @@ describe("desktop worker environment", () => {
         app,
         { root: data, workerKeys: "k", workerEnv: "w" },
         "o",
-        engineSettings({}, data),
+        engineSettings({}, app),
         "PC",
       ),
     };
@@ -938,7 +968,98 @@ describe("desktop web key flags and restore safety backup (T48)", () => {
     ]);
     // The one-time token never appears on any process command line.
     expect(JSON.stringify(spawned)).not.toContain("secret-one-time-token");
-    expect(removed).toEqual([pagePath]);
+    expect(removed).toEqual([pagePath, pagePath]);
+  });
+
+  it("keeps the private sign-in page readable for a slow browser after 15 s without a beacon and deletes it on the next launch (Finding 3)", async () => {
+    vi.useFakeTimers();
+    const files = new Map<string, string>();
+    const pagePath = "E:\\MellodifAI\\data\\run\\sign-in.html";
+    const oneTimeLink =
+      "http://127.0.0.1:46300/auth/confirm?token_hash=slow-browser-token&type=magiclink";
+    try {
+      const first = await launchDesktopSignIn({
+        siteUrl: SITE_URL,
+        browserDir: "E:\\MellodifAI\\data\\browser",
+        signInPagePath: pagePath,
+        edgeExe: null,
+        ownerExists: true,
+        createLink: async () => oneTimeLink,
+        startBeacon: async () => {
+          throw new Error("No free sign-in check port in 46301-46305");
+        },
+        writePrivateFile: async (path, content) => {
+          files.set(path, content);
+        },
+        removeFile: (path) => {
+          files.delete(path);
+        },
+        ensureBrowserDir: () => {},
+        spawnBrowser: () => {},
+        log: () => {},
+      });
+
+      expect(first).toEqual({ mode: "default", signedIn: true, reason: null });
+      // A slow cold-starting browser opens the private page 15 s later: it must still be there.
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(files.get(pagePath)).toContain(oneTimeLink);
+
+      // Even if a beacon timed out before the browser finished starting, do not delete early.
+      const timedOut = await launchDesktopSignIn({
+        siteUrl: SITE_URL,
+        browserDir: "E:\\MellodifAI\\data\\browser",
+        signInPagePath: pagePath,
+        edgeExe: null,
+        ownerExists: true,
+        createLink: async () => oneTimeLink,
+        startBeacon: async () => ({
+          url: "http://127.0.0.1:46301/b",
+          loaded: Promise.resolve(false),
+        }),
+        writePrivateFile: async (path, content) => {
+          files.set(path, content);
+        },
+        removeFile: (path) => {
+          files.delete(path);
+        },
+        ensureBrowserDir: () => {},
+        spawnBrowser: () => {},
+        log: () => {},
+      });
+      expect(timedOut).toEqual({
+        mode: "default",
+        signedIn: true,
+        reason: null,
+      });
+      expect(files.get(pagePath)).toContain(oneTimeLink);
+
+      // On the next launch (even if link minting fails), any leftover private page is removed.
+      await launchDesktopSignIn({
+        siteUrl: SITE_URL,
+        browserDir: "E:\\MellodifAI\\data\\browser",
+        signInPagePath: pagePath,
+        edgeExe: null,
+        ownerExists: true,
+        createLink: async () => {
+          throw new Error("auth down");
+        },
+        startBeacon: async () => {
+          throw new Error("unused");
+        },
+        writePrivateFile: async (path, content) => {
+          files.set(path, content);
+        },
+        removeFile: (path) => {
+          files.delete(path);
+        },
+        ensureBrowserDir: () => {},
+        spawnBrowser: () => {},
+        log: () => {},
+      });
+      expect(files.has(pagePath)).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("opens /login with the real desktop_error reason instead of looping when no link can be minted (Finding 1)", async () => {

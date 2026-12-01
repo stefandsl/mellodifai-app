@@ -9,10 +9,12 @@ import { isDesktopApp } from "@/lib/provider-keys";
 import { redirectUrl, safeNext } from "@/lib/redirect-url";
 import { isRemote } from "@/lib/remote";
 import { signupOpen } from "@/lib/signup-policy";
+import { DESKTOP_MAILPIT_PORT } from "../../../../ops/lib/auth-origins";
 import { getRequestLocale, serveStaticAsset } from "./serve-static-site";
 
-// Native desktop Mailpit web UI (ENV_TABLE.desktop.ports.inbucket).
-const DESKTOP_MAILPIT_URL = "http://127.0.0.1:46324";
+function desktopMailpitUrl(): string {
+  return `http://127.0.0.1:${DESKTOP_MAILPIT_PORT}`;
+}
 
 function signup(request: NextRequest) {
   return request.nextUrl.pathname === "/signup";
@@ -89,7 +91,7 @@ async function render(request: NextRequest, notice = "", email = "") {
       html = html.replace(
         /(<form[^>]*data-auth-form="true"[^>]*>)([\s\S]*?)(<\/form>)/u,
         (_, open, inner, close) =>
-          `${linkFailedBanner}${open}<input type="hidden" name="desktop_fallback" value="1" />${inner}${close}<p class="auth-desktop-inbox">${escapeHtml(t(lang, "auth.desktopLocalInbox"))} <a href="${DESKTOP_MAILPIT_URL}" target="_blank" rel="noreferrer">Mailpit</a></p>`,
+          `${linkFailedBanner}${open}<input type="hidden" name="desktop_fallback" value="1" />${inner}${close}<p class="auth-desktop-inbox">${escapeHtml(t(lang, "auth.desktopLocalInbox"))} <a href="${desktopMailpitUrl()}" target="_blank" rel="noreferrer">Mailpit</a></p>`,
       );
     } else {
       const desktopBlock = [

@@ -448,7 +448,7 @@ describe("home hero composer draft handoff", () => {
 });
 
 describe("provider key readiness before queuing", () => {
-  it("explains missing OpenRouter and kie keys with a link to Le tue chiavi and refuses to queue", async () => {
+  it("links to /settings#keys only for desktop admins and refuses to queue (Finding 6)", async () => {
     useCreateForm.setState({
       mode: "simple",
       prompt: "Una canzone pop allegra sul mare d'estate, 30 secondi",
@@ -456,6 +456,8 @@ describe("provider key readiness before queuing", () => {
     render(
       panel(
         worker({
+          isAdmin: true,
+          isDesktop: true,
           providerKeys: { openrouter: false, kie: false },
         }),
       ),
@@ -463,6 +465,7 @@ describe("provider key readiness before queuing", () => {
     const notice = screen.getByRole("status");
     expect(notice).toHaveTextContent(/OpenRouter/u);
     expect(notice).toHaveTextContent(/kie/u);
+    expect(notice).toHaveTextContent(/Le tue chiavi/u);
     expect(screen.getByRole("link", { name: "Le tue chiavi" })).toHaveAttribute(
       "href",
       "/settings#keys",
@@ -471,6 +474,55 @@ describe("provider key readiness before queuing", () => {
     expect(submit).toHaveAttribute("aria-disabled", "true");
     await userEvent.click(submit);
     expect(mock.create).not.toHaveBeenCalled();
+  });
+
+  it("shows server-admin copy and links to /credits (never /settings#keys) on non-desktop installs (Finding 6)", () => {
+    useCreateForm.setState({
+      mode: "simple",
+      prompt: "Una canzone pop allegra sul mare d'estate, 30 secondi",
+    });
+    render(
+      panel(
+        worker({
+          isAdmin: true,
+          isDesktop: false,
+          providerKeys: { openrouter: false, kie: false },
+        }),
+      ),
+    );
+    const notice = screen.getByRole("status");
+    expect(notice).toHaveTextContent(/OpenRouter/u);
+    expect(notice).toHaveTextContent(/kie/u);
+    expect(notice).toHaveTextContent(/server/u);
+    expect(notice).not.toHaveTextContent(/Le tue chiavi/u);
+    expect(
+      screen.queryByRole("link", { name: "Le tue chiavi" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Crediti" })).toHaveAttribute(
+      "href",
+      "/credits",
+    );
+  });
+
+  it("shows a neutral line with no key link to non-admin members (Finding 6)", () => {
+    useCreateForm.setState({
+      mode: "simple",
+      prompt: "Una canzone pop allegra sul mare d'estate, 30 secondi",
+    });
+    render(
+      panel(
+        worker({
+          isAdmin: false,
+          isDesktop: true,
+          providerKeys: { openrouter: false, kie: false },
+        }),
+      ),
+    );
+    const notice = screen.getByRole("status");
+    expect(notice).toHaveTextContent(/amministratore/u);
+    expect(notice).not.toHaveTextContent(/Le tue chiavi/u);
+    expect(notice).not.toHaveTextContent(/OpenRouter/u);
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
 
   it("allows local engine queuing when OpenRouter is set even without a kie key", async () => {
@@ -482,6 +534,7 @@ describe("provider key readiness before queuing", () => {
     render(
       panel(
         worker({
+          isDesktop: true,
           providerKeys: { openrouter: true, kie: false },
         }),
       ),

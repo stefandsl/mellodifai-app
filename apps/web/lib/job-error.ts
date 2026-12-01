@@ -4,10 +4,13 @@ const WINDOWS_PATH_RE = /(?:[A-Za-z]:[\\/]|\\\\[^\s'"]+[\\/])[^\s'",;)\]}]+/gu;
 const POSIX_PATH_RE =
   /(^|[\s('"])\/(?:Users|home|var|tmp|opt|etc|app|srv|mnt|usr|private|Volumes|root|data)\/[^\s'",;)\]}]+/gu;
 
+const ENV_VAR_RE = /\b[A-Z][A-Z0-9]*_[A-Z0-9_]+\b/gu;
+
 export function stripFilePaths(text: string): string {
   return text
     .replace(WINDOWS_PATH_RE, "")
     .replace(POSIX_PATH_RE, "$1")
+    .replace(ENV_VAR_RE, "")
     .replace(/['"`]\s*['"`]/gu, "")
     .replace(/,\s*open\s*$/iu, "")
     .replace(/\s{2,}/gu, " ")
@@ -46,8 +49,8 @@ export function formatJobError(raw: string, lang: "it" | "en"): string {
     )
   ) {
     return lang === "it"
-      ? "Mancano i file del motore delle canzoni su questo PC. Apri «Le tue chiavi» dal menu Start, imposta MELLODIFAI_ENGINE_ROOT sulla cartella del tuo motore, poi ferma e riapri MellodifAI."
-      : 'Required song engine files are missing on this PC. Open "Your keys" from the Start menu, set MELLODIFAI_ENGINE_ROOT to your engine folder, then stop and reopen MellodifAI.';
+      ? "Mancano alcuni file del motore delle canzoni su questo PC. Ferma e riapri MellodifAI; se il problema resta, esegui di nuovo il programma di installazione (i tuoi dati restano al sicuro)."
+      : "Required song engine files are missing on this PC. Stop and reopen MellodifAI; if the problem persists, run the installer again (your data stays safe).";
   }
 
   if (/^cap_exceeded$/iu.test(text)) {

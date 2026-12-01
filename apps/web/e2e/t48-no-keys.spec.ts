@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { E2E_ADMIN_EMAIL, getAdminId, serviceClient, signIn } from "./support";
 
 const WORKER_ID = "e2e-t48-no-keys";
+const NULL_LAST_SEEN_WORKER_ID = "e2e-t48-null-last-seen";
 
 test("no-keys desktop flow: create blocks before queuing, failed job hides paths, credits asks for kie key, headings exist", async ({
   page,
@@ -10,6 +11,17 @@ test("no-keys desktop flow: create blocks before queuing, failed job hides paths
   const db = serviceClient();
   const adminId = await getAdminId();
   let projectId: string | null = null;
+
+  // Also insert a worker row with last_seen = null (as DB tests or newly registered workers
+  // can leave behind) to verify ORDER BY last_seen DESC NULLS LAST picks the active worker.
+  const { error: nullErr } = await db.from("workers").upsert({
+    id: NULL_LAST_SEEN_WORKER_ID,
+    owner_id: adminId,
+    last_seen: null,
+    kie_balance: null,
+    engines: {},
+  });
+  if (nullErr) throw nullErr;
 
   // Insert a worker row reporting no API keys configured and no kie balance.
   const { error: upsertErr } = await db.from("workers").upsert({
@@ -27,7 +39,8 @@ test("no-keys desktop flow: create blocks before queuing, failed job hides paths
     // Bug 5: /create has an accessible h1.
     await expect(page.locator("main h1")).toHaveCount(1);
 
-    // Bug 1 (pre-queue check): /create names missing OpenRouter and kie keys with a link to Le tue chiavi.
+    // Bug 1 (pre-queue check): /create names missing OpenRouter and kie keys and links to
+    // Le tue chiavi only on desktop installs (and to Crediti for server admins).
     await expect(page.getByRole("form", { name: "Crea canzone" })).toHaveCSS(
       "opacity",
       "1",
@@ -36,9 +49,18 @@ test("no-keys desktop flow: create blocks before queuing, failed job hides paths
     await expect(missingNotice).toBeVisible();
     await expect(missingNotice).toContainText("OpenRouter");
     await expect(missingNotice).toContainText("kie");
-    await expect(
-      missingNotice.getByRole("link", { name: "Le tue chiavi" }),
-    ).toHaveAttribute("href", "/settings#keys");
+    if (process.env.MDF_DESKTOP === "1") {
+      await expect(
+        missingNotice.getByRole("link", { name: "Le tue chiavi" }),
+      ).toHaveAttribute("href", "/settings#keys");
+    } else {
+      await expect(
+        missingNotice.getByRole("link", { name: "Crediti" }),
+      ).toHaveAttribute("href", "/credits");
+      await expect(
+        missingNotice.getByRole("link", { name: "Le tue chiavi" }),
+      ).toHaveCount(0);
+    }
 
     const { count: beforeCount, error: countErr } = await db
       .from("projects")
@@ -122,7 +144,10 @@ test("no-keys desktop flow: create blocks before queuing, failed job hides paths
     await page.goto("/library");
     await expect(page.locator("main h1")).toHaveCount(1);
   } finally {
-    await db.from("workers").delete().eq("id", WORKER_ID);
+    await db
+      .from("workers")
+      .delete()
+      .in("id", [WORKER_ID, NULL_LAST_SEEN_WORKER_ID]);
     if (projectId) await db.from("projects").delete().eq("id", projectId);
   }
 });

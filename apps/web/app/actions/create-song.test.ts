@@ -4,12 +4,28 @@ import { beforeEach, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   callOps: vi.fn(),
   headers: vi.fn(async () => new Headers()),
+  role: "admin" as "admin" | "customer",
 }));
 vi.mock("next/headers", () => ({ headers: mocks.headers }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/locale", () => ({ getLocale: async () => "it" }));
 vi.mock("@/lib/supabase/server", () => ({
   getSessionClaims: async () => ({ sub: "owner", session_id: "session" }),
+  createClient: async () => ({
+    from: (table: string) => {
+      const chain = {
+        select: () => chain,
+        order: () => chain,
+        limit: () => chain,
+        eq: () => chain,
+        maybeSingle: async () =>
+          table === "profiles"
+            ? { data: { role: mocks.role } }
+            : { data: null },
+      };
+      return chain;
+    },
+  }),
 }));
 vi.mock("@/lib/db/ops-client", () => ({ callOps: mocks.callOps }));
 const ID = "00000000-0000-4000-8000-000000000001";
@@ -31,6 +47,7 @@ const DATA: Record<string, unknown> = {
 };
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.role = "admin";
   mocks.headers.mockResolvedValue(new Headers());
   mocks.callOps.mockImplementation(async (fn: string) =>
     fn === "idem_begin"
@@ -87,6 +104,14 @@ it("refuses to queue a song server-side when required engine keys are missing", 
     if (!result.ok) {
       expect(result.error).toContain("OpenRouter");
       expect(result.error).toContain("kie");
+      expect(result.error).not.toContain("Le tue chiavi");
+    }
+    mocks.role = "customer";
+    const memberResult = await createSong(input);
+    expect(memberResult).toMatchObject({ ok: false, code: "validation" });
+    if (!memberResult.ok) {
+      expect(memberResult.error).toContain("amministratore");
+      expect(memberResult.error).not.toContain("OpenRouter");
     }
     expect(mocks.callOps).not.toHaveBeenCalled();
   } finally {
