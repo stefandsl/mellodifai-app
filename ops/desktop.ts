@@ -138,15 +138,18 @@ function appVersion(): string {
 /** The stack runs from the app's own artifact cache under the data folder. The first start
  * downloads (or takes from MELLODIFAI_NATIVE_SEED) the pinned, checksummed components and
  * builds Auth and Storage; later starts only check that they are there. */
-async function ensureComponents() {
+export async function ensureComponents(
+  stack: typeof runStack = runStack,
+  checkTools: typeof nativeTools = nativeTools,
+) {
   try {
-    nativeTools();
+    checkTools();
     return;
   } catch {}
   say(MSG.components);
   try {
-    await runStack("install", "desktop", { runtime: "native", log });
-    nativeTools();
+    await stack("install", "desktop", { runtime: "native", log });
+    checkTools();
   } catch (error) {
     fail(nativeInstallMessage(error));
   }
@@ -282,11 +285,14 @@ function webEnv(): NodeJS.ProcessEnv {
   };
 }
 
-async function startStack() {
-  await ensureComponents();
+export async function startStack(
+  stack: typeof runStack = runStack,
+  checkTools: typeof nativeTools = nativeTools,
+) {
+  await ensureComponents(stack, checkTools);
   say(MSG.dbStarting);
   try {
-    await runStack("start", "desktop", { runtime: "native", log });
+    await stack("start", "desktop", { runtime: "native", log });
   } catch (error) {
     const message = (error as Error).message;
     log(`stack start: ${message}`);
@@ -541,7 +547,8 @@ async function setup(args: string[]) {
   if (!args.includes("--no-browser")) await openBrowser();
 }
 
-const stopStack = () => runStack("stop", "desktop", { runtime: "native", log });
+export const stopStack = (stack: typeof runStack = runStack) =>
+  stack("stop", "desktop", { runtime: "native", log });
 
 /** Every port of this install: the web app and each native service. */
 const DESKTOP_PORTS = [

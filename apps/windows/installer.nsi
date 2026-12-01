@@ -21,6 +21,7 @@ Unicode true
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\MellodifAI"
 !define APP_KEY "Software\MellodifAI"
 !define NODE '"$INSTDIR\node\node.exe"'
+!define LAUNCHER '"$INSTDIR\MellodifAI.exe"'
 !define RUN '"$INSTDIR\app\apps\windows\src\run.mjs"'
 
 Name "${APP}"
@@ -55,7 +56,7 @@ VIAddVersionKey "LegalCopyright" "MellodifAI"
 Page custom EmailPage EmailLeave
 !define MUI_COMPONENTSPAGE_TEXT_TOP "Scegli quali collegamenti creare oltre a ${APP}."
 !define MUI_COMPONENTSPAGE_TEXT_COMPLIST "Componenti:"
-!define MUI_COMPONENTSPAGE_TEXT_DESCRIPTION_INFO "Passa il puntatore su una voce per leggerne la descrizione."
+!define MUI_COMPONENTSPAGE_TEXT_DESCRIPTION_INFO "L'app ${APP}, il suo motore e i componenti necessari. Puoi scegliere anche l'icona sul desktop e l'avvio automatico."
 !define MUI_PAGE_CUSTOMFUNCTION_SHOW ComponentsShow
 !insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_INSTFILES
@@ -82,7 +83,12 @@ Var DeleteDataRadio
 
 Function ComponentsShow
   EnableWindow $mui.ComponentsPage.DescriptionText 1
-  SendMessage $mui.ComponentsPage.DescriptionText ${WM_SETTEXT} 0 "STR:L'app ${APP}, il suo motore e i componenti necessari."
+FunctionEnd
+
+Function ComponentsDescriptionEnable
+  ${If} $0 == -1
+    EnableWindow $mui.ComponentsPage.DescriptionText 1
+  ${EndIf}
 FunctionEnd
 
 Function FinishShow
@@ -141,6 +147,14 @@ FunctionEnd
 ; other files refused unless an earlier install of this app left it). Runs before anything
 ; is written there, with the bundled node from the installer's own temp folder.
 Function CheckFolder
+  Push $2
+  Push $3
+  Push $4
+  Push $5
+  Push $6
+  Push $7
+  Push $8
+  Push $9
   InitPluginsDir
   ${IfNot} ${FileExists} "$PLUGINSDIR\folder.mjs"
     SetOutPath "$PLUGINSDIR"
@@ -148,8 +162,37 @@ Function CheckFolder
     File "/oname=$PLUGINSDIR\node.exe" "${STAGE}\node\node.exe"
     File "/oname=$PLUGINSDIR\folder.mjs" "${STAGE}\app\apps\windows\src\folder.mjs"
   ${EndIf}
-  nsExec::Exec '"$PLUGINSDIR\node.exe" "$PLUGINSDIR\folder.mjs" "$INSTDIR" ${REQUIRED_KIB} "$PLUGINSDIR\folder-result.txt" ${RESERVE_KIB}'
-  Pop $R1
+  ; Run folder.mjs hidden (CREATE_NO_WINDOW) while pumping UI messages so the directory
+  ; page stays responsive, paints its busy message, and answers WM_GETTEXT/WM_PAINT.
+  StrCpy $R1 "1"
+  System::Call '*(i 68, i 0, i 0, i 0, i 0, i 0, i 0, i 0, i 0, i 0, i 0, i 0, i 0, i 0, i 0, i 0, i 0) p.r6'
+  System::Call '*(i 0, i 0, i 0, i 0) p.r7'
+  System::Call '*(i 0, i 0, i 0, i 0, i 0, i 0, i 0) p.r8'
+  StrCpy $4 '"$PLUGINSDIR\node.exe" "$PLUGINSDIR\folder.mjs" "$INSTDIR" ${REQUIRED_KIB} "$PLUGINSDIR\folder-result.txt" ${RESERVE_KIB}'
+  System::Call 'kernel32::CreateProcessW(p 0, w r4, p 0, p 0, i 0, i 0x08000000, p 0, p 0, p r6, p r7) i.r5'
+  ${If} $5 != 0
+    System::Call '*$7(p.r2, p.r3)'
+    System::Call 'kernel32::CloseHandle(p r3)'
+    ${Do}
+      System::Call 'user32::MsgWaitForMultipleObjects(i 1, p r7, i 0, i 50, i 0x04FF) i.r9'
+      ${If} $9 == 0
+        ${ExitDo}
+      ${EndIf}
+      ${Do}
+        System::Call 'user32::PeekMessageW(p r8, p 0, i 0, i 0, i 1) i.r9'
+        ${If} $9 == 0
+          ${ExitDo}
+        ${EndIf}
+        System::Call 'user32::TranslateMessage(p r8)'
+        System::Call 'user32::DispatchMessageW(p r8)'
+      ${Loop}
+    ${Loop}
+    System::Call 'kernel32::GetExitCodeProcess(p r2, *i .R1)'
+    System::Call 'kernel32::CloseHandle(p r2)'
+  ${EndIf}
+  System::Free $6
+  System::Free $7
+  System::Free $8
   StrCpy $R0 ""
   ${If} $R1 != "0"
     StrCpy $R0 "Non riesco a controllare la cartella $INSTDIR (codice $R1). Scegline un'altra."
@@ -161,13 +204,23 @@ Function CheckFolder
       ${EndIf}
     ${EndIf}
   ${EndIf}
+  Pop $9
+  Pop $8
+  Pop $7
+  Pop $6
+  Pop $5
+  Pop $4
+  Pop $3
+  Pop $2
 FunctionEnd
 
 Function DirectoryLeave
   GetDlgItem $2 $HWNDPARENT 1
   GetDlgItem $3 $HWNDPARENT 3
+  GetDlgItem $6 $HWNDPARENT 2
   EnableWindow $2 0
   EnableWindow $3 0
+  EnableWindow $6 0
   EnableWindow $mui.DirectoryPage.Directory 0
   EnableWindow $mui.DirectoryPage.BrowseButton 0
   ${NSD_SetText} $mui.DirectoryPage.SpaceAvailable "Controllo la cartella e lo spazio disponibile..."
@@ -182,6 +235,7 @@ Function DirectoryLeave
   ${NSD_SetText} $mui.DirectoryPage.SpaceAvailable ""
   EnableWindow $mui.DirectoryPage.BrowseButton 1
   EnableWindow $mui.DirectoryPage.Directory 1
+  EnableWindow $6 1
   EnableWindow $3 1
   EnableWindow $2 1
   ${If} $R0 != ""
@@ -247,6 +301,7 @@ Section "MellodifAI" SecApp
   ${EndIf}
   SetOutPath "$INSTDIR"
   File "${STAGE}\mellodifai.ico"
+  File "${STAGE}\MellodifAI.exe"
   File "${STAGE}\THIRD-PARTY.txt"
   SetOutPath "$INSTDIR\node"
   File /r "${STAGE}\node\*.*"
@@ -272,8 +327,8 @@ Section "MellodifAI" SecApp
   WriteRegDWORD HKCU "${UNINSTALL_KEY}" "EstimatedSize" ${INSTALLED_KIB}
 
   CreateDirectory "$SMPROGRAMS\${APP}"
-  CreateShortcut "$SMPROGRAMS\${APP}\MellodifAI.lnk" ${NODE} '${RUN} start' "$INSTDIR\mellodifai.ico" 0 SW_SHOWNORMAL "" "Apri MellodifAI"
-  CreateShortcut "$SMPROGRAMS\${APP}\Ferma MellodifAI.lnk" ${NODE} '${RUN} stop' "$INSTDIR\mellodifai.ico" 0 SW_SHOWNORMAL "" "Spegni MellodifAI"
+  CreateShortcut "$SMPROGRAMS\${APP}\MellodifAI.lnk" ${LAUNCHER} 'start' "$INSTDIR\mellodifai.ico" 0 SW_SHOWNORMAL "" "Apri MellodifAI"
+  CreateShortcut "$SMPROGRAMS\${APP}\Ferma MellodifAI.lnk" ${LAUNCHER} 'stop' "$INSTDIR\mellodifai.ico" 0 SW_SHOWNORMAL "" "Spegni MellodifAI"
   CreateShortcut "$SMPROGRAMS\${APP}\Salva un backup.lnk" ${NODE} '${RUN} backup' "$INSTDIR\mellodifai.ico" 0 SW_SHOWNORMAL "" "Salva database e file in data\backups"
   CreateShortcut "$SMPROGRAMS\${APP}\Ripristina un backup.lnk" ${NODE} '${RUN} restore' "$INSTDIR\mellodifai.ico" 0 SW_SHOWNORMAL "" "Torna a un backup salvato"
   CreateShortcut "$SMPROGRAMS\${APP}\Stato di MellodifAI.lnk" ${NODE} '${RUN} status' "$INSTDIR\mellodifai.ico" 0 SW_SHOWNORMAL "" "Cosa è acceso"
@@ -320,15 +375,16 @@ SectionEnd
 Section "Icona sul desktop" SecDesktop
   SetShellVarContext current
   !insertmacro OwnLink "$DESKTOP" "DesktopLink"
-  CreateShortcut "$DESKTOP\$3" ${NODE} '${RUN} start' "$INSTDIR\mellodifai.ico" 0 SW_SHOWNORMAL "" "Apri MellodifAI"
+  CreateShortcut "$DESKTOP\$3" ${LAUNCHER} 'start' "$INSTDIR\mellodifai.ico" 0 SW_SHOWNORMAL "" "Apri MellodifAI"
 SectionEnd
 
 Section "Avvio automatico" SecAutostart
   SetShellVarContext current
   !insertmacro OwnLink "$SMSTARTUP" "StartupLink"
-  CreateShortcut "$SMSTARTUP\$3" ${NODE} '${RUN} autostart' "$INSTDIR\mellodifai.ico" 0 SW_SHOWMINIMIZED "" "Accende MellodifAI all'accesso"
+  CreateShortcut "$SMSTARTUP\$3" ${LAUNCHER} 'autostart' "$INSTDIR\mellodifai.ico" 0 SW_SHOWNORMAL "" "Accende MellodifAI all'accesso"
 SectionEnd
 
+!define MUI_CUSTOMFUNCTION_ONMOUSEOVERSECTION ComponentsDescriptionEnable
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
   !insertmacro MUI_DESCRIPTION_TEXT ${SecApp} "L'app ${APP}, il suo motore e i componenti necessari."
   !insertmacro MUI_DESCRIPTION_TEXT ${SecDesktop} "Crea un'icona ${APP} sul desktop."
@@ -405,6 +461,7 @@ Section "Uninstall"
   RMDir /r "$INSTDIR\node"
   RMDir /r "$INSTDIR\pnpm"
   Delete "$INSTDIR\mellodifai.ico"
+  Delete "$INSTDIR\MellodifAI.exe"
   Delete "$INSTDIR\THIRD-PARTY.txt"
   Delete "$INSTDIR\Disinstalla MellodifAI.exe"
   RMDir "$INSTDIR"

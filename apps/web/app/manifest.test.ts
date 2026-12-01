@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { readFileSync } from "node:fs";
 import { t } from "@mellodifai/shared";
 import { describe, expect, it, vi } from "vitest";
 import manifest from "./manifest";
@@ -23,6 +24,17 @@ describe("Edge app window title and web manifest", () => {
     expect(data.short_name).toBe("MellodifAI");
     expect(data.display).toBe("standalone");
     expect(data.start_url).toBe("/");
+    const png = readFileSync(new URL("./icon.png", import.meta.url));
+    const width = png.readUInt32BE(16);
+    const height = png.readUInt32BE(20);
+    expect(data.icons).toEqual([
+      {
+        src: "/icon.png",
+        sizes: `${width}x${height}`,
+        type: "image/png",
+      },
+    ]);
+    expect(data.icons?.[0]?.sizes).toBe("512x512");
   });
 
   it("uses capitalized MellodifAI for app.name and Studio document title in every locale", async () => {

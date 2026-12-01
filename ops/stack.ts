@@ -352,21 +352,25 @@ export async function runStack(
   cmd: string,
   env: StackEnv,
   flags: RuntimeFlags = {},
+  nativeRunner: typeof runNativeCommand = runNativeCommand,
 ): Promise<string | undefined> {
-  return stackContext.run(env, () => runSelectedStack(cmd, env, flags));
+  return stackContext.run(env, () =>
+    runSelectedStack(cmd, env, flags, nativeRunner),
+  );
 }
 
 async function runSelectedStack(
   cmd: string,
   env: StackEnv,
   flags: RuntimeFlags,
+  nativeRunner: typeof runNativeCommand,
 ) {
   if (resolveRuntime(flags.runtime) === "docker") {
     if (cmd === "install" || cmd === "status" || flags.initProduction)
       throw new Error("This stack command exists only for the native runtime");
     return runStackCommand(cmd, env, flags);
   }
-  return runNativeCommand(cmd, env, flags, {
+  return nativeRunner(cmd, env, flags, {
     // The desktop app gets per-process files without the postgres superuser URL.
     writeEnvFile: async (target) =>
       target === "desktop"

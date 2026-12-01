@@ -185,13 +185,15 @@ export function execToLog(args, paths, env, logFile, run = spawn) {
   });
 }
 
-async function main() {
-  const [command = "start", ...args] = process.argv.slice(2);
-  const paths = layout(dirname(fileURLToPath(import.meta.url)));
-  const env = childEnv(paths);
+export async function runMain(argv = process.argv.slice(2), deps = {}) {
+  const [command = "start", ...args] = argv;
+  const paths = deps.paths ?? layout(dirname(fileURLToPath(import.meta.url)));
+  const env = deps.env ?? childEnv(paths);
+  const run = deps.run ?? spawn;
+  const interactive = deps.interactive ?? Boolean(process.stdin.isTTY);
   const report = join(paths.data, "install-result.txt");
   mkdirSync(env.TEMP, { recursive: true });
-  process.title = "MellodifAI";
+  if (interactive) process.title = "MellodifAI";
   let code = 0;
   if (command === "install" || !existsSync(join(paths.app, "node_modules"))) {
     const logs = join(paths.data, "logs");
@@ -212,7 +214,7 @@ async function main() {
     console.log(
       "Installo i componenti di MellodifAI (serve Internet, qualche minuto)...",
     );
-    code = await execToLog(installArgs(paths), paths, env, setupLog);
+    code = await execToLog(installArgs(paths), paths, env, setupLog, run);
     if (code !== 0 && command === "install") {
       const reason = `Installazione dei pacchetti non riuscita (pnpm, codice ${code}).`;
       appendFileSync(setupLog, `${new Date().toISOString()} ${reason}\n`);
@@ -224,12 +226,13 @@ async function main() {
       );
   }
   if (code === 0) {
-    const loader = tsxLoaderUrl(paths.app);
+    const loader = deps.tsxLoader ?? tsxLoaderUrl(paths.app);
     const owner = existsSync(join(paths.data, "config", "owner.json"));
     code = await exec(
       desktopArgs(paths, loader, command, args, owner),
       paths,
       env,
+      run,
     );
   }
   if (command === "install" && code === 0) rmSync(report, { force: true });
@@ -237,27 +240,19 @@ async function main() {
   // read-only files (Go's module cache) and paths longer than 260 characters, which the
   // uninstaller's own RMDir leaves behind.
   if (command === "remove-data") code = removeData(code, paths);
-  if (shouldPause(command, code, Boolean(process.stdin.isTTY), args)) {
+  if (shouldPause(command, code, interactive, args)) {
     const rl = createInterface({
       input: process.stdin,
       output: process.stdout,
     });
     await rl.question("\nPremi Invio per chiudere questa finestra.");
     rl.close();
-  } else if (
-    code === 0 &&
-    process.stdin.isTTY &&
-    command !== "autostart" &&
-    !args.includes("--unattended")
-  ) {
-    console.log("\nPuoi chiudere questa finestra.");
-    await new Promise((done) => setTimeout(done, 4000));
   }
-  process.exitCode = code;
+  return code;
 }
 
 if (
   process.argv[1] &&
   resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 )
-  await main();
+  process.exitCode = await runMain();

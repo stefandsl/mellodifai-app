@@ -1,4 +1,6 @@
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -14,6 +16,11 @@ import { describe, expect, it } from "vitest";
 import { findMakensis, fontsSource, versionName } from "../src/build.mjs";
 import { decodePng, ICON_SIZES, pngToIco, resize } from "../src/icon.mjs";
 import {
+  buildLauncher,
+  IMAGE_SUBSYSTEM_WINDOWS_GUI,
+  peSubsystem,
+} from "../src/launcher.mjs";
+import {
   childEnv,
   childSpawnOptions,
   desktopArgs,
@@ -24,6 +31,7 @@ import {
   pnpmSpawnOptions,
   removableData,
   removeData,
+  runMain,
   shouldPause,
   tsxLoaderUrl,
 } from "../src/run.mjs";
@@ -336,7 +344,6 @@ describe("shortcut shim", () => {
     const dir = mkdtempSync(join(tmpdir(), "mdf-runlog-"));
     const logFile = join(dir, "logs", "setup.log");
     const recorded = [];
-    const { spawn } = await import("node:child_process");
     try {
       const code = await execToLog(
         [
@@ -362,6 +369,264 @@ describe("shortcut shim", () => {
       expect(logged).toContain("pnpm stderr line");
     } finally {
       rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("runMain(install) routes pnpm install through execToLog with file stdio and windowsHide: true", async () => {
+    const install = mkdtempSync(join(tmpdir(), "mdf-runmain-"));
+    const fakePaths = layout(join(install, "app", "apps", "windows", "src"));
+    mkdirSync(fakePaths.app, { recursive: true });
+    const calls = [];
+    try {
+      const code = await runMain(
+        ["install", "--email", "a@b.it", "--unattended"],
+        {
+          paths: fakePaths,
+          tsxLoader: "file:///fake/tsx/dist/loader.mjs",
+          interactive: false,
+          run: (cmd, args, opts) => {
+            calls.push({ cmd, args, opts });
+            const script =
+              calls.length === 1
+                ? "console.log('pnpm progress stdout'); console.error('pnpm progress stderr');"
+                : "process.exitCode = 0;";
+            return spawn(process.execPath, ["-e", script], {
+              ...opts,
+              cwd: fakePaths.app,
+            });
+          },
+        },
+      );
+      expect(code).toBe(0);
+      expect(calls).toHaveLength(2);
+      expect(calls[0].args).toEqual(installArgs(fakePaths));
+      expect(calls[0].opts.windowsHide).toBe(true);
+      expect(Array.isArray(calls[0].opts.stdio)).toBe(true);
+      expect(calls[0].opts.stdio[0]).toBe("ignore");
+      expect(typeof calls[0].opts.stdio[1]).toBe("number");
+      expect(calls[0].opts.stdio[2]).toBe(calls[0].opts.stdio[1]);
+      const setupLog = readFileSync(
+        join(fakePaths.data, "logs", "setup.log"),
+        "utf8",
+      );
+      expect(setupLog).toContain("pnpm progress stdout");
+      expect(setupLog).toContain("pnpm progress stderr");
+      expect(calls[1].opts.windowsHide).toBe(true);
+      expect(calls[1].args).toEqual(
+        desktopArgs(
+          fakePaths,
+          "file:///fake/tsx/dist/loader.mjs",
+          "install",
+          ["--email", "a@b.it", "--unattended"],
+          false,
+        ),
+      );
+    } finally {
+      rmSync(install, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("GUI launcher and visible-window poller", () => {
+  it("builds MellodifAI.exe as a GUI-subsystem launcher with no console window, keeping logs and exit codes", () => {
+    const install = mkdtempSync(join(tmpdir(), "mdf-gui-launcher-"));
+    const launcherExe = join(install, "MellodifAI.exe");
+    const nodeDir = join(install, "node");
+    const srcDir = join(install, "app", "apps", "windows", "src");
+    mkdirSync(nodeDir, { recursive: true });
+    mkdirSync(srcDir, { recursive: true });
+    try {
+      buildLauncher(launcherExe, { tempBase: tmpdir() });
+      expect(peSubsystem(readFileSync(launcherExe))).toBe(
+        IMAGE_SUBSYSTEM_WINDOWS_GUI,
+      );
+      const checkImports = spawnSync(
+        "python",
+        [
+          "-B",
+          fileURLToPath(new URL("./check-imports.py", import.meta.url)),
+          launcherExe,
+        ],
+        { encoding: "utf8", windowsHide: true },
+      );
+      expect(checkImports.status, checkImports.stderr).toBe(0);
+
+      copyFileSync(process.execPath, join(nodeDir, "node.exe"));
+      writeFileSync(
+        join(srcDir, "run.mjs"),
+        [
+          "import { execFileSync } from 'node:child_process';",
+          "const hwnd = execFileSync('python', ['-B', '-c', 'import ctypes; print(ctypes.windll.kernel32.GetConsoleWindow())'], { encoding: 'utf8' }).trim();",
+          "console.log('ARGS=' + process.argv.slice(2).join(' ') + ' HWND=' + hwnd + ' TTY=' + Boolean(process.stdin.isTTY));",
+          "console.error('launcher-stderr-line');",
+          "if (process.argv.includes('--fail')) process.exitCode = 42;",
+        ].join("\n"),
+        "utf8",
+      );
+
+      const ok = spawnSync(launcherExe, ["start"], { windowsHide: false });
+      expect(ok.status).toBe(0);
+      const logPath = join(install, "data", "logs", "launcher.log");
+      const firstLog = readFileSync(logPath, "utf8");
+      expect(firstLog).toContain("ARGS=start HWND=0 TTY=false");
+      expect(firstLog).toContain("launcher-stderr-line");
+
+      const fail = spawnSync(launcherExe, ["start", "--unattended", "--fail"], {
+        windowsHide: false,
+      });
+      expect(fail.status).toBe(42);
+    } finally {
+      rmSync(install, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  it("watch-windows.py flags direct, conhost, OpenConsole, WindowsTerminal and shell windows but allows Edge and installer", () => {
+    const watchScript = fileURLToPath(
+      new URL("./watch-windows.py", import.meta.url),
+    );
+    const probe = execFileSync(
+      "python",
+      [
+        "-B",
+        "-c",
+        [
+          "import importlib.util, json",
+          `spec = importlib.util.spec_from_file_location('w', ${JSON.stringify(watchScript)})`,
+          "w = importlib.util.module_from_spec(spec)",
+          "spec.loader.exec_module(w)",
+          "target = r'V:\\MellodifAI-App'",
+          "procs = {",
+          "  100: (4, 'node.exe'),",
+          "  101: (100, 'conhost.exe'),",
+          "  102: (100, 'openconsole.exe'),",
+          "  103: (100, 'powershell.exe'),",
+          "  200: (1, 'windowsterminal.exe'),",
+          "  300: (1, 'msedge.exe'),",
+          "  400: (1, 'mellodifai-setup-1.exe'),",
+          "  500: (1, 'windowsterminal.exe'),",
+          "}",
+          "paths = {",
+          "  100: r'v:\\mellodifai-app\\node\\node.exe',",
+          "  101: r'c:\\windows\\system32\\conhost.exe',",
+          "  102: r'c:\\program files\\windowsapps\\openconsole.exe',",
+          "  103: r'c:\\windows\\system32\\windowspowershell\\v1.0\\powershell.exe',",
+          "  200: r'c:\\program files\\windowsapps\\windowsterminal.exe',",
+          "  300: r'c:\\program files (x86)\\microsoft\\edge\\application\\msedge.exe',",
+          "  400: r'd:\\runner\\build\\mellodifai-setup-1.exe',",
+          "  500: r'c:\\program files\\windowsapps\\windowsterminal.exe',",
+          "}",
+          "wins = [",
+          "  (1, 100, r'V:\\MellodifAI-App\\node\\node.exe', 'ConsoleWindowClass'),",
+          "  (2, 101, 'conhost', 'ConsoleWindowClass'),",
+          "  (3, 102, 'openconsole', 'PseudoConsoleWindow'),",
+          "  (4, 103, 'powershell', 'ConsoleWindowClass'),",
+          "  (5, 200, r'V:\\MellodifAI-App\\node\\node.exe', 'CASCADIA_HOSTING_WINDOW_CLASS'),",
+          "  (6, 300, 'MellodifAI', 'Chrome_WidgetWin_1'),",
+          "  (7, 400, 'Installazione di MellodifAI', '#32770'),",
+          "  (8, 500, 'Windows PowerShell', 'CASCADIA_HOSTING_WINDOW_CLASS'),",
+          "]",
+          "hits_with_oc = w.classify_windows(wins, procs, lambda p: paths.get(p, ''), target)",
+          "# Without openconsole under target, unrelated WindowsTerminal (500) must not match.",
+          "procs_no_oc = {k: v for k, v in procs.items() if k != 102}",
+          "wins_no_oc = [x for x in wins if x[1] != 102]",
+          "hits_no_oc = w.classify_windows(wins_no_oc, procs_no_oc, lambda p: paths.get(p, ''), target)",
+          "print(json.dumps({'with_oc': hits_with_oc, 'no_oc': hits_no_oc}))",
+        ].join("\n"),
+      ],
+      { encoding: "utf8", windowsHide: true },
+    );
+    const { with_oc: withOc, no_oc: noOc } = JSON.parse(probe);
+    expect(withOc.map((h) => [h.pid, h.reason])).toEqual([
+      [100, "installed-process"],
+      [101, "console-ancestor"],
+      [102, "console-ancestor"],
+      [103, "shell-ancestor"],
+      [200, "console-title-target"],
+      [500, "windows-terminal-openconsole"],
+    ]);
+    expect(noOc.map((h) => [h.pid, h.reason])).toEqual([
+      [100, "installed-process"],
+      [101, "console-ancestor"],
+      [103, "shell-ancestor"],
+      [200, "console-title-target"],
+    ]);
+
+    const tmp = mkdtempSync(join(tmpdir(), "mdf-watch-cli-"));
+    try {
+      const hitsFile = join(tmp, "hits.jsonl");
+      const statusFile = join(tmp, "status.json");
+      writeFileSync(statusFile, JSON.stringify({ polls: 5, hits: 0 }), "utf8");
+      writeFileSync(hitsFile, "", "utf8");
+      expect(
+        spawnSync(
+          "python",
+          [
+            "-B",
+            watchScript,
+            "assert-clean",
+            "--out",
+            hitsFile,
+            "--status-file",
+            statusFile,
+            "--min-polls",
+            "5",
+          ],
+          { windowsHide: true },
+        ).status,
+      ).toBe(0);
+      expect(
+        spawnSync(
+          "python",
+          [
+            "-B",
+            watchScript,
+            "assert-detected",
+            "--out",
+            hitsFile,
+            "--status-file",
+            statusFile,
+          ],
+          { windowsHide: true },
+        ).status,
+      ).toBe(1);
+
+      writeFileSync(
+        hitsFile,
+        `${JSON.stringify({ pid: 100, reason: "installed-process" })}\n`,
+        "utf8",
+      );
+      expect(
+        spawnSync(
+          "python",
+          [
+            "-B",
+            watchScript,
+            "assert-clean",
+            "--out",
+            hitsFile,
+            "--status-file",
+            statusFile,
+          ],
+          { windowsHide: true },
+        ).status,
+      ).toBe(1);
+      expect(
+        spawnSync(
+          "python",
+          [
+            "-B",
+            watchScript,
+            "assert-detected",
+            "--out",
+            hitsFile,
+            "--status-file",
+            statusFile,
+          ],
+          { windowsHide: true },
+        ).status,
+      ).toBe(0);
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
     }
   });
 });
@@ -411,21 +676,20 @@ describe("installer build", () => {
     );
   });
 
-  it("points every shortcut at the shim the package ships", () => {
+  it("points start, stop and autostart shortcuts at the GUI launcher and utility shortcuts at the shim", () => {
     const script = readFileSync(
       new URL("../installer.nsi", import.meta.url),
       "utf8",
     );
+    expect(script).toContain("!define LAUNCHER '\"$INSTDIR\\MellodifAI.exe\"'");
+    expect(script).toContain(`File "\${STAGE}\\MellodifAI.exe"`);
+    expect(script).toContain('Delete "$INSTDIR\\MellodifAI.exe"');
     expect(script).toContain('"$INSTDIR\\app\\apps\\windows\\src\\run.mjs"');
     expect(script).toContain("RequestExecutionLevel user");
-    for (const command of [
-      "start",
-      "stop",
-      "backup",
-      "restore",
-      "status",
-      "autostart",
-    ])
+    for (const command of ["start", "stop", "autostart"])
+      expect(script).toContain(`\${LAUNCHER} '${command}'`);
+    expect(script).not.toContain("SW_SHOWMINIMIZED");
+    for (const command of ["backup", "restore", "status"])
       expect(script).toContain(`'\${RUN} ${command}'`);
     // Data is removed only when the owner explicitly selects delete on the Italian page.
     expect(script).toContain("UninstPage custom un.DataPage un.DataLeave");

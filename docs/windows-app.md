@@ -20,12 +20,13 @@ and Internet connection), creates the database and your account (the email you w
 administrator role), then opens MellodifAI in its own window, already signed in.
 
 **Every day.** Double-click the MellodifAI icon on the desktop (or in the Start menu). The app
-opens in its own window (Microsoft Edge in app mode, with its own profile under
-`<folder>\data\browser`), signed in, at `http://127.0.0.1:46300`. If it was off, the black
-window first turns it on and closes by itself.
+starts in the background with no console window and opens in its own window (Microsoft Edge in
+app mode, with its own profile under `<folder>\data\browser`), signed in, at
+`http://127.0.0.1:46300`.
 
 **After a restart of the PC** nothing is needed if you ticked "Avvio automatico":
-MellodifAI starts itself in a minimised window. The icon then only opens the window.
+MellodifAI starts silently in the background with no console window. The icon then only opens
+the app window.
 
 **Start menu, folder MellodifAI:**
 
@@ -50,8 +51,9 @@ the same folder finds it again. Choose "Elimina" to delete database, songs and b
 Nothing outside the installation folder, the shortcuts and the per-user registry entries is
 touched.
 
-**If something goes wrong** the black window says what to do in one line and keeps itself open;
-the details are in `<folder>\data\logs\desktop-<date>.log` and the database's own logs in
+**If something goes wrong** the launcher shows an Italian dialog box with what to do and the log
+path (never a black console window); the details are in `<folder>\data\logs\desktop-<date>.log`,
+`<folder>\data\logs\launcher.log`, and the database's own logs in
 `<folder>\data\stacks\desktop\native\logs`. The most common cases:
 
 - "Windows ha riservato una porta" or "La porta ... è usata": restart the PC.
@@ -97,18 +99,19 @@ the web build. Update `ops/lib/native/desktop-space.json` after measuring a fres
 Installed layout:
 
 ```
-<folder>\app\        this release (replaced on update)
-<folder>\node\       node.exe
-<folder>\pnpm\       pnpm
-<folder>\data\       MELLODIFAI_ROOT: stacks\desktop (native database, files, logs),
-                     secrets\supabase\desktop, config\, logs\, backups\, run\, browser\,
-                     cache\ (native components, npm, pnpm store), tmp\
+<folder>\MellodifAI.exe  GUI-subsystem launcher (starts node.exe hidden, no console)
+<folder>\app\            this release (replaced on update)
+<folder>\node\           node.exe
+<folder>\pnpm\           pnpm
+<folder>\data\           MELLODIFAI_ROOT: stacks\desktop (native database, files, logs),
+                         secrets\supabase\desktop, config\, logs\, backups\, run\, browser\,
+                         cache\ (native components, npm, pnpm store), tmp\
 <folder>\Disinstalla MellodifAI.exe
 ```
 
 Registry (HKCU only): `Software\MellodifAI` (InstallDir, Version) and the Apps & features
 entry `Software\Microsoft\Windows\CurrentVersion\Uninstall\MellodifAI`. Shortcuts: Start menu
-folder, Desktop, and `Startup\MellodifAI.lnk` (logon start, minimised window).
+folder, Desktop, and `Startup\MellodifAI.lnk` (logon start via `MellodifAI.exe`, no console window).
 
 Silent install for tests: `MellodifAI-Setup-<v>.exe /S /EMAIL=<email> /D=<folder>` (exit code 2
 when the preparation did not finish, 3 for a refused folder or missing email). Silent
