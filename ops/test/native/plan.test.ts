@@ -1,5 +1,5 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { ENV_TABLE, type StackEnv, stackDir } from "../../lib/envs.js";
 import { parseGatewayConfig } from "../../lib/native/gateway.js";
@@ -103,6 +103,7 @@ it.each(["dev", "e2e", "ci", "prod"] as StackEnv[])(
     expect(find("auth")?.env.GOTRUE_API_PORT).toBe(String(layout.ports.auth));
     expect(find("auth")?.env.GOTRUE_DB_MAX_POOL_SIZE).toBe("10");
     expect(find("auth")?.env.GOTRUE_DB_MAX_IDLE_POOL_SIZE).toBe("5");
+    expect(find("rest")?.env.PATH?.split(delimiter)[0]).toBe(tools.pgBin);
     expect(find("rest")?.env.PGRST_SERVER_PORT).toBe(String(layout.ports.rest));
     expect(find("rest")?.env).toMatchObject({
       LANG: "C",

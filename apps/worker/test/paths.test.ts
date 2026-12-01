@@ -1,9 +1,23 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { comfyConfig } from "../src/comfy/config.js";
 import { workerPaths } from "../src/paths.js";
+
+import { workerRuntimeRoot } from "../src/runtime.js";
+
+it("allows C: only for the desktop worker launched for its install", () => {
+  vi.stubEnv("RUNNER_TEMP", undefined);
+  vi.stubEnv("MELLODIFAI_ROOT", "C:\\App\\data");
+  vi.stubEnv("MELLODIFAI_DESKTOP_DATA", "C:\\App\\data");
+  try {
+    expect(() => workerRuntimeRoot([])).toThrow();
+    expect(workerRuntimeRoot(["--stack=desktop"])).toBe("C:\\App\\data");
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
 
 const same = (a: string, b: string) =>
   expect(resolve(a).toLowerCase()).toBe(resolve(b).toLowerCase());

@@ -33,7 +33,6 @@ export function childEnv(paths, env = process.env) {
   const cache = join(paths.data, "cache");
   const own = {
     MELLODIFAI_ROOT: paths.data,
-    MELLODIFAI_DESKTOP_DATA: paths.data,
     MELLODIFAI_NATIVE_CACHE: join(cache, "native"),
     MELLODIFAI_RUNTIME: "native",
     TEMP: temp,

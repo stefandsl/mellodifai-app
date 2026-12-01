@@ -6,3 +6,15 @@
 4. Style the visible switch track and thumb from the first render. Check the first visible frame for a native checkbox.
 5. Declare newly supported input attributes on React's InputHTMLAttributes and verify that the typed JSX emits the intended DOM attribute.
 6. Remove the dependency, loader and bundler rule together when retiring a polyfill. Any retained source rewrite must fail a test when its expected input changes.
+
+7. Measure the installed app and data before checking update space, preserve the database reserve, and exercise a silent update on a constrained volume.
+8. Scan all owner-facing desktop and installer strings for apostrophes used as Italian accents.
+9. Carry the selected stack through runtime path validation and test production and lab paths with desktop environment variables present.
+10. Exercise the actual system volume path and verify the free-space probe receives it.
+11. Preserve the email as one quoted argument when relaunching the installer.
+12. Name the data volume and the required free GB when reporting ENOSPC.
+13. Check PE imports recursively against shipped libraries and the clean Windows baseline, and distribute the licensed release CRT from Microsoft.
+14. Verify PostgREST resolves libpq using the PostgreSQL bin directory in its actual launch environment.
+15. Preserve the child exit status in hexadecimal and redact stderr before writing startup diagnostics.
+16. Give a missing runtime DLL an actionable Italian repair message.
+17. Show one localized space requirement on the directory page, including its reserve.

@@ -146,6 +146,42 @@ function main(argv) {
     });
 
   mkdirSync(join(stage, "node"), { recursive: true });
+  // Use Microsoft's x64 release CRT from Visual Studio 2022 REDIST, never System32.
+  const vswhere = join(
+    process.env["ProgramFiles(x86)"],
+    "Microsoft Visual Studio/Installer/vswhere.exe",
+  );
+  const folders = execFileSync(
+    vswhere,
+    [
+      "-latest",
+      "-products",
+      "*",
+      "-version",
+      "[17.0,18.0)",
+      "-requires",
+      "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
+      "-property",
+      "installationPath",
+    ],
+    { encoding: "utf8" },
+  ).trim();
+  if (!folders)
+    throw new Error(
+      "The installer build requires the Visual Studio 2022 x64 release CRT.",
+    );
+  const crtVersion = readFileSync(
+    join(folders, "VC/Auxiliary/Build/Microsoft.VCRedistVersion.default.txt"),
+    "utf8",
+  ).trim();
+  const crt = join(
+    folders,
+    "VC/Redist/MSVC",
+    crtVersion,
+    "x64/Microsoft.VC143.CRT",
+  );
+  for (const dll of ["msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll"])
+    cpSync(join(crt, dll), join(stage, "node", dll));
   cpSync(process.execPath, join(stage, "node", "node.exe"));
   const { packageManager } = JSON.parse(
     readFileSync(join(repo, "package.json"), "utf8"),
@@ -157,6 +193,7 @@ function main(argv) {
     [
       "MellodifAI bundles these programs, unchanged:",
       `- Node.js ${process.version} (node\\node.exe), MIT licence: https://github.com/nodejs/node/blob/${process.version}/LICENSE`,
+      "- Microsoft Visual C++ x64 release runtime (node folder), distributed unmodified under the Visual Studio license: https://learn.microsoft.com/visualstudio/releases/2022/redistribution",
       `- pnpm ${pinned} (pnpm\\), MIT licence: pnpm\\LICENSE`,
       "- Japanese, Korean and Chinese lyric fonts (app\\fonts), subsets of Google Fonts, SIL Open Font License 1.1: app\\fonts\\<language>\\LICENSES.txt and OFL-*.txt",
       "The app's own dependencies are installed from the npm registry at setup; their licences are in app\\node_modules.",
@@ -201,6 +238,7 @@ function main(argv) {
       `/DADDITIONAL_KIB=${Math.max(0, installedKiB - bundledKiB)}`,
       `/DINSTALLED_KIB=${installedKiB}`,
       `/DREQUIRED_GB=${(Math.ceil(((installedKiB + reserveKiB) / 1024 ** 2) * 10) / 10).toLocaleString("it-IT")}`,
+      `/DRESERVE_KIB=${reserveKiB}`,
       `/DREQUIRED_KIB=${installedKiB + reserveKiB}`,
       `/DVERSION=${version}`,
       `/DSTAGE=${stage}`,

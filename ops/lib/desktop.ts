@@ -12,10 +12,11 @@ import {
 } from "node:fs";
 import { createServer } from "node:http";
 import { connect } from "node:net";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, resolve, win32 } from "node:path";
 import { pathToFileURL } from "node:url";
 import { ENV_TABLE, runtimePath, stackDir } from "./envs.js";
 import { redactServiceOutput } from "./native/diagnostics.js";
+import { dataReserveBytes } from "./native/logs.js";
 import { databaseUrl } from "./pg.js";
 import { writePrivate } from "./private-file.js";
 import type { RolePasswords } from "./roles.js";
@@ -28,7 +29,7 @@ export const WEB_PORT = Number(new URL(SITE_URL).port);
 export const API_URL = `http://127.0.0.1:${DESKTOP.ports.api}`;
 
 export function desktopPaths(root = runtimeRoot()) {
-  const base = runtimePath(root);
+  const base = runtimePath(root, "desktop");
   const stack = stackDir("desktop");
   return {
     root: base,
@@ -121,7 +122,6 @@ export function desktopBaseEnv(
   const temp = join(root, "tmp");
   const own: Record<string, string> = {
     MELLODIFAI_ROOT: root,
-    MELLODIFAI_DESKTOP_DATA: root,
     MELLODIFAI_RUNTIME: "native",
     TEMP: temp,
     TMP: temp,
@@ -563,16 +563,17 @@ export function isAppWindowProcess(
 }
 
 export function nativeInstallMessage(error: unknown): string {
+  const diagnostic = redactServiceOutput(
+    error instanceof Error ? error.message : String(error),
+    process.env as Record<string, string>,
+  );
   const detail =
-    redactServiceOutput(
-      error instanceof Error ? error.message : String(error),
-      process.env as Record<string, string>,
-    )
-      .split(/\r?\n/, 1)[0]
-      ?.trim() || "Errore sconosciuto";
+    diagnostic.split(/\r?\n/, 1)[0]?.trim() || "Errore sconosciuto";
+  if (/0xC0000135/i.test(diagnostic))
+    return "Manca una DLL necessaria al database. Reinstalla MellodifAI con il programma di installazione aggiornato.";
   if (/spazio insufficiente/i.test(detail)) return detail;
   if (/ENOSPC|disk full|no space left/i.test(detail))
-    return "Spazio insufficiente sul disco dei dati.";
+    return `Spazio insufficiente su ${win32.parse(runtimeRoot()).root}: libera almeno ${Math.ceil(dataReserveBytes() / 1024 ** 3)} GB per la riserva dei dati.`;
   if (
     /fetch failed|download failed|ENOTFOUND|EAI_AGAIN|ECONNRESET|ETIMEDOUT/i.test(
       detail,

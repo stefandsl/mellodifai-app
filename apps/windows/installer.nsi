@@ -29,6 +29,7 @@ RequestExecutionLevel user
 SetCompressor /SOLID lzma
 InstallDir ""
 InstallDirRegKey HKCU "${APP_KEY}" "InstallDir"
+SpaceTexts none
 ShowInstDetails show
 BrandingText "${APP} ${VERSION}"
 VIProductVersion "1.0.0.0"
@@ -44,7 +45,7 @@ VIAddVersionKey "LegalCopyright" "MellodifAI"
 !define MUI_COMPONENTSPAGE_TEXT_DESCRIPTION_INFO "Seleziona un componente per leggerne la descrizione."
 !define MUI_ABORTWARNING
 !define MUI_WELCOMEPAGE_TEXT "Questo programma installa ${APP} ${VERSION} sul tuo PC.$\r$\n$\r$\nNon servono Docker né diritti di amministratore. La prima preparazione scarica i componenti (serve Internet, 10-30 minuti).$\r$\n$\r$\nI tuoi dati restano su questo PC, nella cartella che scegli."
-!define MUI_DIRECTORYPAGE_TEXT_TOP "Scegli dove installare ${APP}. Qui verranno salvati anche canzoni, video e database. Servono ${REQUIRED_GB} GB liberi, inclusa la riserva per il database."
+!define MUI_DIRECTORYPAGE_TEXT_TOP "Scegli dove installare ${APP}. Qui verranno salvati anche canzoni, video e database. Per la prima installazione servono ${REQUIRED_GB} GB liberi, inclusa la riserva per il database. Per aggiornare si sottrae lo spazio già occupato."
 !define MUI_FINISHPAGE_TITLE "${APP} è pronto"
 !define MUI_FINISHPAGE_TEXT "${APP} si apre nella sua finestra. Le volte successive usa l'icona sul desktop o il menu Start.$\r$\n$\r$\nPer spegnerlo usa 'Ferma MellodifAI' nel menu Start."
 
@@ -83,7 +84,7 @@ Function FinishShow
 FunctionEnd
 
 Function RetrySetup
-  Exec '"$EXEPATH" /EMAIL=$Email /D=$INSTDIR'
+  Exec '"$EXEPATH" "/EMAIL=$Email" /D=$INSTDIR'
 FunctionEnd
 
 ; ---- choosing the folder ----
@@ -130,10 +131,12 @@ FunctionEnd
 Function CheckFolder
   InitPluginsDir
   ${IfNot} ${FileExists} "$PLUGINSDIR\folder.mjs"
+    SetOutPath "$PLUGINSDIR"
+    File "${STAGE}\node\*.dll"
     File "/oname=$PLUGINSDIR\node.exe" "${STAGE}\node\node.exe"
     File "/oname=$PLUGINSDIR\folder.mjs" "${STAGE}\app\apps\windows\src\folder.mjs"
   ${EndIf}
-  nsExec::Exec '"$PLUGINSDIR\node.exe" "$PLUGINSDIR\folder.mjs" "$INSTDIR" ${REQUIRED_KIB} "$PLUGINSDIR\folder-result.txt"'
+  nsExec::Exec '"$PLUGINSDIR\node.exe" "$PLUGINSDIR\folder.mjs" "$INSTDIR" ${REQUIRED_KIB} "$PLUGINSDIR\folder-result.txt" ${RESERVE_KIB}'
   Pop $R1
   StrCpy $R0 ""
   ${If} $R1 != "0"

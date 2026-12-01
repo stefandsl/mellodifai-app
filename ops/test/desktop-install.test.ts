@@ -38,8 +38,13 @@ describe("desktop install disk policy", () => {
     vi.stubEnv("MELLODIFAI_DESKTOP_DATA", "C:\\App\\data");
     vi.stubEnv("MELLODIFAI_ROOT", "C:\\App\\data");
     try {
-      expect(runtimePath("C:\\App\\data\\logs")).toBe("C:\\App\\data\\logs");
-      expect(() => runtimePath("C:\\App\\data2")).toThrow();
+      for (const env of ["prod", "e2e", "dev", "ci"] as const) {
+        expect(() => runtimePath("C:\\App\\data", env)).toThrow();
+      }
+      expect(runtimePath("C:\\App\\data\\logs", "desktop")).toBe(
+        "C:\\App\\data\\logs",
+      );
+      expect(() => runtimePath("C:\\App\\data2", "desktop")).toThrow();
     } finally {
       vi.unstubAllEnvs();
     }
@@ -47,7 +52,8 @@ describe("desktop install disk policy", () => {
 });
 
 it.each([
-  ["ENOSPC", /spazio/i],
+  ["ENOSPC", /spazio.*[A-Z]:.*5 GB/i],
+  ["initdb failed (0xC0000135)", /DLL.*reinstalla/i],
   ["fetch failed", /Internet/],
   ["EADDRINUSE: port 46322", /porta.*46322/i],
   ["Checksum mismatch for archive.zip", /Checksum mismatch for archive.zip/],

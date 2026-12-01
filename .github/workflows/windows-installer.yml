@@ -11,8 +11,8 @@ on:
 
 jobs:
   silent-install:
-    runs-on: windows-latest
-    timeout-minutes: 45
+    runs-on: windows-2022
+    timeout-minutes: 80
     defaults:
       run:
         shell: pwsh
@@ -54,10 +54,25 @@ jobs:
             Copy-Item apps/web/public/site/fonts/figtree.LICENSE.txt "$dir/LICENSES.txt"
           }
           node apps/windows/src/build.mjs --out "$env:MDF_SMOKE/build"
+      - name: Create a limited non-system installation volume
+        timeout-minutes: 2
+        run: |
+          if (Test-Path V:\) { throw 'Test drive letter already in use' }
+          $disk = "$env:MDF_SMOKE\update.vhdx"
+          @(
+            "create vdisk file=`"$disk`" maximum=12288 type=expandable"
+            "select vdisk file=`"$disk`""
+            'attach vdisk'
+            'create partition primary'
+            'format fs=ntfs quick label=MDFSmoke'
+            'assign letter=V'
+          ) | Set-Content "$env:MDF_SMOKE\diskpart.txt"
+          diskpart /s "$env:MDF_SMOKE\diskpart.txt"
+          if (!(Test-Path V:\) -or (Get-Volume -DriveLetter V).FileSystemLabel -ne 'MDFSmoke') { throw 'Missing test volume' }
       - name: Install and verify web health with low system disk space
         timeout-minutes: 28
         run: |
-          $target = "$env:MDF_SMOKE\app"
+          $target = 'V:\MellodifAI-App'
           if (Test-Path $target) { throw 'Install target must be fresh' }
           # Report 1 GiB free only on the system volume, without filling it.
           @'
@@ -76,11 +91,34 @@ jobs:
           if (!$p.WaitForExit(1500000) -or $p.ExitCode -ne 0) { throw "Setup failed ($($p.ExitCode))" }
           $health = Invoke-RestMethod http://127.0.0.1:46300/api/health
           if ($health.web -ne 'ok' -or $health.db -ne 'ok') { throw 'Installed web or database unhealthy' }
+      - name: Verify the installed PE dependency closure
+        timeout-minutes: 5
+        run: |
+          $target = 'V:\MellodifAI-App'
+          $cache = "$target\data\cache\native"
+          $roots = @("$target\app","$target\node","$target\pnpm")
+          foreach ($id in 'postgres','postgrest','go','auth','node','mailpit','storage','ffmpeg') {
+            $roots += "$cache\$id"
+          }
+          $pg = (Get-ChildItem "$cache\postgres" -Filter postgres.exe -Recurse).DirectoryName
+          python -B apps/windows/test/check-imports.py --rest-path "$pg" --node-dir "$target\node" @roots
+      - name: Silent update on the limited volume
+        timeout-minutes: 28
+        run: |
+          $target = 'V:\MellodifAI-App'
+          $free = (Get-Volume -DriveLetter V).SizeRemaining
+          Write-Host "Free before silent update: $free bytes"
+          if ($free -ge 9.8GB -or $free -lt 5GB) { throw 'Update space outside test range' }
+          $exe = (Get-Item "$env:MDF_SMOKE/build/MellodifAI-Setup-*.exe").FullName
+          $p = Start-Process $exe -PassThru -ArgumentList '/S',"/D=$target"
+          if (!$p.WaitForExit(1500000) -or $p.ExitCode -ne 0) { throw 'Silent update failed' }
+          $health = Invoke-RestMethod http://127.0.0.1:46300/api/health
+          if ($health.web -ne 'ok' -or $health.db -ne 'ok') { throw 'Updated installation unhealthy' }
       - name: Uninstall and verify data removal
         if: always()
         timeout-minutes: 9
         run: |
-          $target = "$env:MDF_SMOKE\app"
+          $target = 'V:\MellodifAI-App'
           $exe = "$target/Disinstalla MellodifAI.exe"
           if (Test-Path $exe) {
             $p = Start-Process $exe -PassThru -ArgumentList '/S','/REMOVEDATA',"_?=$target"

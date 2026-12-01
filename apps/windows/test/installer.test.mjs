@@ -64,6 +64,8 @@ it("uses Italian accents in the shipped text", () => {
     nsi,
     source("../src/folder.mjs"),
     source("../src/run.mjs"),
+    source("../../../ops/desktop.ts"),
+    source("../../../ops/lib/desktop.ts"),
   ])
     expect(text.replaceAll(/'\$\{RUN\} [^'\n]*'/g, "")).not.toMatch(
       /[aeiou]'(?=\s|[.,:"]|$)/m,
@@ -75,4 +77,13 @@ it("shows the recorded reason, log and retry after preparation fails", () => {
   expect(nsi).toMatch(
     /Function FinishShow[\s\S]*?Installazione incompleta[\s\S]*?\$Failure[\s\S]*?Riprova/,
   );
+});
+
+it("quotes the retry email", () => {
+  expect(nsi).toContain('"/EMAIL=$Email"');
+});
+
+it("shows only the reserve-inclusive directory space requirement", () => {
+  expect(nsi).toMatch(/MUI_DIRECTORYPAGE_TEXT_TOP.*REQUIRED_GB/);
+  expect(nsi).toMatch(/^SpaceTexts none$/m);
 });

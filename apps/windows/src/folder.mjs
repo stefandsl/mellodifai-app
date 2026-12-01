@@ -3,6 +3,7 @@
 // Usage: node folder.mjs <folder> <required KiB> [UTF-16LE result file for NSIS].
 import {
   existsSync,
+  lstatSync,
   readdirSync,
   realpathSync,
   statfsSync,
@@ -42,12 +43,27 @@ export function realFolder(dir, realpath = realpathSync.native) {
   }
 }
 
+// Links may point outside the installation or to another volume.
+function installedBytes(dir, limit) {
+  const stat = lstatSync(dir, { throwIfNoEntry: false });
+  if (!stat || stat.isSymbolicLink()) return 0;
+  if (stat.isFile()) return stat.size;
+  if (!stat.isDirectory()) return 0;
+  let bytes = 0;
+  for (const name of readdirSync(dir)) {
+    bytes += installedBytes(join(dir, name), limit - bytes);
+    if (bytes >= limit) break;
+  }
+  return bytes;
+}
+
 /** Why the installer must not use `dir`, or null when it may. */
 export function folderProblem(
   dir,
   {
     productionRoots = PRODUCTION_ROOTS,
     requiredBytes = 0,
+    reserveBytes = 0,
     free = (path) => {
       const stats = statfsSync(path);
       return stats.bavail * stats.bsize;
@@ -78,8 +94,18 @@ export function folderProblem(
     let existing = real;
     while (!existsSync(existing) && dirname(existing) !== existing)
       existing = dirname(existing);
+    if (existsSync(join(real, MARKERS[1]))) {
+      for (const part of ["app", "data", "node", "pnpm"]) {
+        if (requiredBytes <= reserveBytes) break;
+        requiredBytes = Math.max(
+          reserveBytes,
+          requiredBytes -
+            installedBytes(join(real, part), requiredBytes - reserveBytes),
+        );
+      }
+    }
     if (free(existing) < requiredBytes)
-      return `Spazio insufficiente su ${parse(real).root}: servono ${Math.ceil((requiredBytes / 1024 ** 3) * 10) / 10} GB liberi.`;
+      return `Spazio insufficiente su ${parse(real).root}: servono ${(Math.ceil((requiredBytes / 1024 ** 3) * 10) / 10).toLocaleString("it-IT")} GB liberi.`;
   }
   return null;
 }
@@ -90,6 +116,7 @@ if (
 ) {
   const problem = folderProblem(process.argv[2] ?? "", {
     requiredBytes: Number(process.argv[3]) * 1024,
+    reserveBytes: Number(process.argv[5] ?? 0) * 1024,
   });
   if (problem) {
     if (process.argv[4]) writeFileSync(process.argv[4], problem, "utf16le");

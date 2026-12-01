@@ -62,7 +62,7 @@ export function nativePorts(env: StackEnv): NativePorts {
 
 export function nativeLayout(env: StackEnv): NativeLayout {
   const stack = stackDir(env);
-  const root = runtimePath(join(stack, "native"));
+  const root = runtimePath(join(stack, "native"), env);
   const ports = nativePorts(env);
   const numbers = Object.values(ports).filter(
     (port): port is number => port !== null,
