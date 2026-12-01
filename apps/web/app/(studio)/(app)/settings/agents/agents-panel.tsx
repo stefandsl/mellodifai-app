@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useEffect, useId, useState } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
@@ -16,6 +15,7 @@ import { Label } from "@/components/ui/label";
 import { useAction } from "@/components/use-action";
 import type { ActionResult } from "@/lib/action-result";
 import type { AgentToken, PairingStatus } from "@/lib/ops/defs/admin-agents";
+import { refreshStudio } from "@/lib/studio/refresh";
 import { createToken, openPairing, revokeToken, setRemoteMcp } from "./actions";
 import { tokenButtons } from "./token-buttons";
 
@@ -40,7 +40,6 @@ export function AgentsPanel({
   remoteMcp: boolean;
   now: number;
 }) {
-  const router = useRouter();
   const id = useId();
   const { pending, run } = useAction();
   const [token, setToken] = useState<string | null>(null);
@@ -60,15 +59,15 @@ export function AgentsPanel({
     let ticks = 0;
     const timer = setInterval(() => {
       setClock(Date.now());
-      if (++ticks % 5 === 0 || Date.now() >= until) router.refresh();
+      if (++ticks % 5 === 0 || Date.now() >= until) refreshStudio();
       if (Date.now() >= until) clearInterval(timer);
     }, 1000);
     return () => clearInterval(timer);
-  }, [until, pairing.client_name, router]);
+  }, [until, pairing.client_name]);
 
   async function refresh(action: () => Promise<ActionResult>) {
     const result = await action();
-    if (result.ok) router.refresh();
+    if (result.ok) refreshStudio();
     return result;
   }
 
@@ -159,7 +158,7 @@ export function AgentsPanel({
                 setError(
                   "Token creato ma non disponibile. Revocalo prima di crearne un altro.",
                 );
-              router.refresh();
+              refreshStudio();
             } else setError(result.error);
             return result;
           });

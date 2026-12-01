@@ -17,11 +17,10 @@ const mock = vi.hoisted(() => {
     profile: vi.fn(),
     call: vi.fn(),
     refresh,
-    router: { refresh },
   };
 });
 vi.mock("next/headers", () => ({ headers: async () => mock.headers }));
-vi.mock("next/navigation", () => ({ useRouter: () => mock.router }));
+vi.mock("@/lib/studio/refresh", () => ({ refreshStudio: mock.refresh }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/auth", () => ({
   getActionClaims: mock.claims,
