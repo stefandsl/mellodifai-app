@@ -4,7 +4,7 @@ import { decodePng, resize } from "./icon.mjs";
 // Read the dark RGB triple from the generated light-dark() token.
 function darkRgb(token) {
   const match = /rgb\((\d+) (\d+) (\d+)(?: \/ [\d.]+)?\)\)$/.exec(
-    meshTheme.tokens[token],
+    meshTheme.tokens[token] ?? meshTheme.localTokens[token],
   );
   if (!match) throw new Error(`Missing Mesh colour: ${token}`);
   return match.slice(1).map(Number);
