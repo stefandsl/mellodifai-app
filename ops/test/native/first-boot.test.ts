@@ -39,7 +39,9 @@ it("refuses to start over when first boot finished once but the data folder is g
   const l = layout();
   writeFileSync(witness(l).pending, "2026-12-01T14:06:00Z");
   writeFileSync(witness(l).done, "2026-12-01T14:07:00Z");
-  expect(() => firstBootState(l)).toThrow();
+  expect(() => firstBootState(l)).toThrow(
+    /missing although first boot completed/,
+  );
   expect(existsSync(witness(l).pending)).toBe(true);
   expect(existsSync(witness(l).done)).toBe(true);
 });
