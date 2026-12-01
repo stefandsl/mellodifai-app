@@ -20,6 +20,7 @@ const mock = vi.hoisted(() => {
   };
 });
 vi.mock("next/headers", () => ({ headers: async () => mock.headers }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("@/lib/studio/refresh", () => ({ refreshStudio: mock.refresh }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/auth", () => ({
