@@ -2,6 +2,7 @@
 import ctypes
 from ctypes import wintypes
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -83,6 +84,10 @@ require('node:module').syncBuiltinESMExports();
         capture("welcome")
         advance()
         wait_for(lambda: any("Scegli dove installare" in text for text in controls()))
+        directory = "\n".join(controls())
+        figures = re.findall(r"\b\d+(?:[.,]\d+)?\s+GB\b", directory)
+        if len(figures) != 1 or "," not in figures[0]:
+            raise AssertionError(f"Expected one localized directory budget, found {figures}")
         capture("directory")
         advance()
         wait_for(lambda: "Il tuo account" in controls())
