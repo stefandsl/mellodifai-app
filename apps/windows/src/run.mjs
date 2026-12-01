@@ -2,7 +2,7 @@
 // it runs before the app's dependencies exist. Layout of an install (docs/windows-app.md):
 //   <install>\node\node.exe   <install>\pnpm\   <install>\app\ (this release)   <install>\data\
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { basename, dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
@@ -27,6 +27,8 @@ export function childEnv(paths, env = process.env) {
   const cache = join(paths.data, "cache");
   const own = {
     MELLODIFAI_ROOT: paths.data,
+    MELLODIFAI_DESKTOP_DATA: paths.data,
+    MELLODIFAI_NATIVE_CACHE: join(cache, "native"),
     MELLODIFAI_RUNTIME: "native",
     TEMP: temp,
     TMP: temp,
@@ -133,13 +135,22 @@ async function main() {
   process.title = "MellodifAI";
   let code = 0;
   if (command === "install" || !existsSync(join(paths.app, "node_modules"))) {
+    if (command === "install") {
+      env.MELLODIFAI_INSTALL_REPORT = join(paths.data, "install-result.txt");
+      writeFileSync(
+        env.MELLODIFAI_INSTALL_REPORT,
+        "Installazione dei componenti non riuscita.\r\n" +
+          join(paths.data, "cache", "pnpm"),
+        "utf16le",
+      );
+    }
     console.log(
       "Installo i componenti di MellodifAI (serve Internet, qualche minuto)...",
     );
     code = await exec(installArgs(paths), paths, env);
     if (code !== 0)
       console.error(
-        "\nInstallazione dei componenti non riuscita. Controlla Internet e riprova.",
+        "\nInstallazione dei componenti non riuscita. Riprova la preparazione.",
       );
   }
   if (code === 0) {

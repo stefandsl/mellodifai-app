@@ -3,7 +3,10 @@ import { runtimeRootFrom } from "./paths.js";
 
 export function workerRuntimeRoot(): string {
   const root = runtimeRootFrom(process.env);
-  if (!isAbsolute(root) || /^[cC]:[/\\]/.test(root))
+  if (
+    !isAbsolute(root) ||
+    (/^[cC]:[/\\]/.test(root) && root !== process.env.MELLODIFAI_DESKTOP_DATA)
+  )
     throw new Error("Worker runtime must be absolute and outside C:");
   return root;
 }

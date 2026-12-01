@@ -30,7 +30,7 @@ const checkout = fileURLToPath(new URL("../../", import.meta.url));
 
 /** Validate before creating runtime files, including through existing junctions. */
 export function runtimePath(path: string): string {
-  if (!isAbsolute(path) || /^[cC]:[/\\]/.test(path)) {
+  if (!isAbsolute(path)) {
     throw new Error("Runtime paths must be absolute and outside C:");
   }
   const target = resolve(path);
@@ -41,14 +41,24 @@ export function runtimePath(path: string): string {
       (!rel.startsWith(`..${sep}`) && rel !== ".." && !isAbsolute(rel))
     );
   };
-  let ancestor = target;
-  while (!existsSync(ancestor) && dirname(ancestor) !== ancestor)
-    ancestor = dirname(ancestor);
-  const canonical = existsSync(ancestor)
-    ? resolve(realpathSync(ancestor), relative(ancestor, target))
-    : target;
+  const canonicalPath = (target: string) => {
+    let ancestor = target;
+    while (!existsSync(ancestor) && dirname(ancestor) !== ancestor)
+      ancestor = dirname(ancestor);
+    return existsSync(ancestor)
+      ? resolve(realpathSync(ancestor), relative(ancestor, target))
+      : target;
+  };
+  const canonical = canonicalPath(target);
+  const desktop = process.env.MELLODIFAI_DESKTOP_DATA;
+  const desktopPath =
+    desktop &&
+    desktop === process.env.MELLODIFAI_ROOT &&
+    inside(desktop, target) &&
+    inside(canonicalPath(desktop), canonical);
   if (
-    /^[cC]:[/\\]/.test(canonical) ||
+    (!desktopPath &&
+      (/^[cC]:[/\\]/.test(target) || /^[cC]:[/\\]/.test(canonical))) ||
     inside(checkout, target) ||
     inside(realpathSync(checkout), canonical)
   ) {

@@ -60,13 +60,13 @@ describe("install folder", () => {
     expect(folderProblem(own, options)).toBeNull();
   });
 
-  it("refuses the system drive and a drive root", () => {
+  it("accepts the system drive and refuses a drive root", () => {
     expect(
       folderProblem(join(base, "x"), {
         ...options,
         systemDrive: base.slice(0, 2),
       }),
-    ).toMatch(/disco di sistema/);
+    ).toBeNull();
     expect(folderProblem(`${base.slice(0, 2)}\\`, options)).toMatch(/radice/);
   });
 });

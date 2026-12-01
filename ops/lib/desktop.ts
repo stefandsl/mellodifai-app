@@ -15,6 +15,7 @@ import { connect } from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { ENV_TABLE, runtimePath, stackDir } from "./envs.js";
+import { redactServiceOutput } from "./native/diagnostics.js";
 import { databaseUrl } from "./pg.js";
 import { writePrivate } from "./private-file.js";
 import type { RolePasswords } from "./roles.js";
@@ -258,7 +259,7 @@ export const WORKER_KEYS_TEMPLATE = `# MellodifAI: le tue chiavi per i servizi e
 # KIE_API_KEY=
 # OPENROUTER_API_KEY=
 #
-# Motore e pubblicazione su YouTube: spenti finche' non indichi il TUO motore, con le TUE
+# Motore e pubblicazione su YouTube: spenti finché non indichi il TUO motore, con le TUE
 # credenziali YouTube (mai quello della produzione). Engine and publishing, off until set:
 # MELLODIFAI_ENGINE_ROOT=E:\\cartella\\del\\tuo\\motore
 # MELLODIFAI_PUBLISHING=on
@@ -560,23 +561,41 @@ export function isAppWindowProcess(
   );
 }
 
+export function nativeInstallMessage(error: unknown): string {
+  const detail =
+    redactServiceOutput(
+      error instanceof Error ? error.message : String(error),
+      process.env,
+    )
+      .split(/\r?\n/, 1)[0]
+      ?.trim() || "Errore sconosciuto";
+  if (/spazio insufficiente/i.test(detail)) return detail;
+  if (/ENOSPC|disk full|no space left/i.test(detail))
+    return "Spazio insufficiente sul disco dei dati.";
+  if (
+    /fetch failed|download failed|ENOTFOUND|EAI_AGAIN|ECONNRESET|ETIMEDOUT/i.test(
+      detail,
+    )
+  )
+    return `Download non riuscito. Controlla la connessione a Internet. (${detail})`;
+  if (/EADDRINUSE|port .*in use|excluded|reserved port/i.test(detail))
+    return `Porta non disponibile: ${detail}`;
+  return `Preparazione non riuscita: ${detail}`;
+}
+
 export const MSG = {
-  rootOnC:
-    "MellodifAI non puo' tenere i dati sul disco C:. Reinstallalo su un altro disco (per esempio E:).",
   notInstalled:
-    "MellodifAI non e' installato correttamente: esegui di nuovo il programma di installazione.",
+    "MellodifAI non è installato correttamente: esegui di nuovo il programma di installazione.",
   ports: (detail: string) =>
     `Windows ha riservato una porta che serve a MellodifAI. Riavvia il PC e riprova.\n(${detail})`,
   portBusy: (port: number) =>
-    `La porta ${port} e' usata da un altro programma. Chiudilo o riavvia il PC, poi riprova.`,
+    `La porta ${port} è usata da un altro programma. Chiudilo o riavvia il PC, poi riprova.`,
   components:
     "Preparo i componenti del database (solo la prima volta, 10-30 minuti, serve Internet)...",
-  componentsFailed:
-    "Non riesco a preparare i componenti del database. Controlla la connessione a Internet e riprova.",
   alreadyStarting:
-    "MellodifAI si sta gia' avviando (per esempio all'accesso a Windows): aspetto che finisca...",
+    "MellodifAI si sta già avviando (per esempio all'accesso a Windows): aspetto che finisca...",
   startBusy:
-    "MellodifAI si sta gia' avviando da troppo tempo. Riavvia il PC e riprova: i tuoi dati non sono stati toccati.",
+    "MellodifAI si sta già avviando da troppo tempo. Riavvia il PC e riprova: i tuoi dati non sono stati toccati.",
   dbStarting: "Avvio il database...",
   dbFailed:
     "Il database non parte. Riprova tra un minuto; se non basta riavvia il PC. I tuoi dati non sono stati toccati.",
@@ -588,15 +607,15 @@ export const MSG = {
   webFailed: "L'app non risponde.",
   workerStarting: "Avvio il motore che crea canzoni e video...",
   workerFailed:
-    "Il motore delle canzoni si e' fermato: l'app si apre lo stesso, ma non crea canzoni finche' non lo sistemi.",
+    "Il motore delle canzoni si è fermato: l'app si apre lo stesso, ma non crea canzoni finché non lo sistemi.",
   workerKeys: (file: string) =>
     `Per creare canzoni servono le tue chiavi (kie, OpenRouter): aggiungile in ${file}`,
   opening: "Apro MellodifAI...",
-  ready: "MellodifAI e' pronto.",
+  ready: "MellodifAI è pronto.",
   stopping: "Spengo MellodifAI...",
-  stopped: "MellodifAI e' spento. I tuoi dati sono al sicuro.",
+  stopped: "MellodifAI è spento. I tuoi dati sono al sicuro.",
   stopFailed:
-    "MellodifAI non si e' spento del tutto. Riavvia il PC e riprova: i tuoi dati non sono stati toccati.",
+    "MellodifAI non si è spento del tutto. Riavvia il PC e riprova: i tuoi dati non sono stati toccati.",
   backupStart: "Salvo un backup...",
   backupDone: (dir: string) => `Backup salvato in ${dir}`,
   backupFailed: "Backup non riuscito. I tuoi dati non sono stati toccati.",
@@ -605,5 +624,5 @@ export const MSG = {
   restoreNone: (dir: string) => `Non ci sono backup in ${dir}`,
   restoreDone: "Ripristino completato.",
   log: (file: string) => `Dettagli: ${file}`,
-  unexpected: "Qualcosa e' andato storto.",
+  unexpected: "Qualcosa è andato storto.",
 };

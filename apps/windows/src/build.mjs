@@ -17,6 +17,8 @@ import { fileURLToPath } from "node:url";
 import { writeTagSnapshot } from "../../web/scripts/site-study/changelog-data.mjs";
 import { pngToIco } from "./icon.mjs";
 
+import { wizardBitmap } from "./wizard.mjs";
+
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, "..", "..", "..");
 
@@ -166,6 +168,26 @@ function main(argv) {
     pngToIco(readFileSync(join(repo, "apps", "web", "app", "icon.png"))),
   );
 
+  writeFileSync(
+    join(stage, "wizard.bmp"),
+    wizardBitmap(readFileSync(join(repo, "apps/web/app/icon.png"))),
+  );
+  const { installedKiB, reserveKiB } = JSON.parse(
+    readFileSync(join(repo, "ops/lib/native/desktop-space.json"), "utf8"),
+  );
+  // NSIS already counts the bundled files. Add only the space setup consumes afterwards.
+  const bundledKiB = readdirSync(stage, {
+    recursive: true,
+    withFileTypes: true,
+  })
+    .filter((entry) => entry.isFile() && entry.name !== "wizard.bmp")
+    .reduce(
+      (sum, entry) =>
+        sum +
+        Math.ceil(statSync(join(entry.parentPath, entry.name)).size / 1024),
+      0,
+    );
+
   mkdirSync(out, { recursive: true });
   const outfile = join(out, `MellodifAI-Setup-${version}.exe`);
   const makensis = findMakensis();
@@ -174,6 +196,11 @@ function main(argv) {
     makensis,
     [
       "/V2",
+      "/INPUTCHARSET",
+      "UTF8",
+      `/DADDITIONAL_KIB=${Math.max(0, installedKiB - bundledKiB)}`,
+      `/DINSTALLED_KIB=${installedKiB}`,
+      `/DREQUIRED_KIB=${installedKiB + reserveKiB}`,
       `/DVERSION=${version}`,
       `/DSTAGE=${stage}`,
       `/DOUTFILE=${outfile}`,

@@ -14,14 +14,15 @@ import { ENV_TABLE, type StackEnv, stackDir } from "../envs.js";
 import { renderConfig } from "../render.js";
 import { readStackPasswords } from "../roles.js";
 import { type Runner, realRunner } from "../run.js";
+import { runtimeRoot } from "../runtime.js";
 import { loadStackSecrets } from "../stack-secrets.js";
 import { assertWindowsPorts } from "../windows-ports.js";
 import { seedDirsFromEnv } from "./artifacts.js";
 import { installNative, nativeTools } from "./build.js";
 import { NativeDiagnosticError, redactServiceOutput } from "./diagnostics.js";
 import {
+  assertNativeDiskFree,
   assertObjectMetadataSupport,
-  assertSystemDiskFree,
   pidAlive,
   portOpen,
   processIdentities,
@@ -32,7 +33,11 @@ import { stackIdentity } from "./identity.js";
 import { assertNoMaintenance } from "./journal.js";
 import { loopback, type NativeLayout, nativeLayout } from "./layout.js";
 import { assertStackLease, withStackLease } from "./lease.js";
-import { assertDataDiskFree, securePrivateDirectory } from "./logs.js";
+import {
+  assertDataDiskFree,
+  dataReserveBytes,
+  securePrivateDirectory,
+} from "./logs.js";
 import { supervisorEnvironment, typescriptArgs } from "./plan.js";
 import { postmasterPid, stopPostgres, witness } from "./postgres.js";
 import { readState, type StackState, waitFor } from "./processes.js";
@@ -258,7 +263,7 @@ async function startNative(
   const log = dependencies.log ?? (() => {});
   assertNoMaintenance(nativeLayout(env));
   assertProductionInitialization(env, nativeLayout(env), flags);
-  assertSystemDiskFree();
+  assertNativeDiskFree(env, runtimeRoot(), dataReserveBytes());
   nativeTools();
   const layout = await renderNative(env);
   await stackIdentity(env);
@@ -440,7 +445,16 @@ export async function runNativeCommand(
   if (cmd === "db reset") cmd = "reset";
   const log = dependencies.log ?? (() => {});
   if (cmd === "install") {
-    assertSystemDiskFree();
+    const nativeBytes =
+      env === "desktop"
+        ? JSON.parse(
+            readFileSync(
+              new URL("./desktop-space.json", import.meta.url),
+              "utf8",
+            ),
+          ).nativeKiB * 1024
+        : 0;
+    assertNativeDiskFree(env, runtimeRoot(), nativeBytes + dataReserveBytes());
     await installNative({ seedDirs: flags.seedDirs ?? seedDirsFromEnv(), log });
     return;
   }

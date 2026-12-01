@@ -1,8 +1,8 @@
 // Checks the folder the installer is about to use, before it writes anything there.
 // Plain Node, no packages: the installer runs it from its temp folder with the bundled node.
 // Usage: node folder.mjs <folder>   (exit 0 = fine, 2 = refused with the reason on stdout)
-import { existsSync, readdirSync, realpathSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { existsSync, readdirSync, realpathSync, statfsSync } from "node:fs";
+import { dirname, join, parse, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** The production MellodifAI root on the owner's PC (MELLODIFAI_ROOT of the live site). */
@@ -41,13 +41,15 @@ export function folderProblem(
   dir,
   {
     productionRoots = PRODUCTION_ROOTS,
-    systemDrive = process.env.SystemDrive ?? "C:",
+    requiredBytes = 0,
+    free = (path) => {
+      const stats = statfsSync(path);
+      return stats.bavail * stats.bsize;
+    },
     realpath = realpathSync.native,
   } = {},
 ) {
   const real = realFolder(dir, realpath);
-  if (real.slice(0, 2).toLowerCase() === systemDrive.slice(0, 2).toLowerCase())
-    return `MellodifAI non puo' stare sul disco di sistema (${systemDrive}). Scegli un altro disco, per esempio E:.`;
   if (resolve(real, "..") === resolve(real))
     return "Scegli una cartella, non la radice del disco.";
   for (const root of productionRoots) {
@@ -59,12 +61,19 @@ export function folderProblem(
       prod.startsWith(`${here}\\`) ||
       here.startsWith(`${prod}\\`)
     )
-      return `${real} e' (o contiene, o sta dentro) la cartella del MellodifAI in produzione: scegli un'altra cartella, per esempio E:\\MellodifAI-App.`;
+      return `${real} è (o contiene, o sta dentro) la cartella del MellodifAI in produzione: scegli un'altra cartella, per esempio E:\\MellodifAI-App.`;
   }
   if (existsSync(real)) {
     const entries = readdirSync(real);
     if (entries.length && !MARKERS.some((file) => existsSync(join(real, file))))
-      return `${real} contiene gia' altri file: scegli una cartella vuota o nuova, per esempio E:\\MellodifAI-App.`;
+      return `${real} contiene già altri file: scegli una cartella vuota o nuova, per esempio E:\\MellodifAI-App.`;
+  }
+  if (requiredBytes) {
+    let existing = real;
+    while (!existsSync(existing) && dirname(existing) !== existing)
+      existing = dirname(existing);
+    if (free(existing) < requiredBytes)
+      return `Spazio insufficiente su ${parse(real).root}: servono ${Math.ceil((requiredBytes / 1024 ** 3) * 10) / 10} GB liberi.`;
   }
   return null;
 }
@@ -73,7 +82,9 @@ if (
   process.argv[1] &&
   resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
-  const problem = folderProblem(process.argv[2] ?? "");
+  const problem = folderProblem(process.argv[2] ?? "", {
+    requiredBytes: Number(process.argv[3]) * 1024,
+  });
   if (problem) {
     console.log(problem);
     process.exitCode = 2;

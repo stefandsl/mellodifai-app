@@ -27,7 +27,7 @@ Name "${APP}"
 OutFile "${OUTFILE}"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
-InstallDir "$LOCALAPPDATA\Programs\MellodifAI"
+InstallDir "$LOCALAPPDATA\MellodifAI"
 InstallDirRegKey HKCU "${APP_KEY}" "InstallDir"
 ShowInstDetails show
 BrandingText "${APP} ${VERSION}"
@@ -40,10 +40,12 @@ VIAddVersionKey "LegalCopyright" "MellodifAI"
 
 !define MUI_ICON "${STAGE}\mellodifai.ico"
 !define MUI_UNICON "${STAGE}\mellodifai.ico"
+!define MUI_WELCOMEFINISHPAGE_BITMAP "${STAGE}\wizard.bmp"
+!define MUI_COMPONENTSPAGE_TEXT_DESCRIPTION_INFO "Seleziona un componente per leggerne la descrizione."
 !define MUI_ABORTWARNING
-!define MUI_WELCOMEPAGE_TEXT "Questo programma installa ${APP} ${VERSION} sul tuo PC.$\r$\n$\r$\nNon servono Docker ne' diritti di amministratore. La prima preparazione scarica i componenti (serve Internet, 10-30 minuti).$\r$\n$\r$\nI tuoi dati restano su questo PC, nella cartella che scegli."
-!define MUI_DIRECTORYPAGE_TEXT_TOP "Scegli dove installare ${APP}. Serve un disco diverso da C: con almeno 20 GB liberi: qui finiscono anche canzoni, video e database."
-!define MUI_FINISHPAGE_TITLE "${APP} e' pronto"
+!define MUI_WELCOMEPAGE_TEXT "Questo programma installa ${APP} ${VERSION} sul tuo PC.$\r$\n$\r$\nNon servono Docker né diritti di amministratore. La prima preparazione scarica i componenti (serve Internet, 10-30 minuti).$\r$\n$\r$\nI tuoi dati restano su questo PC, nella cartella che scegli."
+!define MUI_DIRECTORYPAGE_TEXT_TOP "Scegli dove installare ${APP}. Qui verranno salvati anche canzoni, video e database. Scegli una cartella con spazio per i tuoi progetti."
+!define MUI_FINISHPAGE_TITLE "${APP} è pronto"
 !define MUI_FINISHPAGE_TEXT "${APP} si apre nella sua finestra. Le volte successive usa l'icona sul desktop o il menu Start.$\r$\n$\r$\nPer spegnerlo usa 'Ferma MellodifAI' nel menu Start."
 
 !insertmacro MUI_PAGE_WELCOME
@@ -52,6 +54,11 @@ VIAddVersionKey "LegalCopyright" "MellodifAI"
 Page custom EmailPage EmailLeave
 !insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_INSTFILES
+!define MUI_FINISHPAGE_RUN
+!define MUI_FINISHPAGE_RUN_NOTCHECKED
+!define MUI_FINISHPAGE_RUN_FUNCTION RetrySetup
+!define MUI_FINISHPAGE_RUN_TEXT "Riprova la preparazione"
+!define MUI_PAGE_CUSTOMFUNCTION_SHOW FinishShow
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
@@ -62,6 +69,21 @@ Var EmailField
 Var Updating
 Var BestDrive
 Var BestFree
+Var Failure
+
+Function FinishShow
+  ${If} $Failure != ""
+    ${NSD_SetText} $mui.FinishPage.Title "Installazione incompleta"
+    ${NSD_SetText} $mui.FinishPage.Text "$Failure"
+    ${NSD_SetText} $mui.FinishPage.Run "Riprova la preparazione"
+  ${Else}
+    ShowWindow $mui.FinishPage.Run ${SW_HIDE}
+  ${EndIf}
+FunctionEnd
+
+Function RetrySetup
+  Exec '"$EXEPATH" /EMAIL=$Email /D=$INSTDIR'
+FunctionEnd
 
 ; ---- choosing the folder ----
 
@@ -82,7 +104,7 @@ FunctionEnd
 Function .onInit
   StrCpy $Updating "0"
   ; InstallDirRegKey (an earlier install) or /D= has already set $INSTDIR otherwise.
-  ${If} $INSTDIR == "$LOCALAPPDATA\Programs\MellodifAI"
+  ${If} $INSTDIR == "$LOCALAPPDATA\MellodifAI"
     StrCpy $BestFree 0
     StrCpy $BestDrive ""
     ${GetDrives} "HDD" "PickDrive"
@@ -109,7 +131,7 @@ Function CheckFolder
     File "/oname=$PLUGINSDIR\node.exe" "${STAGE}\node\node.exe"
     File "/oname=$PLUGINSDIR\folder.mjs" "${STAGE}\app\apps\windows\src\folder.mjs"
   ${EndIf}
-  nsExec::ExecToStack '"$PLUGINSDIR\node.exe" "$PLUGINSDIR\folder.mjs" "$INSTDIR"'
+  nsExec::ExecToStack '"$PLUGINSDIR\node.exe" "$PLUGINSDIR\folder.mjs" "$INSTDIR" ${REQUIRED_KIB}'
   Pop $R1
   Pop $R0
   ${If} $R1 == "0"
@@ -120,27 +142,10 @@ Function CheckFolder
 FunctionEnd
 
 Function DirectoryLeave
-  StrCpy $0 $INSTDIR 2
-  StrCpy $1 $WINDIR 2
-  ${If} $0 == $1
-    MessageBox MB_ICONEXCLAMATION|MB_OK "${APP} non puo' stare sul disco di sistema ($1). Scegli un altro disco, per esempio E:."
-    Abort
-  ${EndIf}
-  StrLen $2 $INSTDIR
-  ${If} $2 <= 3
-    MessageBox MB_ICONEXCLAMATION|MB_OK "Scegli una cartella (per esempio $0\MellodifAI-App), non la radice del disco."
-    Abort
-  ${EndIf}
   Call CheckFolder
   ${If} $R0 != ""
     MessageBox MB_ICONEXCLAMATION|MB_OK "$R0"
     Abort
-  ${EndIf}
-  ${DriveSpace} "$0\" "/D=F /S=G" $3
-  ${If} $3 < 20
-    MessageBox MB_ICONEXCLAMATION|MB_YESNO "Su $0 restano solo $3 GB liberi: ne servono almeno 20. Continuare lo stesso?" IDYES space_ok
-    Abort
-    space_ok:
   ${EndIf}
   ${If} ${FileExists} "$INSTDIR\data\config\owner.json"
     StrCpy $Updating "1"
@@ -178,15 +183,7 @@ Section "MellodifAI" SecApp
   SectionIn RO
   SetShellVarContext current
   ; Silent installs skip the folder page, so its checks are repeated here.
-  StrCpy $0 $INSTDIR 2
-  StrCpy $1 $WINDIR 2
-  StrLen $2 $INSTDIR
-  ${If} $0 == $1
-  ${OrIf} $2 <= 3
-    MessageBox MB_ICONSTOP|MB_OK "Cartella non valida per ${APP}: $INSTDIR" /SD IDOK
-    SetErrorLevel 3
-    Abort
-  ${EndIf}
+  AddSize ${ADDITIONAL_KIB}
   Call CheckFolder
   ${If} $R0 != ""
     MessageBox MB_ICONSTOP|MB_OK "$R0" /SD IDOK
@@ -230,16 +227,14 @@ Section "MellodifAI" SecApp
   WriteRegStr HKCU "${UNINSTALL_KEY}" "QuietUninstallString" '"$INSTDIR\Disinstalla MellodifAI.exe" /S'
   WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoModify" 1
   WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoRepair" 1
-  ${GetSize} "$INSTDIR\app" "/S=0K" $0 $1 $2
-  IntOp $0 $0 + 120000
-  WriteRegDWORD HKCU "${UNINSTALL_KEY}" "EstimatedSize" $0
+  WriteRegDWORD HKCU "${UNINSTALL_KEY}" "EstimatedSize" ${INSTALLED_KIB}
 
   CreateDirectory "$SMPROGRAMS\${APP}"
   CreateShortcut "$SMPROGRAMS\${APP}\MellodifAI.lnk" ${NODE} '${RUN} start' "$INSTDIR\mellodifai.ico" 0 SW_SHOWNORMAL "" "Apri MellodifAI"
   CreateShortcut "$SMPROGRAMS\${APP}\Ferma MellodifAI.lnk" ${NODE} '${RUN} stop' "$INSTDIR\mellodifai.ico" 0 SW_SHOWNORMAL "" "Spegni MellodifAI"
   CreateShortcut "$SMPROGRAMS\${APP}\Salva un backup.lnk" ${NODE} '${RUN} backup' "$INSTDIR\mellodifai.ico" 0 SW_SHOWNORMAL "" "Salva database e file in data\backups"
   CreateShortcut "$SMPROGRAMS\${APP}\Ripristina un backup.lnk" ${NODE} '${RUN} restore' "$INSTDIR\mellodifai.ico" 0 SW_SHOWNORMAL "" "Torna a un backup salvato"
-  CreateShortcut "$SMPROGRAMS\${APP}\Stato di MellodifAI.lnk" ${NODE} '${RUN} status' "$INSTDIR\mellodifai.ico" 0 SW_SHOWNORMAL "" "Cosa e' acceso"
+  CreateShortcut "$SMPROGRAMS\${APP}\Stato di MellodifAI.lnk" ${NODE} '${RUN} status' "$INSTDIR\mellodifai.ico" 0 SW_SHOWNORMAL "" "Cosa è acceso"
   CreateShortcut "$SMPROGRAMS\${APP}\Le tue chiavi.lnk" "$WINDIR\notepad.exe" '"$INSTDIR\data\config\worker.env"' "$INSTDIR\mellodifai.ico" 0 SW_SHOWNORMAL "" "Chiavi kie e OpenRouter"
   CreateShortcut "$SMPROGRAMS\${APP}\Cartella dei backup.lnk" "$WINDIR\explorer.exe" '"$INSTDIR\data\backups"' "$INSTDIR\mellodifai.ico" 0 SW_SHOWNORMAL "" "Apri i backup"
   CreateShortcut "$SMPROGRAMS\${APP}\Disinstalla MellodifAI.lnk" "$INSTDIR\Disinstalla MellodifAI.exe" "" "$INSTDIR\mellodifai.ico" 0
@@ -253,7 +248,15 @@ Section "MellodifAI" SecApp
     ExecWait '${NODE} ${RUN} install --email "$Email"' $0
   ${EndIf}
   ${If} $0 != 0
-    DetailPrint "La preparazione non e' finita (codice $0). Riaprila dall'icona MellodifAI."
+    StrCpy $Failure "Preparazione interrotta (codice $0)."
+    FileOpen $1 "$INSTDIR\data\install-result.txt" r
+    ${IfNot} ${Errors}
+      FileReadUTF16LE $1 $2
+      FileReadUTF16LE $1 $3
+      FileClose $1
+      StrCpy $Failure "$2Dettagli: $3"
+    ${EndIf}
+    DetailPrint "$Failure"
     SetErrorLevel 2
   ${EndIf}
 SectionEnd
@@ -277,7 +280,7 @@ Section "Icona sul desktop" SecDesktop
   CreateShortcut "$DESKTOP\$3" ${NODE} '${RUN} start' "$INSTDIR\mellodifai.ico" 0 SW_SHOWNORMAL "" "Apri MellodifAI"
 SectionEnd
 
-Section "Avvia all'accesso a Windows" SecAutostart
+Section "Avvio automatico" SecAutostart
   SetShellVarContext current
   !insertmacro OwnLink "$SMSTARTUP" "StartupLink"
   CreateShortcut "$SMSTARTUP\$3" ${NODE} '${RUN} autostart' "$INSTDIR\mellodifai.ico" 0 SW_SHOWMINIMIZED "" "Accende MellodifAI all'accesso"
@@ -286,7 +289,7 @@ SectionEnd
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
   !insertmacro MUI_DESCRIPTION_TEXT ${SecApp} "L'app, il suo motore e i componenti necessari."
   !insertmacro MUI_DESCRIPTION_TEXT ${SecDesktop} "Un'icona MellodifAI sul desktop."
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecAutostart} "Accende MellodifAI quando entri in Windows, cosi' e' pronto dopo un riavvio."
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecAutostart} "Accende MellodifAI quando entri in Windows, così è pronto dopo un riavvio."
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 
 ; ---- uninstall ----
@@ -319,7 +322,7 @@ Section "Uninstall"
     nsExec::ExecToLog /TIMEOUT=900000 '${NODE} ${RUN} remove-data --yes'
     Pop $0
     ${If} $0 != "0"
-      MessageBox MB_ICONEXCLAMATION|MB_OK "Non ho eliminato i dati di ${APP} (codice $0): qualcosa e' ancora acceso. Restano in $INSTDIR\data. Riavvia il PC e cancella la cartella a mano se vuoi." /SD IDOK
+      MessageBox MB_ICONEXCLAMATION|MB_OK "Non ho eliminato i dati di ${APP} (codice $0): qualcosa è ancora acceso. Restano in $INSTDIR\data. Riavvia il PC e cancella la cartella a mano se vuoi." /SD IDOK
     ${EndIf}
   ${EndIf}
   ; Only the links this installer recorded; never a same-named link of the owner's.

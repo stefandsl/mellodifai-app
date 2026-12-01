@@ -39,6 +39,7 @@ import {
   isDesktopProcess,
   listeningPorts,
   MSG,
+  nativeInstallMessage,
   parseEnvFile,
   pruneUpdateBackups,
   runDesktopBuild,
@@ -58,7 +59,7 @@ import { nativeTools } from "./lib/native/build.js";
 import { nativeLayout, nativePorts } from "./lib/native/layout.js";
 import { witness } from "./lib/native/postgres.js";
 import { databaseUrl, ownerConnection } from "./lib/pg.js";
-import { writePrivate } from "./lib/private-file.js";
+import { writePrivate, writePrivateOnce } from "./lib/private-file.js";
 import { loadStackSecrets } from "./lib/stack-secrets.js";
 import { nativeBackup } from "./native-backup.js";
 import { signInLink } from "./sign-in-link.js";
@@ -141,8 +142,7 @@ async function ensureComponents() {
     await runStack("install", "desktop", { runtime: "native" });
     nativeTools();
   } catch (error) {
-    log(`native install: ${(error as Error).message}`);
-    fail(MSG.componentsFailed);
+    fail(nativeInstallMessage(error));
   }
 }
 
@@ -289,6 +289,8 @@ async function startStack() {
     if (/reserved|excluded/i.test(message)) fail(MSG.ports(message));
     const busy = /port (\d+) is already in use/.exec(message)?.[1];
     if (busy) fail(MSG.portBusy(Number(busy)));
+    if (/spazio insufficiente/i.test(message))
+      fail(nativeInstallMessage(error));
     fail(MSG.dbFailed);
   }
 }
@@ -529,7 +531,10 @@ async function setup(args: string[]) {
     }
     if (!email || !validOwnerEmail(email))
       fail("Email non valida. Riapri l'installazione e scrivila di nuovo.");
-    await writePrivate(P.owner, JSON.stringify({ email: email.toLowerCase() }));
+    await writePrivateOnce(
+      P.owner,
+      JSON.stringify({ email: email.toLowerCase() }),
+    );
   }
   if (!existsSync(P.workerKeys))
     await writePrivate(P.workerKeys, WORKER_KEYS_TEMPLATE);
@@ -755,6 +760,16 @@ if (
         `ERROR ${explained ? (error as Error).message : ((error as Error)?.stack ?? String(error))}`,
       );
     } catch {}
+    if (process.env.MELLODIFAI_INSTALL_REPORT) {
+      const reason = explained
+        ? (error as Error).message
+        : nativeInstallMessage(error);
+      writeFileSync(
+        process.env.MELLODIFAI_INSTALL_REPORT,
+        `${reason.replace(/\s+/g, " ")}\r\n${LOG}`,
+        "utf16le",
+      );
+    }
     console.error(
       `\n${explained ? (error as Error).message : MSG.unexpected}\n${MSG.log(LOG)}`,
     );
