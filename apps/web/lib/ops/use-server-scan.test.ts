@@ -208,6 +208,20 @@ it("every use server export uses an action wrapper or checks remote access", () 
       ts.ScriptTarget.Latest,
       true,
     );
+    // Both local and tunnel sessions may re-render their own route. Keep the
+    // exemption limited to this import and this single side-effect-free action.
+    if (file === path.join(root, "app/actions/refresh-studio.ts")) {
+      expect(
+        source.statements.map((statement) =>
+          statement.getText(source).replaceAll("\r\n", "\n"),
+        ),
+      ).toEqual([
+        '"use server";',
+        'import { refresh } from "next/cache";',
+        "export async function refreshStudioData() {\n  refresh();\n}",
+      ]);
+      continue;
+    }
     unguarded.push(
       ...unguardedExports(source).map(
         (name) => `${path.relative(root, file)}:${name}`,
