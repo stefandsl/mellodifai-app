@@ -88,6 +88,14 @@ jobs:
           python -c "import PIL; print('Pillow', PIL.__version__)"
       # pnpm e2e also runs the site suite (playwright.site.config.ts) on Firefox and WebKit.
       - run: pnpm --filter @mellodifai/web exec playwright install chromium firefox webkit
+      - name: Check native WebKit audio playback
+        run: |
+          Get-Service Audiosrv | Select-Object Name, Status
+          Get-PnpDevice -Class AudioEndpoint -PresentOnly -ErrorAction SilentlyContinue | Select-Object Status, FriendlyName
+          $clip = Join-Path $env:RUNNER_TEMP 'webkit-audio-check.wav'
+          ffmpeg -hide_banner -loglevel error -f lavfi -i 'anullsrc=r=8000:cl=mono' -t 2 -c:a pcm_s16le $clip
+          if ($LASTEXITCODE -ne 0) { throw 'Could not create the reference PCM WAV.' }
+          pnpm --dir apps/web exec node scripts/check-webkit-audio.mjs $clip
       - run: pnpm test
       - name: Keep mismatched visualizer frames
         if: failure()

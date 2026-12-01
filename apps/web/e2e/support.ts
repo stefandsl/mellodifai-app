@@ -34,7 +34,11 @@ export function serviceClient() {
   );
 }
 
-export async function signIn(page: Page, email = E2E_ADMIN_EMAIL) {
+export async function signIn(
+  page: Page,
+  email = E2E_ADMIN_EMAIL,
+  next = "/create",
+) {
   localSupabaseUrl();
   await page.goto("/login");
   const link = await signInLink(
@@ -42,8 +46,10 @@ export async function signIn(page: Page, email = E2E_ADMIN_EMAIL) {
     email,
     new URL(page.url()).origin,
   );
-  await page.goto(link);
-  await expect(page).toHaveURL(/\/create$/u);
+  const confirm = new URL(link);
+  confirm.searchParams.set("next", next);
+  await page.goto(confirm.href);
+  await expect(page).toHaveURL(new URL(next, confirm.origin).href);
 }
 
 export async function createFrenchProject(page: Page, topic: string) {
