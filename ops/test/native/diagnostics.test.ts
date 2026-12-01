@@ -62,6 +62,19 @@ it("redacts known credentials, encoded passwords, SQL, headers, JWTs and hashes"
   );
 });
 
+it("records the hexadecimal loader status and stderr for a failed service", async () => {
+  const log = join(fixture(), "rest.log");
+  writeFileSync(log, "");
+  const child = new EventEmitter() as ChildProcess;
+  const observed = observeService(child, "rest", log, 0);
+  appendFileSync(log, "loader diagnostic\n");
+  child.emit("exit", -1073741515, null);
+  await observed.exited;
+  expect(observed.failure("exited").message).toMatch(
+    /0xC0000135.*loader diagnostic/s,
+  );
+});
+
 it("names a spawn failure and its log without exposing the spawn error message", async () => {
   const log = join(fixture(), "missing.log");
   const child = new EventEmitter() as ChildProcess;

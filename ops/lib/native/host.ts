@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { readFileSync, rmSync, statfsSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
-import { join, parse } from "node:path";
+import { join, win32 } from "node:path";
+import type { StackEnv } from "../envs.js";
 import { type Runner, realRunner } from "../run.js";
+import { freeSpace } from "./logs.js";
 
 /** Everything that differs between operating systems lives here; the rest of
  * the native runtime stays free of platform checks.
@@ -128,21 +130,24 @@ export const executable = (
   platform: NodeJS.Platform = process.platform,
 ) => (platform === "win32" ? `${name}.exe` : name);
 
-const MIN_SYSTEM_FREE = 20 * 1024 ** 3;
-
-/** The owner's standing rule: stop when the Windows system volume is nearly
- * full, because a full C: takes the whole machine down with it.
- */
-export function assertSystemDiskFree(
+/** Desktop installs own their data volume. Operator stacks retain the system reserve. */
+export function assertNativeDiskFree(
+  env: StackEnv,
+  data: string,
+  required: number,
+  free = freeSpace,
   platform: NodeJS.Platform = process.platform,
-  free: (path: string) => number = (path) => {
-    const stats = statfsSync(path);
-    return stats.bavail * stats.bsize;
-  },
 ): void {
   if (platform !== "win32") return;
-  const drive = parse(process.env.SystemRoot ?? "C:\\Windows").root;
-  if (free(drive) < MIN_SYSTEM_FREE)
+  if (env === "desktop") {
+    if (free(data) < required)
+      throw new Error(
+        `Spazio insufficiente su ${data}: servono ${Math.ceil((required / 1024 ** 3) * 10) / 10} GB liberi.`,
+      );
+    return;
+  }
+  const drive = win32.parse(process.env.SystemRoot ?? "C:\\Windows").root;
+  if (free(drive) < 20 * 1024 ** 3)
     throw new Error(`Native stack refused: ${drive} has less than 20 GB free`);
 }
 

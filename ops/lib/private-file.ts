@@ -30,7 +30,9 @@ export async function secureWindowsOwnerOnly(
     `$ErrorActionPreference='Stop'; ` +
     `$user=[Security.Principal.WindowsIdentity]::GetCurrent().User; ` +
     `$sec=New-Object ${secType}; ` +
-    `$sec.SetOwner($user); ` +
+    // A standard account owns a newly created file but can lack WRITE_OWNER.
+    `$current=[${ioType}]::GetAccessControl($env:MDF_PRIVATE_PATH).GetOwner([Security.Principal.SecurityIdentifier]); ` +
+    `if ($current -ne $user) { $sec.SetOwner($user) }; ` +
     `$sec.SetAccessRuleProtection($true,$false); ` +
     `$sec.SetAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($user,'FullControl','${inherit}','None','Allow'))); ` +
     `[${ioType}]::SetAccessControl($env:MDF_PRIVATE_PATH,$sec)`;

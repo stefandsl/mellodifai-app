@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { ENV_TABLE, type StackEnv, stackDir } from "../envs.js";
+import { ENV_TABLE, type StackEnv, stackContext, stackDir } from "../envs.js";
 import { databaseUrl } from "../pg.js";
 import { writePrivate } from "../private-file.js";
 import { applyRolePasswords, readStackPasswords } from "../roles.js";
@@ -61,6 +61,18 @@ export const statePath = (layout: NativeLayout) =>
   join(layout.run, "state.json");
 export const stopRequestPath = (layout: NativeLayout) =>
   join(layout.run, "stop-request");
+
+/** The text a failed supervisor writes to its state and log. Diagnostic errors
+ * are already redacted and keep their exit code and stderr; any other error
+ * that mentions credentials is reduced.
+ */
+export function supervisorFailure(error: unknown): string {
+  if (error instanceof NativeDiagnosticError) return error.message;
+  const message = error instanceof Error ? error.message : "error";
+  return /password|postgres:|JWT|token/i.test(message)
+    ? "configuration or database error"
+    : message;
+}
 
 export function tsxRuntime(): { node: string; cli: string } {
   return {
@@ -403,22 +415,20 @@ if (
     process.stderr.write("Usage: supervisor.ts <env>\n");
     process.exit(2);
   }
-  main(env).catch((error: unknown) => {
-    // Configuration errors are operator-safe; anything else is reduced.
-    const message = error instanceof Error ? error.message : "error";
-    const safe = /password|postgres:|JWT|token/i.test(message)
-      ? "configuration or database error"
-      : message;
-    writeState(statePath(nativeLayout(env)), {
-      supervisor: { pid: process.pid, startedAt: "" },
-      phase: "failed",
-      error: safe,
-      updatedAt: new Date().toISOString(),
-      services: {},
+  stackContext
+    .run(env, () => main(env))
+    .catch((error: unknown) => {
+      const safe = supervisorFailure(error);
+      writeState(statePath(nativeLayout(env)), {
+        supervisor: { pid: process.pid, startedAt: "" },
+        phase: "failed",
+        error: safe,
+        updatedAt: new Date().toISOString(),
+        services: {},
+      });
+      process.stdout.write(
+        `${new Date().toISOString()} supervisor failed: ${safe}\n`,
+      );
+      process.exit(1);
     });
-    process.stdout.write(
-      `${new Date().toISOString()} supervisor failed: ${safe}\n`,
-    );
-    process.exit(1);
-  });
 }

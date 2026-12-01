@@ -7,14 +7,14 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { folderProblem, realFolder } from "../src/folder.mjs";
 
 const base = mkdtempSync(join(tmpdir(), "mdf-folder-"));
 afterAll(() => rmSync(base, { recursive: true, force: true }));
 const prod = join(base, "Prod");
 mkdirSync(join(prod, "stacks", "prod"), { recursive: true });
-const options = { productionRoots: [prod.toUpperCase()], systemDrive: "Q:" };
+const options = { productionRoots: [prod.toUpperCase()] };
 
 describe("install folder", () => {
   it("refuses the production root in any letter case", () => {
@@ -60,13 +60,29 @@ describe("install folder", () => {
     expect(folderProblem(own, options)).toBeNull();
   });
 
-  it("refuses the system drive and a drive root", () => {
+  it("credits measured app and data bytes on update and keeps the reserve", () => {
+    const dir = join(base, "installed");
+    mkdirSync(join(dir, "data/config"), { recursive: true });
+    mkdirSync(join(dir, "app"));
+    writeFileSync(join(dir, "data/config/owner.json"), "12");
+    writeFileSync(join(dir, "app/file"), "1234");
+    const budget = { ...options, requiredBytes: 16, reserveBytes: 8 };
+    expect(folderProblem(dir, { ...budget, free: () => 10 })).toBeNull();
+    expect(folderProblem(dir, { ...budget, free: () => 9 })).toMatch(/GB/);
+    writeFileSync(join(dir, "data/large"), "123456789");
+    expect(folderProblem(dir, { ...budget, free: () => 7 })).toMatch(/GB/);
+  });
+
+  it("accepts the system drive and refuses a drive root", () => {
+    const free = vi.fn(() => 1);
     expect(
-      folderProblem(join(base, "x"), {
+      folderProblem("C:\\T46-uncreated", {
         ...options,
-        systemDrive: base.slice(0, 2),
+        requiredBytes: 1,
+        free,
       }),
-    ).toMatch(/disco di sistema/);
+    ).toBeNull();
+    expect(free).toHaveBeenCalledWith("C:\\");
     expect(folderProblem(`${base.slice(0, 2)}\\`, options)).toMatch(/radice/);
   });
 });

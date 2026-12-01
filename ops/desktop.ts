@@ -39,6 +39,7 @@ import {
   isDesktopProcess,
   listeningPorts,
   MSG,
+  nativeInstallMessage,
   parseEnvFile,
   pruneUpdateBackups,
   runDesktopBuild,
@@ -54,11 +55,12 @@ import {
   workerSettings,
 } from "./lib/desktop.js";
 import { oneAtATime, StartBusy } from "./lib/desktop-lock.js";
+import { stackContext } from "./lib/envs.js";
 import { nativeTools } from "./lib/native/build.js";
 import { nativeLayout, nativePorts } from "./lib/native/layout.js";
 import { witness } from "./lib/native/postgres.js";
 import { databaseUrl, ownerConnection } from "./lib/pg.js";
-import { writePrivate } from "./lib/private-file.js";
+import { writePrivate, writePrivateOnce } from "./lib/private-file.js";
 import { loadStackSecrets } from "./lib/stack-secrets.js";
 import { nativeBackup } from "./native-backup.js";
 import { signInLink } from "./sign-in-link.js";
@@ -141,8 +143,7 @@ async function ensureComponents() {
     await runStack("install", "desktop", { runtime: "native" });
     nativeTools();
   } catch (error) {
-    log(`native install: ${(error as Error).message}`);
-    fail(MSG.componentsFailed);
+    fail(nativeInstallMessage(error));
   }
 }
 
@@ -289,6 +290,8 @@ async function startStack() {
     if (/reserved|excluded/i.test(message)) fail(MSG.ports(message));
     const busy = /port (\d+) is already in use/.exec(message)?.[1];
     if (busy) fail(MSG.portBusy(Number(busy)));
+    if (/spazio insufficiente|ENOSPC|0xC0000135/i.test(message))
+      fail(nativeInstallMessage(error));
     fail(MSG.dbFailed);
   }
 }
@@ -396,7 +399,7 @@ async function ensureWorker(ownerId: string | undefined) {
   const tsx = createRequire(join(workerDir, "package.json")).resolve("tsx/cli");
   await spawnDetached(
     "worker",
-    [tsx, join(workerDir, "src", "main.ts")],
+    [tsx, join(workerDir, "src", "main.ts"), "--stack=desktop"],
     workerDir,
     { ...baseEnv(), ...workerSettings(app, P, ownerId, engine()) },
   );
@@ -529,7 +532,10 @@ async function setup(args: string[]) {
     }
     if (!email || !validOwnerEmail(email))
       fail("Email non valida. Riapri l'installazione e scrivila di nuovo.");
-    await writePrivate(P.owner, JSON.stringify({ email: email.toLowerCase() }));
+    await writePrivateOnce(
+      P.owner,
+      JSON.stringify({ email: email.toLowerCase() }),
+    );
   }
   if (!existsSync(P.workerKeys))
     await writePrivate(P.workerKeys, WORKER_KEYS_TEMPLATE);
@@ -644,7 +650,7 @@ async function restore(args: string[]) {
   try {
     if (!dir) {
       if (!all.length) fail(MSG.restoreNone(P.backups));
-      console.log("Backup disponibili (il piu' recente e' il numero 1):");
+      console.log("Backup disponibili (il più recente è il numero 1):");
       for (const [index, name] of all.slice(0, 15).entries())
         console.log(`  ${index + 1}) ${name}`);
       const choice = Number(
@@ -748,15 +754,34 @@ if (
   process.argv[1] &&
   resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 )
-  main(process.argv.slice(2)).catch((error: unknown) => {
-    const explained = error instanceof Explained;
-    try {
-      log(
-        `ERROR ${explained ? (error as Error).message : ((error as Error)?.stack ?? String(error))}`,
+  stackContext
+    .run("desktop", () => main(process.argv.slice(2)))
+    .catch((error: unknown) => {
+      const explained = error instanceof Explained;
+      try {
+        log(
+          `ERROR ${explained ? (error as Error).message : ((error as Error)?.stack ?? String(error))}`,
+        );
+      } catch {}
+      if (
+        ["setup", "update"].includes(process.argv[2] ?? "") &&
+        process.env.MELLODIFAI_INSTALL_REPORT === "1"
+      ) {
+        const message = explained
+          ? (error as Error).message
+          : nativeInstallMessage(error);
+        const [reason, details] = message.split(/\r?\n/);
+        const file = details?.startsWith("Dettagli: ")
+          ? details.slice("Dettagli: ".length)
+          : LOG;
+        writeFileSync(
+          join(P.root, "install-result.txt"),
+          `${reason}\r\n${file}`,
+          "utf16le",
+        );
+      }
+      console.error(
+        `\n${explained ? (error as Error).message : MSG.unexpected}\n${MSG.log(LOG)}`,
       );
-    } catch {}
-    console.error(
-      `\n${explained ? (error as Error).message : MSG.unexpected}\n${MSG.log(LOG)}`,
-    );
-    process.exitCode = 1;
-  });
+      process.exitCode = 1;
+    });
