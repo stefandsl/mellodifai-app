@@ -137,6 +137,7 @@ async function main() {
   const [command = "start", ...args] = process.argv.slice(2);
   const paths = layout(dirname(fileURLToPath(import.meta.url)));
   const env = childEnv(paths);
+  const report = join(paths.data, "install-result.txt");
   mkdirSync(env.TEMP, { recursive: true });
   process.title = "MellodifAI";
   let code = 0;
@@ -149,9 +150,9 @@ async function main() {
         setupLog,
         `${new Date().toISOString()} Avvio preparazione.\n`,
       );
-      env.MELLODIFAI_INSTALL_REPORT = join(paths.data, "install-result.txt");
+      env.MELLODIFAI_INSTALL_REPORT = "1";
       writeFileSync(
-        env.MELLODIFAI_INSTALL_REPORT,
+        report,
         `Preparazione interrotta.\r\n${setupLog}`,
         "utf16le",
       );
@@ -164,11 +165,7 @@ async function main() {
       const reason = `Installazione dei pacchetti non riuscita (pnpm, codice ${code}).`;
       const setupLog = join(paths.data, "logs", "setup.log");
       appendFileSync(setupLog, `${new Date().toISOString()} ${reason}\n`);
-      writeFileSync(
-        env.MELLODIFAI_INSTALL_REPORT,
-        `${reason}\r\n${setupLog}`,
-        "utf16le",
-      );
+      writeFileSync(report, `${reason}\r\n${setupLog}`, "utf16le");
     }
     if (code !== 0)
       console.error(
@@ -186,8 +183,7 @@ async function main() {
       env,
     );
   }
-  if (command === "install" && code === 0)
-    rmSync(env.MELLODIFAI_INSTALL_REPORT, { force: true });
+  if (command === "install" && code === 0) rmSync(report, { force: true });
   // After the controller stopped everything that holds files in data\: Node removes
   // read-only files (Go's module cache) and paths longer than 260 characters, which the
   // uninstaller's own RMDir leaves behind.

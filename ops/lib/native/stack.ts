@@ -445,16 +445,20 @@ export async function runNativeCommand(
   if (cmd === "db reset") cmd = "reset";
   const log = dependencies.log ?? (() => {});
   if (cmd === "install") {
-    const nativeBytes =
+    const preparationBytes =
       env === "desktop"
         ? JSON.parse(
             readFileSync(
               new URL("./desktop-space.json", import.meta.url),
               "utf8",
             ),
-          ).nativeKiB * 1024
+          ).preparationKiB * 1024
         : 0;
-    assertNativeDiskFree(env, runtimeRoot(), nativeBytes + dataReserveBytes());
+    assertNativeDiskFree(
+      env,
+      runtimeRoot(),
+      preparationBytes + dataReserveBytes(),
+    );
     await installNative({ seedDirs: flags.seedDirs ?? seedDirsFromEnv(), log });
     return;
   }

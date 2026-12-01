@@ -27,7 +27,7 @@ Name "${APP}"
 OutFile "${OUTFILE}"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
-InstallDir "$LOCALAPPDATA\MellodifAI"
+InstallDir ""
 InstallDirRegKey HKCU "${APP_KEY}" "InstallDir"
 ShowInstDetails show
 BrandingText "${APP} ${VERSION}"
@@ -44,7 +44,7 @@ VIAddVersionKey "LegalCopyright" "MellodifAI"
 !define MUI_COMPONENTSPAGE_TEXT_DESCRIPTION_INFO "Seleziona un componente per leggerne la descrizione."
 !define MUI_ABORTWARNING
 !define MUI_WELCOMEPAGE_TEXT "Questo programma installa ${APP} ${VERSION} sul tuo PC.$\r$\n$\r$\nNon servono Docker né diritti di amministratore. La prima preparazione scarica i componenti (serve Internet, 10-30 minuti).$\r$\n$\r$\nI tuoi dati restano su questo PC, nella cartella che scegli."
-!define MUI_DIRECTORYPAGE_TEXT_TOP "Scegli dove installare ${APP}. Qui verranno salvati anche canzoni, video e database. Scegli una cartella con spazio per i tuoi progetti."
+!define MUI_DIRECTORYPAGE_TEXT_TOP "Scegli dove installare ${APP}. Qui verranno salvati anche canzoni, video e database. Servono ${REQUIRED_GB} GB liberi, inclusa la riserva per il database."
 !define MUI_FINISHPAGE_TITLE "${APP} è pronto"
 !define MUI_FINISHPAGE_TEXT "${APP} si apre nella sua finestra. Le volte successive usa l'icona sul desktop o il menu Start.$\r$\n$\r$\nPer spegnerlo usa 'Ferma MellodifAI' nel menu Start."
 
@@ -93,7 +93,7 @@ Function PickDrive
   StrCpy $0 $9 2
   StrCpy $1 $WINDIR 2
   ${If} $0 != $1
-    ${DriveSpace} $9 "/D=F /S=G" $2
+    ${DriveSpace} $9 "/D=F /S=M" $2
     ${If} $2 > $BestFree
       StrCpy $BestFree $2
       StrCpy $BestDrive $0
@@ -104,7 +104,8 @@ FunctionEnd
 
 Function .onInit
   ; InstallDirRegKey (an earlier install) or /D= has already set $INSTDIR otherwise.
-  ${If} $INSTDIR == "$LOCALAPPDATA\MellodifAI"
+  ${If} $INSTDIR == ""
+    StrCpy $INSTDIR "$LOCALAPPDATA\MellodifAI"
     StrCpy $BestFree 0
     StrCpy $BestDrive ""
     ${GetDrives} "HDD" "PickDrive"
@@ -132,13 +133,18 @@ Function CheckFolder
     File "/oname=$PLUGINSDIR\node.exe" "${STAGE}\node\node.exe"
     File "/oname=$PLUGINSDIR\folder.mjs" "${STAGE}\app\apps\windows\src\folder.mjs"
   ${EndIf}
-  nsExec::ExecToStack '"$PLUGINSDIR\node.exe" "$PLUGINSDIR\folder.mjs" "$INSTDIR" ${REQUIRED_KIB}'
+  nsExec::Exec '"$PLUGINSDIR\node.exe" "$PLUGINSDIR\folder.mjs" "$INSTDIR" ${REQUIRED_KIB} "$PLUGINSDIR\folder-result.txt"'
   Pop $R1
-  Pop $R0
-  ${If} $R1 == "0"
-    StrCpy $R0 ""
-  ${ElseIf} $R1 != "2"
+  StrCpy $R0 ""
+  ${If} $R1 != "0"
     StrCpy $R0 "Non riesco a controllare la cartella $INSTDIR (codice $R1). Scegline un'altra."
+    ${If} $R1 == "2"
+      FileOpen $1 "$PLUGINSDIR\folder-result.txt" r
+      ${IfNot} ${Errors}
+        FileReadUTF16LE $1 $R0
+        FileClose $1
+      ${EndIf}
+    ${EndIf}
   ${EndIf}
 FunctionEnd
 
@@ -245,9 +251,9 @@ Section "MellodifAI" SecApp
   ${If} ${Silent}
     ExecWait '${NODE} ${RUN} install --email "$Email" --no-browser --unattended' $0
   ${ElseIf} $Updating == "1"
-    ExecWait '${NODE} ${RUN} install' $0
+    ExecWait '${NODE} ${RUN} install --unattended' $0
   ${Else}
-    ExecWait '${NODE} ${RUN} install --email "$Email"' $0
+    ExecWait '${NODE} ${RUN} install --email "$Email" --unattended' $0
   ${EndIf}
   ${If} $0 != 0
     StrCpy $Failure "Preparazione interrotta (codice $0)."

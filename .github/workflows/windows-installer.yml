@@ -18,6 +18,8 @@ jobs:
         shell: pwsh
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Choose an isolated data volume
         run: |
           $scratch = Join-Path $env:RUNNER_TEMP 'installer-smoke'
@@ -79,6 +81,23 @@ jobs:
         timeout-minutes: 9
         run: |
           $target = "$env:MDF_SMOKE\app"
+          $exe = "$target/Disinstalla MellodifAI.exe"
+          if (Test-Path $exe) {
+            $p = Start-Process $exe -PassThru -ArgumentList '/S','/REMOVEDATA',"_?=$target"
+            if (!$p.WaitForExit(450000) -or $p.ExitCode -ne 0 -or (Test-Path "$target/data")) {
+              throw 'Silent uninstall failed to remove data'
+            }
+          }
+      - name: Verify the failed preparation page
+        timeout-minutes: 12
+        run: |
+          $exe = (Get-Item "$env:MDF_SMOKE/build/MellodifAI-Setup-*.exe").FullName
+          python apps/windows/test/failed-setup.py $exe "$env:MDF_SMOKE/failed"
+      - name: Remove the failed test installation
+        if: always()
+        timeout-minutes: 9
+        run: |
+          $target = "$env:MDF_SMOKE\failed"
           $exe = "$target/Disinstalla MellodifAI.exe"
           if (Test-Path $exe) {
             $p = Start-Process $exe -PassThru -ArgumentList '/S','/REMOVEDATA',"_?=$target"

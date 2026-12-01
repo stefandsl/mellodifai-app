@@ -760,13 +760,20 @@ if (
         `ERROR ${explained ? (error as Error).message : ((error as Error)?.stack ?? String(error))}`,
       );
     } catch {}
-    if (process.env.MELLODIFAI_INSTALL_REPORT) {
-      const reason = explained
+    if (
+      ["setup", "update"].includes(process.argv[2] ?? "") &&
+      process.env.MELLODIFAI_INSTALL_REPORT === "1"
+    ) {
+      const message = explained
         ? (error as Error).message
         : nativeInstallMessage(error);
+      const [reason, details] = message.split(/\r?\n/);
+      const file = details?.startsWith("Dettagli: ")
+        ? details.slice("Dettagli: ".length)
+        : LOG;
       writeFileSync(
-        process.env.MELLODIFAI_INSTALL_REPORT,
-        `${reason.replace(/\s+/g, " ")}\r\n${LOG}`,
+        join(P.root, "install-result.txt"),
+        `${reason}\r\n${file}`,
         "utf16le",
       );
     }

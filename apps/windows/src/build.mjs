@@ -200,6 +200,7 @@ function main(argv) {
       "UTF8",
       `/DADDITIONAL_KIB=${Math.max(0, installedKiB - bundledKiB)}`,
       `/DINSTALLED_KIB=${installedKiB}`,
+      `/DREQUIRED_GB=${(Math.ceil(((installedKiB + reserveKiB) / 1024 ** 2) * 10) / 10).toLocaleString("it-IT")}`,
       `/DREQUIRED_KIB=${installedKiB + reserveKiB}`,
       `/DVERSION=${version}`,
       `/DSTAGE=${stage}`,

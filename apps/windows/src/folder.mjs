@@ -1,7 +1,13 @@
 // Checks the folder the installer is about to use, before it writes anything there.
 // Plain Node, no packages: the installer runs it from its temp folder with the bundled node.
-// Usage: node folder.mjs <folder>   (exit 0 = fine, 2 = refused with the reason on stdout)
-import { existsSync, readdirSync, realpathSync, statfsSync } from "node:fs";
+// Usage: node folder.mjs <folder> <required KiB> [UTF-16LE result file for NSIS].
+import {
+  existsSync,
+  readdirSync,
+  realpathSync,
+  statfsSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join, parse, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -86,7 +92,8 @@ if (
     requiredBytes: Number(process.argv[3]) * 1024,
   });
   if (problem) {
-    console.log(problem);
+    if (process.argv[4]) writeFileSync(process.argv[4], problem, "utf16le");
+    else console.log(problem);
     process.exitCode = 2;
   }
 }

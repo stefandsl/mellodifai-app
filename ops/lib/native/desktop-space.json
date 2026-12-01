@@ -1,1 +1,5 @@
-{ "installedKiB": 0, "nativeKiB": 0, "reserveKiB": 5242880 }
+{
+  "installedKiB": 5033622,
+  "preparationKiB": 3505116,
+  "reserveKiB": 5242880
+}
