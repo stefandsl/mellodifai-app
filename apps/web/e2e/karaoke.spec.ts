@@ -179,10 +179,9 @@ async function openPausedKaraoke(page: Page, title: string) {
   return dialog;
 }
 
-test("timed lyrics follow playback, seek by line, and fit both desktop and mobile", async ({
-  page,
-  song,
-}) => {
+test("timed lyrics follow playback, seek by line, and fit both desktop and mobile", {
+  tag: "@audio-output",
+}, async ({ page, song }) => {
   await page.goto("/library");
   const dialog = await openPausedKaraoke(page, song.title);
 
@@ -252,10 +251,9 @@ test("timed lyrics follow playback, seek by line, and fit both desktop and mobil
   await expect(dialog).not.toBeVisible();
 });
 
-test("alignment requests refresh the lyrics for the take and master preview", async ({
-  page,
-  song: { db, owner, path, title, versionId, takeId },
-}) => {
+test("alignment requests refresh the lyrics for the take and master preview", {
+  tag: "@audio-output",
+}, async ({ page, song: { db, owner, path, title, versionId, takeId } }) => {
   // Fake only the local worker output; the browser uses the real action, RPC and polling.
   const original = await db
     .from("takes")

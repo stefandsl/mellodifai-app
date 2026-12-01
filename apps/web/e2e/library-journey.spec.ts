@@ -28,9 +28,9 @@ function wav(seconds: number) {
   return audio;
 }
 
-test("library actions, karaoke and trimmed WAV export keep the song data", async ({
-  page,
-}) => {
+test("library actions, karaoke and trimmed WAV export keep the song data", {
+  tag: "@audio-output",
+}, async ({ page }) => {
   test.setTimeout(180_000);
   const db = serviceClient();
   const owner = await getAdminId();

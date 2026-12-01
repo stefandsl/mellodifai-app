@@ -1,6 +1,6 @@
 import { writeFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
-import { webkit } from "@playwright/test";
+import { errors, webkit } from "@playwright/test";
 
 // Use a local file to distinguish host media failures from studio routing or authentication.
 const reference = pathToFileURL(process.argv[2]);
@@ -12,7 +12,7 @@ await writeFile(
 const browser = await webkit.launch();
 try {
   const page = await browser.newPage();
-  await page.goto(referencePage.href);
+  await page.goto(referencePage.href, { waitUntil: "domcontentloaded" });
   await page.evaluate(() => {
     const audio = document.querySelector("audio");
     document.querySelector("button").onclick = () => {
@@ -28,6 +28,9 @@ try {
       undefined,
       { timeout: 5000 },
     );
+  } catch (error) {
+    if (!(error instanceof errors.TimeoutError)) throw error;
+    process.exitCode = 2;
   } finally {
     console.log(
       "WebKit reference WAV",

@@ -296,10 +296,12 @@ test("glass setting changes the shell and karaoke themes without layout overflow
       await expect(dialog).toHaveClass(
         theme === "Vetro" ? /karaoke-theme-glass/u : /karaoke-theme-classic/u,
       );
-      await page.locator("audio").evaluate(async (el: HTMLAudioElement) => {
-        el.currentTime = 0;
-        await el.play();
-      });
+      if (process.env.E2E_NO_AUDIO_OUTPUT !== "1") {
+        await page.locator("audio").evaluate(async (el: HTMLAudioElement) => {
+          el.currentTime = 0;
+          await el.play();
+        });
+      }
       await page.waitForTimeout(600);
       const frames = await page.evaluate(async () => {
         const times: number[] = [];
@@ -329,6 +331,11 @@ test("glass setting changes the shell and karaoke themes without layout overflow
     };
     const classicPerf = await sampleFps("Classico");
     const glassPerf = await sampleFps("Vetro");
+    const playback =
+      process.env.E2E_NO_AUDIO_OUTPUT === "1" ? "no audio output" : "playing";
+    console.log(
+      `Karaoke (${playback}): Vetro ${glassPerf.fps} fps, Classico ${classicPerf.fps} fps`,
+    );
     await writeFile(
       `${shots}/karaoke-perf.json`,
       JSON.stringify({ classic: classicPerf, glass: glassPerf }),
