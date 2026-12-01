@@ -31,6 +31,7 @@ import {
   desktopBaseEnv,
   desktopBuildSteps,
   desktopEnvValues,
+  desktopLoginErrorUrl,
   desktopPaths,
   desktopWebEnvFlags,
   engineSettings,
@@ -40,7 +41,9 @@ import {
   isAppWindowProcess,
   isBackupFolder,
   isDesktopProcess,
+  launchDesktopSignIn,
   listeningPorts,
+  listRestorableBackups,
   MSG,
   parseEnvFile,
   pruneUpdateBackups,
@@ -896,35 +899,155 @@ describe("desktop web key flags and restore safety backup (T48)", () => {
     expect(JSON.stringify(configured)).not.toContain("secret");
   });
 
-  it("keeps restore safety copies as normal restorable backup folders in data\\backups", async () => {
-    const folder = backupFolder(
-      "E:\\MellodifAI\\data\\backups",
-      new Date("2026-12-01T15:00:00.000Z"),
-      "before-restore",
-    );
-    const name = folder.split(/[\\/]/u).at(-1) ?? "";
-    expect(name).toBe("2026-12-01T15-00-00-000Z-before-restore");
-    expect(isBackupFolder(name)).toBe(true);
-    expect(MSG.restoreSafety(folder)).toContain(folder);
+  it("delivers the private one-time sign-in page through the default browser when Edge is missing (Finding 1)", async () => {
+    const written = new Map<string, string>();
+    const removed: string[] = [];
+    const spawned: { command: string; args: string[] }[] = [];
+    const logs: string[] = [];
+    const pagePath = "E:\\MellodifAI\\data\\run\\sign-in.html";
+    const oneTimeLink =
+      "http://127.0.0.1:46300/auth/confirm?token_hash=secret-one-time-token&type=magiclink";
 
-    const { nativeBackup } = await import("../native-backup.js");
-    await expect(
-      nativeBackup([
-        "backup",
-        "--env",
+    const result = await launchDesktopSignIn({
+      siteUrl: SITE_URL,
+      browserDir: "E:\\MellodifAI\\data\\browser",
+      signInPagePath: pagePath,
+      edgeExe: null,
+      ownerExists: true,
+      createLink: async () => oneTimeLink,
+      startBeacon: async () => ({
+        url: "http://127.0.0.1:46301/beacon-id",
+        loaded: Promise.resolve(true),
+      }),
+      writePrivateFile: async (path, content) => {
+        written.set(path, content);
+      },
+      removeFile: (path) => removed.push(path),
+      ensureBrowserDir: () => {},
+      spawnBrowser: (command, args) => spawned.push({ command, args }),
+      log: (line) => logs.push(line),
+    });
+
+    expect(result).toEqual({ mode: "default", signedIn: true, reason: null });
+    expect(written.get(pagePath)).toContain(oneTimeLink);
+    expect(spawned).toEqual([
+      {
+        command: "rundll32.exe",
+        args: ["url.dll,FileProtocolHandler", pathToFileURL(pagePath).href],
+      },
+    ]);
+    // The one-time token never appears on any process command line.
+    expect(JSON.stringify(spawned)).not.toContain("secret-one-time-token");
+    expect(removed).toEqual([pagePath]);
+  });
+
+  it("opens /login with the real desktop_error reason instead of looping when no link can be minted (Finding 1)", async () => {
+    const spawned: { command: string; args: string[] }[] = [];
+    const written: string[] = [];
+
+    const linkFailed = await launchDesktopSignIn({
+      siteUrl: SITE_URL,
+      browserDir: "E:\\MellodifAI\\data\\browser",
+      signInPagePath: "E:\\MellodifAI\\data\\run\\sign-in.html",
+      edgeExe: null,
+      ownerExists: true,
+      createLink: async () => {
+        throw new Error("auth down");
+      },
+      startBeacon: async () => ({
+        url: "http://127.0.0.1:46301/b",
+        loaded: Promise.resolve(true),
+      }),
+      writePrivateFile: async (path) => {
+        written.push(path);
+      },
+      removeFile: () => {},
+      ensureBrowserDir: () => {},
+      spawnBrowser: (command, args) => spawned.push({ command, args }),
+      log: () => {},
+    });
+
+    expect(linkFailed).toEqual({
+      mode: "default",
+      signedIn: false,
+      reason: "link-failed",
+    });
+    expect(written).toEqual([]);
+    expect(spawned).toEqual([
+      {
+        command: "rundll32.exe",
+        args: [
+          "url.dll,FileProtocolHandler",
+          desktopLoginErrorUrl(SITE_URL, "link-failed"),
+        ],
+      },
+    ]);
+
+    spawned.length = 0;
+    const noOwner = await launchDesktopSignIn({
+      siteUrl: SITE_URL,
+      browserDir: "E:\\MellodifAI\\data\\browser",
+      signInPagePath: "E:\\MellodifAI\\data\\run\\sign-in.html",
+      edgeExe: "C:\\Edge\\msedge.exe",
+      ownerExists: false,
+      createLink: async () => "http://127.0.0.1:46300/unused",
+      startBeacon: async () => ({
+        url: "http://127.0.0.1:46301/b",
+        loaded: Promise.resolve(true),
+      }),
+      writePrivateFile: async (path) => {
+        written.push(path);
+      },
+      removeFile: () => {},
+      ensureBrowserDir: () => {},
+      spawnBrowser: (command, args) => spawned.push({ command, args }),
+      log: () => {},
+    });
+    expect(noOwner).toEqual({
+      mode: "edge",
+      signedIn: false,
+      reason: "no-owner",
+    });
+    expect(spawned[0]?.command).toBe("C:\\Edge\\msedge.exe");
+    expect(spawned[0]?.args[0]).toBe(
+      `--app=${desktopLoginErrorUrl(SITE_URL, "no-owner")}`,
+    );
+  });
+
+  it("lists complete before-restore backups in newest-first order and excludes incomplete folders (Finding 6)", () => {
+    const backupsDir = mkdtempSync(join(tmpdir(), "mdf-backups-list-"));
+    try {
+      const older = backupFolder(
+        backupsDir,
+        new Date("2026-12-01T14:00:00.000Z"),
         "desktop",
-        folder,
-        "--safety-dir",
-        folder,
-      ]),
-    ).rejects.toThrow(/Usage:/u);
+      );
+      const safetyOk = backupFolder(
+        backupsDir,
+        new Date("2026-12-01T15:00:00.000Z"),
+        "before-restore",
+      );
+      const safetyPartial = backupFolder(
+        backupsDir,
+        new Date("2026-12-01T16:00:00.000Z"),
+        "before-restore",
+      );
+      mkdirSync(older, { recursive: true });
+      mkdirSync(safetyOk, { recursive: true });
+      mkdirSync(safetyPartial, { recursive: true });
+      writeFileSync(join(older, "manifest.json"), "{}");
+      writeFileSync(join(safetyOk, "manifest.json"), "{}");
+      // safetyPartial failed halfway: has db.dump but no manifest.json.
+      writeFileSync(join(safetyPartial, "db.dump"), "partial");
 
-    const desktopSource = readFileSync(
-      join(fileURLToPath(new URL("..", import.meta.url)), "desktop.ts"),
-      "utf8",
-    );
-    expect(desktopSource).toContain('"before-restore"');
-    expect(desktopSource).toContain('"--safety-dir"');
-    expect(desktopSource).toContain("MSG.restoreSafety(safetyDir)");
+      expect(isBackupFolder(safetyOk.split(/[\\/]/u).at(-1) ?? "")).toBe(true);
+      expect(MSG.restoreSafety(safetyOk)).toContain(safetyOk);
+      expect(listRestorableBackups(backupsDir)).toEqual([
+        "2026-12-01T15-00-00-000Z-before-restore",
+        "2026-12-01T14-00-00-000Z-desktop",
+      ]);
+    } finally {
+      rmSync(backupsDir, { recursive: true, force: true });
+    }
   });
 });

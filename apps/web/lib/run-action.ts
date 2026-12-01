@@ -6,44 +6,29 @@ import { getLocale } from "./locale";
 import { sessionCtx } from "./ops/context";
 import { runOp } from "./ops/run";
 import type { OpDef } from "./ops/types";
-import {
-  missingKeysForEngine,
-  missingKeysMessage,
-  resolveProviderKeys,
-} from "./provider-keys";
+import { missingKeysMessage, type ProviderKey } from "./provider-keys";
 import { isRemote } from "./remote";
-import { createClient } from "./supabase/server";
 
-async function latestWorkerEngines(): Promise<unknown> {
-  try {
-    if (typeof createClient !== "function") return undefined;
-    const supabase = await createClient();
-    const { data } = await supabase
-      .from("workers")
-      .select("engines")
-      .order("last_seen", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    return data?.engines;
-  } catch {
-    return undefined;
-  }
-}
-
-function requestedEngine(input: unknown): SongEngine {
-  if (
-    input &&
-    typeof input === "object" &&
-    "settings" in input &&
-    input.settings &&
-    typeof input.settings === "object" &&
-    "engine" in input.settings
-  ) {
-    const engine = (input.settings as { engine?: unknown }).engine;
-    if (engine === "kie" || engine === "ace-step" || engine === "yue2")
-      return engine;
-  }
-  return "kie";
+function missingKeysDetails(
+  details: unknown,
+): { missing: ProviderKey[]; engine: SongEngine } | null {
+  if (!details || typeof details !== "object") return null;
+  const record = details as {
+    reason?: unknown;
+    missing?: unknown;
+    engine?: unknown;
+  };
+  if (record.reason !== "missing_keys" || !Array.isArray(record.missing))
+    return null;
+  const missing = record.missing.filter(
+    (k): k is ProviderKey => k === "openrouter" || k === "kie",
+  );
+  if (missing.length === 0) return null;
+  const engine: SongEngine =
+    record.engine === "ace-step" || record.engine === "yue2"
+      ? record.engine
+      : "kie";
+  return { missing, engine };
 }
 
 export function runAction<I, O>(
@@ -89,33 +74,31 @@ export async function remoteAction<I, O>(
   }
   try {
     const ctx = await sessionCtx();
-    if (def.name === "song_create") {
-      const parsed = def.input.safeParse(input);
-      if (parsed.success) {
-        const engine = requestedEngine(parsed.data);
-        const keys = resolveProviderKeys(await latestWorkerEngines());
-        const missing = missingKeysForEngine(engine, keys);
-        if (missing.length > 0) {
-          return {
-            ok: false,
-            code: "validation",
-            error: missingKeysMessage(await getLocale(), missing, engine),
-          };
-        }
-      }
-    }
     const result = await runOp(
       def,
       { ...ctx, idempotency_key: options?.idempotencyKey },
       input,
     );
-    if (!result.ok)
+    if (!result.ok) {
+      const missingKeys = missingKeysDetails(result.details);
+      if (missingKeys) {
+        return {
+          ok: false,
+          code: result.code,
+          error: missingKeysMessage(
+            await getLocale(),
+            missingKeys.missing,
+            missingKeys.engine,
+          ),
+        };
+      }
       return {
         ...(await opsFailure(result.code)),
         ...(result.idempotency_key
           ? { idempotencyKey: result.idempotency_key }
           : {}),
       };
+    }
     if ("committed" in result) return { ok: true, committed: true };
     const data = result.data;
     const id =

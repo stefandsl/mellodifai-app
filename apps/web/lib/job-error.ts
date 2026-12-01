@@ -41,11 +41,13 @@ export function formatJobError(raw: string, lang: "it" | "en"): string {
   }
 
   if (
-    /missing_engine_files|\bENOENT\b|no such file or directory/iu.test(text)
+    /missing_engine_files|\bENOENT\b|no such file or directory|MODULE_NOT_FOUND|Cannot find module/iu.test(
+      text,
+    )
   ) {
     return lang === "it"
-      ? "Mancano alcuni file del motore delle canzoni su questo PC. Controlla la configurazione in Le tue chiavi o reinstalla MellodifAI."
-      : "Required song engine files are missing on this PC. Check your configuration in Your keys or reinstall MellodifAI.";
+      ? "Mancano i file del motore delle canzoni su questo PC. Apri «Le tue chiavi» dal menu Start, imposta MELLODIFAI_ENGINE_ROOT sulla cartella del tuo motore, poi ferma e riapri MellodifAI."
+      : 'Required song engine files are missing on this PC. Open "Your keys" from the Start menu, set MELLODIFAI_ENGINE_ROOT to your engine folder, then stop and reopen MellodifAI.';
   }
 
   if (/^cap_exceeded$/iu.test(text)) {

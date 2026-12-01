@@ -106,12 +106,16 @@ test("no-keys desktop flow: create blocks before queuing, failed job hides paths
     await expect(alert).not.toContainText("E:\\");
     await expect(alert).not.toContainText("lyrics.txt");
 
-    // Bug 2: /credits without a kie key guides the user to add the kie key.
+    // Bug 2: /credits without a kie key guides the admin to add the kie key.
     await page.goto("/credits");
     await expect(page.getByText("Aggiungi la tua chiave kie")).toBeVisible();
-    await expect(
-      page.getByRole("link", { name: "Le tue chiavi" }),
-    ).toHaveAttribute("href", "/settings#keys");
+    if (process.env.MDF_DESKTOP === "1") {
+      await expect(
+        page.getByRole("link", { name: "Le tue chiavi" }),
+      ).toHaveAttribute("href", "/settings#keys");
+    } else {
+      await expect(page.getByText(/menu Start di Windows/u)).toHaveCount(0);
+    }
     await expect(page.getByText(/canzoni ancora possibili/u)).toHaveCount(0);
 
     // Bug 5: /library has an accessible h1.

@@ -31,9 +31,11 @@ function Row({
 export function SettingsPanel({
   email,
   canManageAgents = false,
+  showDesktopKeys = false,
 }: {
   email: string;
   canManageAgents?: boolean;
+  showDesktopKeys?: boolean;
 }) {
   const lang = useLocale();
   const router = useRouter();
@@ -119,52 +121,56 @@ export function SettingsPanel({
           </span>
         </Row>
       </section>
-      <section
-        id="keys"
-        aria-labelledby="keys-heading"
-        className="rounded-2xl bg-[var(--surface-1)] p-6"
-      >
-        <h2 id="keys-heading" className="text-base font-medium">
-          {st(lang, "keys.title")}
-        </h2>
-        <p className="mt-2 text-sm leading-relaxed text-[var(--fg-muted)]">
-          {st(lang, "keys.hint")}
-        </p>
-        {providerKeys ? (
-          <dl className="mt-4 divide-y divide-[var(--hairline)] text-sm">
-            <div className="flex items-center justify-between py-2.5">
-              <dt>{st(lang, "keys.openrouter")}</dt>
-              <dd
-                className={
-                  providerKeys.openrouter
-                    ? "font-medium text-[var(--success)]"
-                    : "font-medium text-[var(--danger)]"
-                }
-              >
-                {st(
-                  lang,
-                  providerKeys.openrouter ? "keys.configured" : "keys.missing",
-                )}
-              </dd>
-            </div>
-            <div className="flex items-center justify-between py-2.5">
-              <dt>{st(lang, "keys.kie")}</dt>
-              <dd
-                className={
-                  providerKeys.kie
-                    ? "font-medium text-[var(--success)]"
-                    : "font-medium text-[var(--danger)]"
-                }
-              >
-                {st(
-                  lang,
-                  providerKeys.kie ? "keys.configured" : "keys.missing",
-                )}
-              </dd>
-            </div>
-          </dl>
-        ) : null}
-      </section>
+      {showDesktopKeys ? (
+        <section
+          id="keys"
+          aria-labelledby="keys-heading"
+          className="rounded-2xl bg-[var(--surface-1)] p-6"
+        >
+          <h2 id="keys-heading" className="text-base font-medium">
+            {st(lang, "keys.title")}
+          </h2>
+          <p className="mt-2 text-sm leading-relaxed text-[var(--fg-muted)]">
+            {st(lang, "keys.hint")}
+          </p>
+          {providerKeys ? (
+            <dl className="mt-4 divide-y divide-[var(--hairline)] text-sm">
+              <div className="flex items-center justify-between py-2.5">
+                <dt>{st(lang, "keys.openrouter")}</dt>
+                <dd
+                  className={
+                    providerKeys.openrouter
+                      ? "font-medium text-[var(--success)]"
+                      : "font-medium text-[var(--danger)]"
+                  }
+                >
+                  {st(
+                    lang,
+                    providerKeys.openrouter
+                      ? "keys.configured"
+                      : "keys.missing",
+                  )}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between py-2.5">
+                <dt>{st(lang, "keys.kie")}</dt>
+                <dd
+                  className={
+                    providerKeys.kie
+                      ? "font-medium text-[var(--success)]"
+                      : "font-medium text-[var(--danger)]"
+                  }
+                >
+                  {st(
+                    lang,
+                    providerKeys.kie ? "keys.configured" : "keys.missing",
+                  )}
+                </dd>
+              </div>
+            </dl>
+          ) : null}
+        </section>
+      ) : null}
     </div>
   );
 }

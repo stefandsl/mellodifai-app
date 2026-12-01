@@ -14,32 +14,12 @@ import { isRemote } from "@/lib/remote";
 import { remoteAction } from "@/lib/run-action";
 import { signupOpen } from "@/lib/signup-policy";
 import { createClient } from "@/lib/supabase/server";
+import { emailSentLimitForSite } from "../../../ops/lib/auth-origins";
 
 const input = z.object({
   email: z.string().trim().toLowerCase().email().max(254),
   next: z.string().max(2048),
 });
-
-export function isEmailRateLimitError(error: unknown): boolean {
-  if (!error || typeof error !== "object") return false;
-  const candidate = error as {
-    status?: unknown;
-    code?: unknown;
-    error_code?: unknown;
-    message?: unknown;
-  };
-  if (candidate.status === 429) return true;
-  const code = String(candidate.code ?? candidate.error_code ?? "");
-  if (
-    code === "over_email_send_rate_limit" ||
-    code === "over_request_rate_limit"
-  )
-    return true;
-  const message = String(candidate.message ?? "");
-  return /over_email_send_rate_limit|email rate limit|only request this after/iu.test(
-    message,
-  );
-}
 
 export async function sendSignInLink(
   email: string,
@@ -73,9 +53,11 @@ async function requestLink(
       rateLimit: ({ email }) => rateLimit(email, "signIn").ok,
       async run({ email, next }) {
         let emailRedirectTo: string;
+        let siteUrl: string;
         try {
           const requestHeaders = await headers();
           const env = signInEnvironment();
+          siteUrl = env.siteUrl;
           emailRedirectTo = emailRedirect(
             requestHeaders.get("origin") ??
               requestOrigin(requestHeaders, env.siteUrl),
@@ -90,28 +72,25 @@ async function requestLink(
             error: t(await getLocale(), "error.validation"),
           };
         }
+        // App-side install-wide hourly limit runs for every normalized email (known or unknown)
+        // before Supabase, matching GoTrue's auth.rate_limit.email_sent without leaking existence.
+        if (
+          !rateLimit(siteUrl, "signInHourly", emailSentLimitForSite(siteUrl)).ok
+        ) {
+          return {
+            ok: false,
+            code: "rate_limited",
+            error: t(await getLocale(), "auth.emailRateLimited"),
+          };
+        }
         try {
           const db = await createClient();
-          const result = await db.auth.signInWithOtp({
+          await db.auth.signInWithOtp({
             email,
             options: { shouldCreateUser, emailRedirectTo },
           });
-          if (isEmailRateLimitError(result?.error)) {
-            return {
-              ok: false,
-              code: "rate_limited",
-              error: t(await getLocale(), "auth.emailRateLimited"),
-            };
-          }
-        } catch (error) {
-          if (isEmailRateLimitError(error)) {
-            return {
-              ok: false,
-              code: "rate_limited",
-              error: t(await getLocale(), "auth.emailRateLimited"),
-            };
-          }
-          // Delivery, account refusals and non-rate-limit errors must not reveal membership.
+        } catch {
+          // Delivery, account refusals and upstream quotas must not reveal membership.
         }
         return { ok: true };
       },

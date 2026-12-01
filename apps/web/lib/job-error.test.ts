@@ -2,18 +2,31 @@ import { describe, expect, it } from "vitest";
 import { formatJobError, stripFilePaths } from "./job-error";
 
 describe("formatJobError", () => {
-  it("maps raw ENOENT engine file errors to plain localized copy without file paths", () => {
+  it("maps raw ENOENT and missing engine module errors to actionable localized copy without file paths (Finding 3)", () => {
     const raw =
       "ENOENT: no such file or directory, open 'E:\\MellodifAI-App\\data\\engine\\versions\\it\\lyrics.txt'";
     const itMsg = formatJobError(raw, "it");
     expect(itMsg).toContain("file del motore");
+    expect(itMsg).toContain("MELLODIFAI_ENGINE_ROOT");
+    expect(itMsg).toContain("Le tue chiavi");
+    expect(itMsg).not.toContain("reinstalla");
     expect(itMsg).not.toContain("ENOENT");
     expect(itMsg).not.toContain("E:\\");
     expect(itMsg).not.toContain("lyrics.txt");
 
     const enMsg = formatJobError(raw, "en");
     expect(enMsg).toContain("engine files");
+    expect(enMsg).toContain("MELLODIFAI_ENGINE_ROOT");
+    expect(enMsg).not.toContain("reinstall");
     expect(enMsg).not.toContain("E:\\");
+
+    const missingMod = formatJobError(
+      "Error: Cannot find module 'E:\\MellodifAI-App\\data\\engine\\tools\\kie.mjs'",
+      "it",
+    );
+    expect(missingMod).toContain("MELLODIFAI_ENGINE_ROOT");
+    expect(missingMod).not.toContain("E:\\");
+    expect(missingMod).not.toContain("kie.mjs");
   });
 
   it("maps missing_engine_files and missing API key errors in Italian and English", () => {

@@ -116,7 +116,7 @@ it("rejects unexpected or oversized submissions before contacting auth", async (
   expect(service.sendSignInLink).not.toHaveBeenCalled();
 });
 
-it("offers 'Apri MellodifAI dal desktop' instead of an email form on the desktop stack", async () => {
+it("offers 'Apri MellodifAI dal desktop' without repeating the subtitle and blocks open redirects", async () => {
   vi.stubEnv("MDF_DESKTOP", "1");
   staticSite.lang = "it";
   staticSite.body =
@@ -124,7 +124,11 @@ it("offers 'Apri MellodifAI dal desktop' instead of an email form on the desktop
   const html = await (
     await getAuthPage(new NextRequest(`${base}/login?next=%2Flibrary`))
   ).text();
-  expect(html).toContain("Apri MellodifAI dal desktop");
+  const subtitle = /data-auth-subtitle="true">([^<]+)</u.exec(html)?.[1] ?? "";
+  const boxTitle = /class="auth-desktop-title">([^<]+)</u.exec(html)?.[1] ?? "";
+  expect(boxTitle).toBe("Apri MellodifAI dal desktop");
+  expect(subtitle).toBeTruthy();
+  expect(subtitle).not.toBe(boxTitle);
   expect(html).not.toContain('data-auth-form="true"');
   expect(html).not.toContain("ricevuto via email");
   expect(html).toContain('href="/library"');
@@ -134,4 +138,65 @@ it("offers 'Apri MellodifAI dal desktop' instead of an email form on the desktop
   const body = (await post.json()) as { notice: string };
   expect(body.notice).toContain("collegamento MellodifAI");
   expect(service.sendSignInLink).not.toHaveBeenCalled();
+});
+
+it("rejects non-same-origin destinations in the desktop retry link (Finding 5)", async () => {
+  vi.stubEnv("MDF_DESKTOP", "1");
+  staticSite.lang = "it";
+  staticSite.body =
+    '<main><p data-auth-subtitle="true">Sub</p><form method="post" data-auth-form="true"></form></main>';
+  const unsafeTargets = [
+    "/\\evil.example",
+    "/%5Cevil.example",
+    "/%5cevil.example",
+    "//evil.example",
+    "/%09/evil.example",
+    "/%2f/evil.example",
+    "/%2Fevil.example",
+    "https://evil.example",
+    "javascript:alert(1)",
+  ];
+  for (const target of unsafeTargets) {
+    const url = `${base}/login?next=${encodeURIComponent(target)}`;
+    const html = await (await getAuthPage(new NextRequest(url))).text();
+    const href = /class="auth-desktop-retry" href="([^"]+)"/u.exec(html)?.[1];
+    expect(href, `expected /create for ${target}`).toBe("/create");
+  }
+});
+
+it("shows the real cause and a working code fallback when the desktop one-time link fails (Finding 1)", async () => {
+  vi.stubEnv("MDF_DESKTOP", "1");
+  staticSite.lang = "it";
+  staticSite.body =
+    '<main><p data-auth-subtitle="true">Sub</p><form method="post" data-auth-form="true"><input id="email" /><button type="submit">Invia</button></form></main>';
+
+  const failedHtml = await (
+    await getAuthPage(
+      new NextRequest(`${base}/login?desktop_error=link-failed`),
+    )
+  ).text();
+  expect(failedHtml).toContain("Link di accesso automatico non riuscito");
+  expect(failedHtml).toContain("Ferma MellodifAI");
+  expect(failedHtml).toContain('data-auth-form="true"');
+  expect(failedHtml).toContain("http://127.0.0.1:46324");
+  expect(failedHtml).not.toContain("Apri MellodifAI dal desktop");
+
+  service.sendSignInLink.mockResolvedValue({ ok: true });
+  const fallbackPost = await postAuthPage(
+    request("/login?desktop_error=link-failed", base, {
+      intent: "send",
+      email: "owner@example.test",
+      code: "",
+    }),
+  );
+  expect(fallbackPost.status).toBe(200);
+  expect(service.sendSignInLink).toHaveBeenCalledWith("owner@example.test", "");
+
+  const noOwnerHtml = await (
+    await getAuthPage(new NextRequest(`${base}/login?desktop_error=no-owner`))
+  ).text();
+  expect(noOwnerHtml).toContain("Manca l&#39;account".replace("&#39;", "'"));
+  expect(noOwnerHtml).toContain("programma di installazione");
+  expect(noOwnerHtml).not.toContain("Apri MellodifAI dal desktop");
+  expect(noOwnerHtml).not.toContain('data-auth-form="true"');
 });

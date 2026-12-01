@@ -432,6 +432,20 @@ export function isBackupFolder(name: string): boolean {
   );
 }
 
+/** Restorable backup folders in newest-first order. Folders without manifest.json
+ * (such as an interrupted or half-written safety copy) are excluded. */
+export function listRestorableBackups(backupsDir: string): string[] {
+  if (!existsSync(backupsDir)) return [];
+  return readdirSync(backupsDir)
+    .filter(
+      (name) =>
+        isBackupFolder(name) &&
+        existsSync(join(backupsDir, name, "manifest.json")),
+    )
+    .sort()
+    .reverse();
+}
+
 /** Deletes the update backups beyond the newest `keep`; the owner's own backups stay. */
 export function pruneUpdateBackups(
   backups: string,
@@ -520,6 +534,114 @@ export function signInLaunch(
     html: signInPage(link, beacon),
     args: appWindowArgs(pathToFileURL(page).href, profile),
   };
+}
+
+export type DesktopSignInErrorReason = "no-owner" | "link-failed";
+
+/** Arguments for Windows' default browser handler, naming a URL or local file URL. */
+export function defaultBrowserArgs(targetUrl: string): string[] {
+  return ["url.dll,FileProtocolHandler", targetUrl];
+}
+
+/** Login URL carrying the real reason when the desktop launcher could not mint a link. */
+export function desktopLoginErrorUrl(
+  siteUrl: string,
+  reason: DesktopSignInErrorReason,
+): string {
+  const url = new URL("/login", siteUrl);
+  url.searchParams.set("desktop_error", reason);
+  return url.href;
+}
+
+export type DesktopSignInResult =
+  | { mode: "edge" | "default"; signedIn: true; reason: null }
+  | {
+      mode: "edge" | "default";
+      signedIn: false;
+      reason: DesktopSignInErrorReason;
+    };
+
+/**
+ * Launches the desktop app in Edge (app window) or, when Edge is missing, in the default
+ * browser. The one-time sign-in link always travels in a private local HTML file, never on
+ * any browser command line. If no link can be minted, opens `/login?desktop_error=...` so
+ * the login page shows the real cause instead of looping back to the shortcut.
+ */
+export async function launchDesktopSignIn(deps: {
+  siteUrl: string;
+  browserDir: string;
+  signInPagePath: string;
+  edgeExe: string | null;
+  ownerExists: boolean;
+  createLink: () => Promise<string>;
+  startBeacon: (
+    timeoutMs: number,
+  ) => Promise<{ url: string; loaded: Promise<boolean> }>;
+  writePrivateFile: (path: string, content: string) => Promise<void>;
+  removeFile: (path: string) => void;
+  ensureBrowserDir: (path: string) => void;
+  spawnBrowser: (command: string, args: string[]) => void;
+  log: (line: string) => void;
+  sleep?: (ms: number) => Promise<void>;
+  waitMs?: number;
+}): Promise<DesktopSignInResult> {
+  let link: string | null = null;
+  let errorReason: DesktopSignInErrorReason | null = null;
+  if (!deps.ownerExists) {
+    errorReason = "no-owner";
+    deps.log("owner.json missing; opening login with no-owner error");
+  } else {
+    try {
+      link = await deps.createLink();
+    } catch (error) {
+      errorReason = "link-failed";
+      deps.log(
+        `sign-in link failed; opening login with error (${error instanceof Error ? error.message : String(error)})`,
+      );
+    }
+  }
+
+  const mode = deps.edgeExe ? "edge" : "default";
+  const openTarget = (targetUrl: string) => {
+    if (deps.edgeExe) {
+      deps.ensureBrowserDir(deps.browserDir);
+      deps.spawnBrowser(
+        deps.edgeExe,
+        appWindowArgs(targetUrl, deps.browserDir),
+      );
+    } else {
+      deps.spawnBrowser("rundll32.exe", defaultBrowserArgs(targetUrl));
+    }
+  };
+
+  if (!link) {
+    const reason = errorReason ?? "link-failed";
+    openTarget(desktopLoginErrorUrl(deps.siteUrl, reason));
+    return { mode, signedIn: false, reason };
+  }
+
+  const waitMs = deps.waitMs ?? SIGN_IN_WAIT_MS;
+  const beacon = await deps.startBeacon(waitMs).catch((error: unknown) => {
+    deps.log(`sign-in check: ${String(error)}`);
+    return null;
+  });
+  const html = signInPage(link, beacon?.url);
+  await deps.writePrivateFile(deps.signInPagePath, html);
+  openTarget(pathToFileURL(deps.signInPagePath).href);
+  if (beacon) {
+    const loaded = await beacon.loaded;
+    deps.log(
+      loaded ? "sign-in page loaded" : "sign-in page not loaded within 60 s",
+    );
+    deps.removeFile(deps.signInPagePath);
+  } else {
+    const pause =
+      deps.sleep ??
+      ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
+    await pause(Math.min(waitMs, 10_000));
+    deps.removeFile(deps.signInPagePath);
+  }
+  return { mode, signedIn: true, reason: null };
 }
 
 /** Free ports of the app's own block 46300-46329 (web 46300, native services 46320-46329)

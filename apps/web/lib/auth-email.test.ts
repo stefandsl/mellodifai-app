@@ -21,11 +21,13 @@ import {
   sendSignupLink,
   verifyEmailCode,
 } from "@/lib/auth-email";
+import { resetRateLimitsForTests } from "@/lib/rate-limit";
 
 let sequence = 0;
 let email: string;
 beforeEach(() => {
   vi.clearAllMocks();
+  resetRateLimitsForTests();
   vi.stubEnv("SITE_URL", "http://127.0.0.1:3001");
   mock.headers = new Headers({
     origin: "http://localhost:3001",
@@ -53,32 +55,70 @@ it("sends on the server without a session, signup or an arbitrary redirect", asy
   expect(mock.session).not.toHaveBeenCalled();
 });
 
-it("returns the same answer for allowlisted, refused and non-rate-limit upstream errors", async () => {
-  for (const error of [null, { code: "signup_disabled" }, { status: 503 }]) {
+it("returns the same answer for allowlisted, refused and upstream-limited emails", async () => {
+  vi.stubEnv("SITE_URL", "http://127.0.0.1:3210");
+  mock.headers = new Headers({
+    origin: "http://127.0.0.1:3210",
+    host: "127.0.0.1:3210",
+  });
+  for (const error of [
+    null,
+    { code: "signup_disabled" },
+    { status: 429, code: "over_email_send_rate_limit" },
+    { status: 503 },
+  ]) {
     mock.send.mockResolvedValue({ error });
     expect(await sendSignInLink(email, "/create")).toEqual({ ok: true });
   }
-  mock.send.mockRejectedValue(new Error("transport"));
+  mock.send.mockRejectedValue(
+    Object.assign(new Error("Email rate limit exceeded"), { status: 429 }),
+  );
   expect(await sendSignInLink(email, "/create")).toEqual({ ok: true });
 });
 
-it("tells the user when auth returns 429 over_email_send_rate_limit without revealing membership", async () => {
-  for (const error of [
-    { status: 429, code: "over_email_send_rate_limit" },
-    { status: 429 },
-  ]) {
-    mock.send.mockResolvedValue({ error });
-    const res = await sendSignInLink(email, "/create");
-    expect(res).toMatchObject({ ok: false, code: "rate_limited" });
-    if (!res.ok) {
-      expect(res.error).toContain("troppi codici");
-      expect(res.error).toContain("Riprova");
-    }
+it("gives the same rate-limited answer to known and unknown emails once the hourly send cap is reached (Finding 2)", async () => {
+  vi.useFakeTimers();
+  // dev/desktop hourly email limit is 2 (matching GoTrue auth.rate_limit.email_sent).
+  expect(await sendSignInLink("first@example.test", "/create")).toEqual({
+    ok: true,
+  });
+  expect(await sendSignInLink("second@example.test", "/create")).toEqual({
+    ok: true,
+  });
+  expect(mock.send).toHaveBeenCalledTimes(2);
+
+  // Even if GoTrue would return 429 for a known account and 422 otp_disabled for an unknown one,
+  // the app-side limiter runs before Supabase and returns the exact same message to both.
+  mock.send.mockResolvedValueOnce({
+    error: { status: 429, code: "over_email_send_rate_limit" },
+  });
+  const known = await sendSignInLink("known@example.test", "/create");
+  mock.send.mockResolvedValueOnce({
+    error: { status: 422, code: "otp_disabled" },
+  });
+  const unknown = await sendSignInLink("unknown@example.test", "/create");
+
+  expect(known).toEqual(unknown);
+  expect(known).toMatchObject({ ok: false, code: "rate_limited" });
+  if (!known.ok) {
+    expect(known.error).toContain("troppi codici");
+    expect(known.error).toContain("un'ora");
   }
+  expect(mock.send).toHaveBeenCalledTimes(2);
+
+  vi.advanceTimersByTime(60 * 60_000);
+  expect(await sendSignInLink("after-hour@example.test", "/create")).toEqual({
+    ok: true,
+  });
 });
 
 it("limits normalized emails to five send attempts per fifteen minutes", async () => {
   vi.useFakeTimers();
+  vi.stubEnv("SITE_URL", "http://127.0.0.1:3210");
+  mock.headers = new Headers({
+    origin: "http://127.0.0.1:3210",
+    host: "127.0.0.1:3210",
+  });
   for (let i = 0; i < 5; i++)
     expect((await sendSignInLink(email, "/create")).ok).toBe(true);
   expect(

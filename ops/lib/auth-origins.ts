@@ -11,22 +11,26 @@ export const AUTH_ORIGINS = {
     issuer: null,
     siteUrl: "http://127.0.0.1:3001",
     redirectUrls: ["http://127.0.0.1:3001/**", "http://localhost:3001/**"],
+    emailSentPerHour: 2,
   },
   e2e: {
     issuer: `${testEdgeOrigin()}/oauth`,
     siteUrl: "http://127.0.0.1:3210",
     redirectUrls: ["http://127.0.0.1:3210/**", `${testEdgeOrigin()}/**`],
+    emailSentPerHour: 100,
   },
   ci: {
     issuer: `${testEdgeOrigin()}/oauth`,
     siteUrl: "http://127.0.0.1:3210",
     redirectUrls: ["http://127.0.0.1:3210/**", `${testEdgeOrigin()}/**`],
+    emailSentPerHour: 100,
   },
   // The Windows desktop app: one owner, PAT-only MCP, no OAuth service.
   desktop: {
     issuer: null,
     siteUrl: "http://127.0.0.1:46300",
     redirectUrls: ["http://127.0.0.1:46300/**", "http://localhost:46300/**"],
+    emailSentPerHour: 2,
   },
   prod: {
     issuer: "https://app.mellodifai.com/oauth",
@@ -36,8 +40,17 @@ export const AUTH_ORIGINS = {
       "http://127.0.0.1:3000/**",
       "http://localhost:3000/**",
     ],
+    emailSentPerHour: 30,
   },
 };
+
+/** Hourly email-send limit matching GoTrue's auth.rate_limit.email_sent for the site. */
+export function emailSentLimitForSite(siteUrl: string | undefined): number {
+  const match = Object.values(AUTH_ORIGINS).find(
+    (origin) => origin.siteUrl === siteUrl,
+  );
+  return match?.emailSentPerHour ?? AUTH_ORIGINS.prod.emailSentPerHour;
+}
 
 // Stacks whose worker runs the owner's real (paid) engines. Tests never target them.
 export const OWNER_STACK_PORTS = ["44321", "44322", "46321", "46322"];

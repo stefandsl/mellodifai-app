@@ -1,13 +1,56 @@
 import { createHash, randomUUID } from "node:crypto";
-import type { OpsResult } from "@mellodifai/shared";
+import type { OpsResult, SongEngine } from "@mellodifai/shared";
 import { revalidatePath } from "next/cache";
 import { callOps } from "@/lib/db/ops-client";
+import {
+  missingKeysForEngine,
+  missingKeysMessage,
+  resolveProviderKeys,
+} from "@/lib/provider-keys";
 import {
   PUBLISHING_OFF_MESSAGE,
   PUBLISHING_OPS,
   publishingOff,
 } from "@/lib/publishing-off";
+import { createClient } from "@/lib/supabase/server";
 import type { OpDef, OpRunResult, OpsCtx } from "./types";
+
+const SONG_CREATE_OPS: ReadonlySet<string> = new Set([
+  "song_create",
+  "admin_project_create",
+]);
+
+async function latestWorkerEngines(): Promise<unknown> {
+  try {
+    if (typeof createClient !== "function") return undefined;
+    const supabase = await createClient();
+    const { data } = await supabase
+      .from("workers")
+      .select("engines")
+      .order("last_seen", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    return data?.engines;
+  } catch {
+    return undefined;
+  }
+}
+
+function requestedEngine(input: unknown): SongEngine {
+  if (
+    input &&
+    typeof input === "object" &&
+    "settings" in input &&
+    input.settings &&
+    typeof input.settings === "object" &&
+    "engine" in input.settings
+  ) {
+    const engine = (input.settings as { engine?: unknown }).engine;
+    if (engine === "kie" || engine === "ace-step" || engine === "yue2")
+      return engine;
+  }
+  return "kie";
+}
 
 function canonical(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canonical);
@@ -55,6 +98,21 @@ export async function runOp<I, O>(
     const parsed = def.input.safeParse(input);
     if (!parsed.success)
       return { ok: false, code: "validation", message: "Invalid input" };
+    if (SONG_CREATE_OPS.has(def.name)) {
+      const engine = requestedEngine(parsed.data);
+      const workerEngines =
+        ctx.actor_kind === "session" ? await latestWorkerEngines() : undefined;
+      const keys = resolveProviderKeys(workerEngines);
+      const missing = missingKeysForEngine(engine, keys);
+      if (missing.length > 0) {
+        return {
+          ok: false,
+          code: "validation",
+          message: missingKeysMessage("en", missing, engine),
+          details: { reason: "missing_keys", missing, engine },
+        };
+      }
+    }
     const requestCtx = {
       ...ctx,
       request_hash: requestHash(def.name, parsed.data),

@@ -312,7 +312,9 @@ export function StudioSidebar({ email }: { email: string }) {
                   : st(lang, "worker.offline")}
               </span>
               <span className="text-xs tabular-nums">
-                {worker.balance === null && worker.providerKeys?.kie === false
+                {worker.isAdmin &&
+                worker.balance === null &&
+                worker.providerKeys?.kie === false
                   ? st(lang, "credits.addKeyShort")
                   : `${worker.balance ?? "-"} ${st(lang, "credits.balance")}`}
               </span>

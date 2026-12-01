@@ -261,6 +261,10 @@ const it = {
   "credits.noKeyTitle": "Aggiungi la tua chiave kie",
   "credits.noKeyHint":
     "Apri «Le tue chiavi» dal menu Start di Windows, inserisci la tua chiave kie, poi ferma e riapri MellodifAI.",
+  "credits.noKeyServerHint":
+    "Configura la chiave kie sul worker e riavvialo per usare Suno e vedere il saldo.",
+  "credits.noKeyMember":
+    "Il saldo kie non è al momento configurato su questa installazione.",
   "credits.addKeyShort": "Aggiungi chiave kie",
   "keys.title": "Le tue chiavi",
   "keys.openSettings": "Le tue chiavi",
@@ -1414,6 +1418,10 @@ const en: Record<StudioKey, string> = {
   "credits.noKeyTitle": "Add your kie key",
   "credits.noKeyHint":
     "Open 'Le tue chiavi' from the Windows Start menu, add your kie key, then stop and reopen MellodifAI.",
+  "credits.noKeyServerHint":
+    "Configure the kie key on the worker and restart it to use Suno and see the balance.",
+  "credits.noKeyMember":
+    "The kie balance is not configured on this installation yet.",
   "credits.addKeyShort": "Add kie key",
   "keys.title": "Your keys",
   "keys.openSettings": "Your keys",

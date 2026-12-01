@@ -7,7 +7,6 @@ import {
   createWriteStream,
   existsSync,
   mkdirSync,
-  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -21,7 +20,6 @@ import { createClient } from "@supabase/supabase-js";
 import { addUser } from "./add-user.js";
 import {
   API_URL,
-  appWindowArgs,
   type BackupKind,
   backupBytesNeeded,
   backupFolder,
@@ -36,9 +34,10 @@ import {
   folderBytes,
   freeBytes,
   isAppWindowProcess,
-  isBackupFolder,
   isDesktopProcess,
+  launchDesktopSignIn,
   listeningPorts,
+  listRestorableBackups,
   MSG,
   nativeInstallMessage,
   parseEnvFile,
@@ -47,7 +46,6 @@ import {
   SIGN_IN_WAIT_MS,
   SITE_URL,
   signInBeacon,
-  signInLaunch,
   stopEverything,
   validOwnerEmail,
   WEB_HOST,
@@ -86,7 +84,7 @@ const say = (line: string) => {
   log(line);
   console.log(line);
 };
-const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
+const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
 type Reply = { code: number; stdout: string; stderr: string };
 /** Every child process has a deadline. */
@@ -470,52 +468,40 @@ function edgeExe(): string | null {
 const SIGN_IN_PAGE = join(P.run, "sign-in.html");
 
 async function openBrowser() {
-  let link: string | null = null;
-  if (existsSync(P.owner)) {
-    const { email } = JSON.parse(readFileSync(P.owner, "utf8")) as {
-      email: string;
-    };
-    const secrets = await loadStackSecrets("desktop");
-    const admin = createClient(API_URL, secrets.service, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    }).auth.admin;
-    try {
-      link = await signInLink(admin, email, SITE_URL);
-    } catch {
-      log("sign-in link failed; opening the login page");
-    }
-  }
   say(MSG.opening);
-  const edge = edgeExe();
-  if (!edge) {
-    // No Edge: the owner's default browser gets the login page, never the one-time link.
-    spawn("rundll32.exe", ["url.dll,FileProtocolHandler", SITE_URL], {
-      detached: true,
-      stdio: "ignore",
-    }).unref();
-    return;
-  }
-  mkdirSync(P.browser, { recursive: true });
-  let args = appWindowArgs(SITE_URL, P.browser);
-  // The page reports when the window has read it; it is deleted then, or after 60 seconds.
-  const beacon = link
-    ? await signInBeacon(SIGN_IN_WAIT_MS).catch((error: unknown) => {
-        log(`sign-in check: ${String(error)}`);
-        return null;
-      })
-    : null;
-  if (link && beacon) {
-    // The link travels in a private page, never on Edge's command line (any program reads it).
-    const launch = signInLaunch(link, SIGN_IN_PAGE, P.browser, beacon.url);
-    await writePrivate(SIGN_IN_PAGE, launch.html);
-    args = launch.args;
-  }
-  spawn(edge, args, { detached: true, stdio: "ignore" }).unref();
-  if (beacon) {
-    const loaded = await beacon.loaded;
-    log(loaded ? "sign-in page loaded" : "sign-in page not loaded within 60 s");
-    rmSync(SIGN_IN_PAGE, { force: true });
-  }
+  await launchDesktopSignIn({
+    siteUrl: SITE_URL,
+    browserDir: P.browser,
+    signInPagePath: SIGN_IN_PAGE,
+    edgeExe: edgeExe(),
+    ownerExists: existsSync(P.owner),
+    createLink: async () => {
+      const { email } = JSON.parse(readFileSync(P.owner, "utf8")) as {
+        email: string;
+      };
+      const secrets = await loadStackSecrets("desktop");
+      const admin = createClient(API_URL, secrets.service, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      }).auth.admin;
+      try {
+        return await signInLink(admin, email, SITE_URL);
+      } catch {
+        // If the owner account was not seeded yet (e.g. direct `open`), ensure it once and retry.
+        await ensureOwner();
+        return await signInLink(admin, email, SITE_URL);
+      }
+    },
+    startBeacon: (timeoutMs) => signInBeacon(timeoutMs),
+    writePrivateFile: (path, content) => writePrivate(path, content),
+    removeFile: (path) => rmSync(path, { force: true }),
+    ensureBrowserDir: (path) => mkdirSync(path, { recursive: true }),
+    spawnBrowser: (command, args) => {
+      spawn(command, args, { detached: true, stdio: "ignore" }).unref();
+    },
+    log,
+    sleep,
+    waitMs: SIGN_IN_WAIT_MS,
+  });
 }
 
 // ---- commands ----
@@ -636,15 +622,7 @@ async function backup(kind: BackupKind = "desktop"): Promise<string> {
 }
 
 function backups(): string[] {
-  if (!existsSync(P.backups)) return [];
-  return readdirSync(P.backups)
-    .filter(
-      (name) =>
-        isBackupFolder(name) &&
-        existsSync(join(P.backups, name, "manifest.json")),
-    )
-    .sort()
-    .reverse();
+  return listRestorableBackups(P.backups);
 }
 
 async function restore(args: string[]) {

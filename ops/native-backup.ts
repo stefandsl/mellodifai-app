@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ENV_TABLE, type StackEnv } from "./lib/envs.js";
@@ -148,6 +148,9 @@ export async function nativeBackup(
         console.error(
           "Restore failed; previous data restored and stack left stopped.",
         );
+      } else if (before && existsSync(before)) {
+        // Safety copy failed halfway before manifest.json: never leave a half-written backup entry.
+        rmSync(before, { recursive: true, force: true });
       }
       throw error;
     } finally {

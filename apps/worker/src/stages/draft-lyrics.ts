@@ -6,10 +6,13 @@ import {
   SongSettingsSchema,
   validateLyricPack,
 } from "@mellodifai/shared";
-import { optionalText } from "../legacy-import.js";
 import type { StageHandler } from "../loop.js";
 import { isCapRefusal } from "../providers/ledger.js";
 import { openRouterCall, openRouterRequest } from "../providers/openrouter.js";
+import {
+  defaultReferenceFile,
+  type ReferenceFileName,
+} from "./default-reference.js";
 import {
   combine,
   DEFAULT_JUDGES,
@@ -39,21 +42,28 @@ function isMissingFileError(error: unknown): boolean {
 
 async function readEngineReferenceFile(
   lang: string,
-  name: string,
+  name: ReferenceFileName,
 ): Promise<string> {
   try {
     return await readFile(join(ENGINE_ROOT, "versions", lang, name), "utf8");
   } catch (error) {
-    if (isMissingFileError(error)) throw new Error("missing_engine_files");
+    // A fresh desktop install starts with an empty data\engine folder: fall back to the
+    // built-in 80-line VBP structural template so drafting works as soon as keys are added.
+    if (isMissingFileError(error)) return defaultReferenceFile(lang, name);
     throw error;
   }
 }
 
+const REFERENCE_FILES: readonly ReferenceFileName[] = [
+  "lyrics.txt",
+  "title.txt",
+  "style.txt",
+];
+
 const reference = async (lang: string) =>
   Promise.all(
-    ["lyrics.txt", "title.txt", "style.txt"].map(
-      async (name) =>
-        `${name}:\n${await (["lyrics.txt", "title.txt", "style.txt"].includes(name) ? readEngineReferenceFile(lang, name) : optionalText(join(ENGINE_ROOT, "versions", lang, name), name.endsWith(".json") ? "{}" : ""))}`,
+    REFERENCE_FILES.map(
+      async (name) => `${name}:\n${await readEngineReferenceFile(lang, name)}`,
     ),
   ).then((files) => files.join("\n\n"));
 
@@ -185,10 +195,7 @@ export const draftLyrics: StageHandler = async (context) => {
   const template = await draftReference(context.version.lang);
   const referenceLyrics = await draftReferenceLyrics(context.version.lang);
   const referenceTitle = (
-    await optionalText(
-      join(ENGINE_ROOT, "versions", context.version.lang, "title.txt"),
-      "",
-    )
+    await readEngineReferenceFile(context.version.lang, "title.txt")
   ).trim();
   const writers = {
     strong: secrets.LYRICS_MODEL_STRONG ?? DEFAULT_WRITERS.strong,
