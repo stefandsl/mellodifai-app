@@ -57,113 +57,123 @@ export function VisualizerWatcher() {
     if (count === 0) return;
     const supabase = createClient();
     let alive = true;
+    let polling = false;
     const poll = async () => {
+      if (polling) return;
       const watched = useVideoStudio.getState().watched;
       if (!watched.length) return;
-      const { data } = await supabase
-        .from("jobs")
-        .select("id,status,error,started_at,render_id:payload->>render_id")
-        .in(
-          "id",
-          watched.map((item) => item.jobId),
-        );
-      if (!alive || !data) return;
-      const rows = data as JobRow[];
-      const queue = rows.some((row) => row.status === "queued")
-        ? (((await supabase.rpc("my_visualizer_queue")).data ?? []) as {
-            version_id: string;
-            aspect: string;
-            queue_position: number;
-          }[])
-        : [];
-      for (const item of watched) {
-        const row = rows.find((r) => r.id === item.jobId);
-        if (!row) {
-          // The song went away (trash, deleted): nothing left to report.
-          useVideoStudio.getState().unwatch(item.jobId);
-          continue;
-        }
-        if (row.status === "queued" || row.status === "running") {
-          let pct: number | null = null;
-          if (row.status === "running") {
-            const { data: events } = await supabase
-              .from("job_events")
-              .select("progress,at")
-              .eq("job_id", row.id)
-              .not("progress", "is", null)
-              .order("id", { ascending: false })
-              .limit(1);
-            const latest = (events ?? [])[0] as
-              | { progress: number; at: string }
-              | undefined;
-            pct =
-              latest &&
-              row.started_at &&
-              Date.parse(latest.at) >= Date.parse(row.started_at)
-                ? latest.progress
-                : 0;
+      polling = true;
+      let needsRefresh = false;
+      try {
+        const { data } = await supabase
+          .from("jobs")
+          .select("id,status,error,started_at,render_id:payload->>render_id")
+          .in(
+            "id",
+            watched.map((item) => item.jobId),
+          );
+        if (!alive || !data) return;
+        const rows = data as JobRow[];
+        const queue = rows.some((row) => row.status === "queued")
+          ? (((await supabase.rpc("my_visualizer_queue")).data ?? []) as {
+              version_id: string;
+              aspect: string;
+              queue_position: number;
+            }[])
+          : [];
+        for (const item of watched) {
+          const row = rows.find((r) => r.id === item.jobId);
+          if (!row) {
+            // The song went away (trash, deleted): nothing left to report.
+            useVideoStudio.getState().unwatch(item.jobId);
+            continue;
           }
-          useVideoStudio.getState().report(row.id, {
-            status: row.status,
-            pct,
-            queue:
-              queue.find(
-                (q) => q.version_id === item.clipId && q.aspect === item.aspect,
-              )?.queue_position ?? null,
-          });
-          continue;
-        }
-        useVideoStudio.getState().unwatch(item.jobId);
-        refreshStudio();
-        if (row.status === "done") {
-          const { data: render } = await supabase
-            .from("renders")
-            .select("preview_path")
-            .eq("id", row.render_id ?? "")
-            .maybeSingle();
-          const path = (render as { preview_path?: string | null } | null)
-            ?.preview_path;
-          toast.success(stf(lang, "vs.done", { title: item.title }), {
-            id: `visualizer-${item.jobId}`,
-            duration: 15000,
-            ...(path
-              ? {
-                  description: item.aspect,
-                  action: {
-                    label: st(lang, "vs.download"),
-                    onClick: () => {
-                      const name = downloadName(
-                        item.title,
-                        `visualizer ${item.aspect.replace(":", "x")}.mp4`,
-                      );
-                      window.location.assign(
-                        `${mediaUrl(path)}?download=${encodeURIComponent(name)}`,
-                      );
+          if (row.status === "queued" || row.status === "running") {
+            let pct: number | null = null;
+            if (row.status === "running") {
+              const { data: events } = await supabase
+                .from("job_events")
+                .select("progress,at")
+                .eq("job_id", row.id)
+                .not("progress", "is", null)
+                .order("id", { ascending: false })
+                .limit(1);
+              const latest = (events ?? [])[0] as
+                | { progress: number; at: string }
+                | undefined;
+              pct =
+                latest &&
+                row.started_at &&
+                Date.parse(latest.at) >= Date.parse(row.started_at)
+                  ? latest.progress
+                  : 0;
+            }
+            useVideoStudio.getState().report(row.id, {
+              status: row.status,
+              pct,
+              queue:
+                queue.find(
+                  (q) =>
+                    q.version_id === item.clipId && q.aspect === item.aspect,
+                )?.queue_position ?? null,
+            });
+            continue;
+          }
+          useVideoStudio.getState().unwatch(item.jobId);
+          needsRefresh = true;
+          if (row.status === "done") {
+            const { data: render } = await supabase
+              .from("renders")
+              .select("preview_path")
+              .eq("id", row.render_id ?? "")
+              .maybeSingle();
+            const path = (render as { preview_path?: string | null } | null)
+              ?.preview_path;
+            toast.success(stf(lang, "vs.done", { title: item.title }), {
+              id: `visualizer-${item.jobId}`,
+              duration: 15000,
+              ...(path
+                ? {
+                    description: item.aspect,
+                    action: {
+                      label: st(lang, "vs.download"),
+                      onClick: () => {
+                        const name = downloadName(
+                          item.title,
+                          `visualizer ${item.aspect.replace(":", "x")}.mp4`,
+                        );
+                        window.location.assign(
+                          `${mediaUrl(path)}?download=${encodeURIComponent(name)}`,
+                        );
+                      },
                     },
-                  },
-                }
-              : {}),
-          });
-        } else {
-          toast.error(stf(lang, "vs.failed", { title: item.title }), {
-            id: `visualizer-${item.jobId}`,
-            duration: 20000,
-            description: row.error ?? undefined,
-            action: {
-              label: st(lang, "vs.retry"),
-              onClick: () => {
-                const {
-                  jobId: _old,
-                  status: _s,
-                  pct: _p,
-                  queue: _q,
-                  ...again
-                } = item;
-                void startRender(lang, again, refreshStudio);
+                  }
+                : {}),
+            });
+          } else {
+            toast.error(stf(lang, "vs.failed", { title: item.title }), {
+              id: `visualizer-${item.jobId}`,
+              duration: 20000,
+              description: row.error ?? undefined,
+              action: {
+                label: st(lang, "vs.retry"),
+                onClick: () => {
+                  const {
+                    jobId: _old,
+                    status: _s,
+                    pct: _p,
+                    queue: _q,
+                    ...again
+                  } = item;
+                  void startRender(lang, again, refreshStudio);
+                },
               },
-            },
-          });
+            });
+          }
         }
+        if (needsRefresh) refreshStudio();
+      } finally {
+        polling = false;
       }
     };
     void poll();

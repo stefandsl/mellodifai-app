@@ -101,6 +101,7 @@ beforeEach(() => {
     tab: "preset",
     params: defaultVisualizerParams(),
     watched: [],
+    settled: {},
   });
   useKnownClips.setState({ known: {} });
   usePlayer.setState({ queue: [], index: -1, playing: false });
@@ -578,6 +579,33 @@ describe("Video Studio", () => {
       }),
     );
     expect(within(dialog).getByText(/Chrome crashed/u)).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: /Renderizza video \(MP4\)/u }),
+    ).toBeEnabled();
+  });
+
+  it("does not re-watch a settled job while clip visualizers still show queued", () => {
+    const queued: VisualizerVideo = {
+      aspect: "16:9",
+      renderId: "r-stale",
+      params: normalizeVisualizerParams({ preset: "contours" }),
+      url: null,
+      posterUrl: null,
+      downloadUrl: null,
+      status: "queued",
+      jobId: "job-stale",
+      error: null,
+      startedAt: null,
+      queuePosition: 1,
+    };
+    const dialog = studio({ ...clip, visualizers: [queued] } as Clip);
+    expect(useVideoStudio.getState().watched.map((w) => w.jobId)).toEqual([
+      "job-stale",
+    ]);
+    act(() => {
+      useVideoStudio.getState().unwatch("job-stale");
+    });
+    expect(useVideoStudio.getState().watched).toEqual([]);
     expect(
       within(dialog).getByRole("button", { name: /Renderizza video \(MP4\)/u }),
     ).toBeEnabled();

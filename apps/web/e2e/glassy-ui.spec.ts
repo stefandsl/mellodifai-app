@@ -307,6 +307,27 @@ test("glass setting changes the shell and karaoke themes without layout overflow
         mesh: expect.stringMatching(/^url\("blob:/u),
         easing: expect.stringMatching(/^linear\(/u),
       });
+    const meshSize = await page.evaluate(async () => {
+      const value =
+        document.documentElement.style.getPropertyValue("--karaoke-mesh");
+      const url = /^url\("([^"]+)"\)$/u.exec(value)?.[1];
+      if (!url) throw new Error(`Unexpected --karaoke-mesh value: ${value}`);
+      const img = new Image();
+      await new Promise<void>((resolve, reject) => {
+        img.onload = () => resolve();
+        img.onerror = () => reject(new Error("Failed to decode karaoke mesh"));
+        img.src = url;
+      });
+      const dpr = Math.max(1, window.devicePixelRatio || 1);
+      const expectedWidth = Math.round(window.innerWidth * dpr);
+      const expectedHeight = Math.round(window.innerHeight * dpr);
+      const withinCap = expectedWidth <= 4096 && expectedHeight <= 4096;
+      return {
+        actual: [img.naturalWidth, img.naturalHeight],
+        expected: withinCap ? [expectedWidth, expectedHeight] : [512, 512],
+      };
+    });
+    expect(meshSize.actual).toEqual(meshSize.expected);
     // Each theme gets interleaved windows on the same settled viewport and
     // playback state so a single transient runner stall cannot skew one theme.
     const sampleFps = async (theme: "Classico" | "Vetro") => {

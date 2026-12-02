@@ -32,6 +32,9 @@ type State = {
   // The look on screen; the last one is remembered in this browser.
   params: VisualizerParams;
   watched: WatchedRender[];
+  // Jobs already settled in this session so stale RSC props do not re-watch them
+  // before the follow-up refresh arrives.
+  settled: Record<string, true>;
 };
 
 type Actions = {
@@ -64,6 +67,7 @@ export const useVideoStudio = create<State & Actions>()(
       tab: "preset",
       params: normalizeVisualizerParams(null),
       watched: [],
+      settled: {},
       openFor: (clip) =>
         set({
           open: true,
@@ -77,12 +81,16 @@ export const useVideoStudio = create<State & Actions>()(
       update: (change) =>
         set((s) => ({ params: normalizeVisualizerParams(change(s.params)) })),
       watch: (render) =>
-        set((s) => ({
-          watched: [
-            ...s.watched.filter((item) => item.jobId !== render.jobId),
-            render,
-          ],
-        })),
+        set((s) => {
+          const { [render.jobId]: _cleared, ...rest } = s.settled;
+          return {
+            watched: [
+              ...s.watched.filter((item) => item.jobId !== render.jobId),
+              render,
+            ],
+            settled: rest,
+          };
+        }),
       report: (jobId, live) =>
         set((s) => ({
           watched: s.watched.map((item) =>
@@ -92,6 +100,7 @@ export const useVideoStudio = create<State & Actions>()(
       unwatch: (jobId) =>
         set((s) => ({
           watched: s.watched.filter((item) => item.jobId !== jobId),
+          settled: { ...s.settled, [jobId]: true },
         })),
     }),
     {

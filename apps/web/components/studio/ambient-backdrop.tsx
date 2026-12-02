@@ -16,6 +16,8 @@ function meshSize(): [number, number] {
   const dpr = Math.max(1, window.devicePixelRatio || 1);
   const width = Math.round(window.innerWidth * dpr);
   const height = Math.round(window.innerHeight * dpr);
+  // Fall back to the 512x512 tile when either dimension exceeds the 4096 px
+  // canvas backing-store limit (for example ultra-wide or very high-DPR displays).
   if (!width || !height || width > 4096 || height > 4096) return [512, 512];
   return [width, height];
 }
