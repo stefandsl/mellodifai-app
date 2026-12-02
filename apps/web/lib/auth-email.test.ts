@@ -877,3 +877,65 @@ it("releases all code-check reservations in catch when verifyOtp throws", async 
   });
   expect(mock.verify).toHaveBeenCalledTimes(10);
 });
+
+it("partitions production sends when multiple clients request the owner address first", async () => {
+  vi.stubEnv("SITE_URL", "https://app.mellodifai.com");
+  vi.stubEnv("MELLODIFAI_TRUSTED_PROXY", "x-real-ip");
+  vi.stubEnv("MELLODIFAI_OWNER_EMAIL", email);
+  mock.headers.set("origin", "https://app.mellodifai.com");
+  const limit = AUTH_ORIGINS.prod.emailSentPerHour;
+  for (let i = 0; i < limit; i++) {
+    mock.headers.set("x-real-ip", `192.0.2.${i + 1}`);
+    expect(await sendSignInLink(email, "/library")).toEqual({ ok: true });
+  }
+  expect(mock.send).toHaveBeenCalledTimes(10);
+  for (let i = 0; i < limit; i++) {
+    mock.headers.set("x-real-ip", `192.0.2.${i + 1}`);
+    expect(await sendSignInLink("other@example.test", "/library")).toEqual({
+      ok: true,
+    });
+  }
+  expect(mock.send).toHaveBeenCalledTimes(limit);
+});
+
+it("allows a 21st successful code check from one IP", async () => {
+  vi.stubEnv("MELLODIFAI_TRUSTED_PROXY", "x-real-ip");
+  mock.headers.set("x-real-ip", "192.0.2.1");
+  for (let i = 0; i <= 20; i++) {
+    expect(
+      await verifyEmailCode(`member-${i}@example.test`, "123456", "/library"),
+    ).toEqual({
+      ok: true,
+      destination: "/library",
+    });
+  }
+  expect(mock.verify).toHaveBeenCalledTimes(21);
+});
+
+it.each(["send", "verify"] as const)(
+  "bounds %s entries across distinct /64s in one /48 for an hour",
+  async (action) => {
+    vi.useFakeTimers();
+    vi.stubEnv("MELLODIFAI_TRUSTED_PROXY", "x-real-ip");
+    mock.verify.mockResolvedValue({ error: { message: "invalid" } });
+    const attempt = (prefix: string, subnet: number) => {
+      mock.headers.set(
+        "x-real-ip",
+        `2001:db8:${prefix}:${subnet.toString(16)}::1`,
+      );
+      const address = `member-${subnet}@example.test`;
+      return action === "send"
+        ? sendSignInLink(address, "/library")
+        : verifyEmailCode(address, "123456", "/library");
+    };
+    const admitted =
+      action === "send" ? { ok: true } : { code: "unauthorized" };
+    for (let i = 0; i < 256; i++) {
+      expect(await attempt("1", i)).toMatchObject(admitted);
+    }
+    expect(await attempt("1", 256)).toMatchObject({ code: "rate_limited" });
+    expect(await attempt("2", 256)).toMatchObject(admitted);
+    vi.advanceTimersByTime(3_600_000);
+    expect(await attempt("1", 256)).toMatchObject(admitted);
+  },
+);
