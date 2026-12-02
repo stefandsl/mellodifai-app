@@ -100,6 +100,7 @@ jobs:
           '@ | Set-Content "$env:MDF_SMOKE/low-system.cjs"
           $env:NODE_OPTIONS = '--require "' + "$env:MDF_SMOKE/low-system.cjs".Replace('\', '/') + '"'
           $exe = (Get-Item "$env:MDF_SMOKE/build/MellodifAI-Setup-*.exe").FullName
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot;$env:SystemRoot\System32\WindowsPowerShell\v1.0"
           $p = Start-Process $exe -PassThru -ArgumentList '/S','/EMAIL=tester@example.com',"/D=$target"
           if (!$p.WaitForExit(1500000) -or $p.ExitCode -ne 0) { throw "Setup failed ($($p.ExitCode))" }
           $health = Invoke-RestMethod http://127.0.0.1:46300/api/health
@@ -109,6 +110,13 @@ jobs:
             $_.Path -and $_.Path.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase)
           })
           if ($installed.Count -eq 0) { throw "Expected running MellodifAI processes under $prefix" }
+      - name: Import a WAV and render it with the installed worker
+        run: |
+          $target = 'V:\MellodifAI-App'
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot;$env:SystemRoot\System32\WindowsPowerShell\v1.0"
+          $probe = (Get-ChildItem "$target/data/cache/native/ffmpeg" -Filter ffprobe.exe -Recurse -File).FullName
+          & "$target/node/node.exe" apps/windows/test/installed-media.mjs $target $probe
+          if ($LASTEXITCODE) { throw 'Installed media job failed' }
       - name: Verify installed shortcuts run with no visible console
         timeout-minutes: 15
         run: |
