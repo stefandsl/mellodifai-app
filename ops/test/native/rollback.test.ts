@@ -9,6 +9,10 @@ import {
 } from "../../lib/native/rollback.js";
 import { fixture } from "./fixtures.js";
 
+vi.mock("../../lib/windows-acl.js", () => ({
+  secureWindowsOwnerOnly: vi.fn(),
+}));
+
 afterEach(() => vi.unstubAllEnvs());
 
 it("continues to reject an unrecorded forward schema", () => {

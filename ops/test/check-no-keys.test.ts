@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { checkNoKeys, findKeyMaterial } from "../check-no-keys.js";
 import { realRunner } from "../lib/run.js";
+import { testTempBase } from "./temp-base.js";
 
 const canonicalAliases = vi.hoisted(() => new Map<string, string>());
 vi.mock("node:fs/promises", async (importOriginal) => {
@@ -16,7 +17,7 @@ vi.mock("node:fs/promises", async (importOriginal) => {
 
 let root: string;
 beforeEach(async () => {
-  const base = process.env.RUNNER_TEMP ?? "E:/mellodifai/tmp";
+  const base = testTempBase();
   await mkdir(base, { recursive: true });
   root = await mkdtemp(join(base, "ops-test-"));
 });

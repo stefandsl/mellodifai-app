@@ -12,11 +12,12 @@ import { pathToFileURL } from "node:url";
 import { expect, it } from "vitest";
 import { prepareE2EServer } from "../e2e-server.js";
 import { createGitHistory } from "./git-history.js";
+import { testTempBase } from "./temp-base.js";
 
 const REPO_ROOT = resolve(import.meta.dirname, "../..");
 
 it("copies the server outside C without local secrets, dependencies or generated files", async () => {
-  const root = process.env.RUNNER_TEMP ?? "E:/mellodifai/tmp";
+  const root = testTempBase();
   mkdirSync(root, { recursive: true });
   const fixture = mkdtempSync(join(root, "e2e-server-test-"));
   try {
@@ -58,7 +59,7 @@ it("copies the server outside C without local secrets, dependencies or generated
 });
 
 it("writes content/changelog/tags.json from live git tags when copying a git repo without .git", async () => {
-  const root = process.env.RUNNER_TEMP ?? "E:/mellodifai/tmp";
+  const root = testTempBase();
   mkdirSync(root, { recursive: true });
   const fixture = mkdtempSync(join(root, "e2e-server-tags-"));
   try {

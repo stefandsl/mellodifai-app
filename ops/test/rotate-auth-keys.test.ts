@@ -13,6 +13,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { type Runner, recordingRunner } from "../lib/run.js";
 import { authServiceCommand } from "../lib/services.js";
 import { rotateAuthKeys } from "../rotate-auth-keys.js";
+import { testTempBase } from "./temp-base.js";
 
 // These synthetic fixtures exercise publication and rollback. The Windows ACL
 // itself is exercised against real files in rotate.test.ts and native/logs.test.ts.
@@ -30,7 +31,7 @@ afterEach(() => {
   root = "";
 });
 function fixture() {
-  const base = process.env.RUNNER_TEMP ?? "E:/mellodifai/tmp";
+  const base = testTempBase();
   mkdirSync(base, { recursive: true });
   root = mkdtempSync(join(base, "task42-keys-"));
   vi.stubEnv("MELLODIFAI_ROOT", root);

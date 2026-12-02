@@ -1,4 +1,5 @@
 import { beforeEach as beforeDockerCase, vi as legacyRuntime } from "vitest";
+import { testTempBase } from "./temp-base.js";
 
 beforeDockerCase(() => legacyRuntime.stubEnv("MELLODIFAI_RUNTIME", "docker"));
 
@@ -29,7 +30,7 @@ afterEach(() => {
 });
 
 it("bootstraps the three private production stores once from the legacy container", async () => {
-  const base = process.env.RUNNER_TEMP ?? "E:/mellodifai/tmp";
+  const base = testTempBase();
   mkdirSync(base, { recursive: true });
   root = mkdtempSync(join(base, "prod-bootstrap-"));
   vi.stubEnv("MELLODIFAI_ROOT", root);

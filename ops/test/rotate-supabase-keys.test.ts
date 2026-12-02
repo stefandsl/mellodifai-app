@@ -1,4 +1,5 @@
 import { beforeEach as beforeDockerCase, vi as legacyRuntime } from "vitest";
+import { testTempBase } from "./temp-base.js";
 
 beforeDockerCase(() => legacyRuntime.stubEnv("MELLODIFAI_RUNTIME", "docker"));
 
@@ -39,7 +40,7 @@ function fixture() {
     "fetch",
     vi.fn(async () => new Response(null, { status: 200 })),
   );
-  const base = process.env.RUNNER_TEMP ?? "E:/mellodifai/tmp";
+  const base = testTempBase();
   mkdirSync(base, { recursive: true });
   root = mkdtempSync(join(base, "task34-"));
   vi.stubEnv("MELLODIFAI_ROOT", root);

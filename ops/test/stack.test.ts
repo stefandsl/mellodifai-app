@@ -6,11 +6,11 @@ import { runtimePath, SUPABASE_CLI_VERSION, stackDir } from "../lib/envs.js";
 import { readStackPasswords } from "../lib/roles.js";
 import { realRunner } from "../lib/run.js";
 import { planStackCommand, runStackCommand, writeTestEnv } from "../stack.js";
+import { testTempBase } from "./temp-base.js";
 
-const fixtureBase = runtimePath(
-  process.env.RUNNER_TEMP ??
-    join(process.env.MELLODIFAI_ROOT ?? "E:/mellodifai", "tmp"),
-);
+vi.mock("../lib/windows-acl.js", () => ({ secureWindowsOwnerOnly: vi.fn() }));
+
+const fixtureBase = runtimePath(testTempBase());
 let root = "";
 it("creates fixtures under the configured external temporary directory", () => {
   expect(dirname(root)).toBe(fixtureBase);

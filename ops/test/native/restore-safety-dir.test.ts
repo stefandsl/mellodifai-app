@@ -9,6 +9,10 @@ import { readMigrations } from "../../lib/native/migrate.js";
 import { nativeBackup } from "../../native-backup.js";
 import { fixture } from "./fixtures.js";
 
+vi.mock("../../lib/windows-acl.js", () => ({
+  secureWindowsOwnerOnly: vi.fn(),
+}));
+
 const files = readMigrations(
   fileURLToPath(new URL("../../../supabase/migrations", import.meta.url)),
 );

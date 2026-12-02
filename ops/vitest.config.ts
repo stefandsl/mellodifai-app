@@ -1,15 +1,13 @@
 import { join } from "node:path";
 import { configDefaults, defineConfig } from "vitest/config";
+import { testTempBase } from "./test/temp-base.js";
 
 export default defineConfig({
-  cacheDir: join(
-    process.env.RUNNER_TEMP ?? process.env.MELLODIFAI_ROOT ?? "E:/mellodifai",
-    "cache/ops-vitest",
-  ),
+  cacheDir: join(testTempBase(), "cache/ops-vitest"),
   test: {
-    // On Windows, reuse worker threads with a fresh VM per file. Starting a Node
-    // process per file competes with the native processes these tests exercise.
-    pool: process.platform === "win32" ? "vmThreads" : "forks",
+    // Reuse a Windows process for multiple files, with a fresh VM per file.
+    // Separate process handle tables keep concurrent native helpers isolated.
+    pool: process.platform === "win32" ? "vmForks" : "forks",
     // Slowest-first starts the same group of Windows service hosts at once
     // in every concurrent suite. Shuffle files while preserving test order.
     sequence: {

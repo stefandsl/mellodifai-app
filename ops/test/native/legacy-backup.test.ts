@@ -10,6 +10,10 @@ import { nativeBackup } from "../../native-backup.js";
 import { nativeImport } from "../../native-import.js";
 import { fixture } from "./fixtures.js";
 
+vi.mock("../../lib/windows-acl.js", () => ({
+  secureWindowsOwnerOnly: vi.fn(),
+}));
+
 vi.mock("../../lib/native/lease.js", () => ({
   withStackLease: async (_env: string, _cmd: string, fn: () => unknown) => fn(),
   assertStackLease: () => {},

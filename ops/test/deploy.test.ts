@@ -1,5 +1,6 @@
 import { beforeEach as beforeDockerCase, vi as legacyRuntime } from "vitest";
 import { createGitHistory } from "./git-history.js";
+import { testTempBase } from "./temp-base.js";
 
 beforeDockerCase(() => legacyRuntime.stubEnv("MELLODIFAI_RUNTIME", "docker"));
 
@@ -68,7 +69,7 @@ vi.mock("../services.js", () => ({
 
 const scratch: string[] = [];
 function temp() {
-  const base = process.env.RUNNER_TEMP ?? "E:/mellodifai/tmp";
+  const base = testTempBase();
   mkdirSync(base, { recursive: true });
   const dir = mkdtempSync(join(base, "deploy-test-"));
   scratch.push(dir);
@@ -114,7 +115,7 @@ it("loads pinned set-owner and deploy tools with only standalone dependencies", 
 }) => {
   // This root holds a full pnpm install. Removing it under load takes longer than the 10 s
   // limit of the shared afterEach, so the test removes it itself, inside its own budget.
-  const base = process.env.RUNNER_TEMP ?? "E:/mellodifai/tmp";
+  const base = testTempBase();
   mkdirSync(base, { recursive: true });
   const root = mkdtempSync(join(base, "deploy-test-"));
   onTestFinished(

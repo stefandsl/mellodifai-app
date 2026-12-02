@@ -14,8 +14,9 @@ import {
 } from "../../lib/native/build.js";
 import { applyPatch, parsePatch } from "../../lib/native/patch.js";
 import { extractZip } from "../../lib/native/zip.js";
+import { testTempBase } from "../temp-base.js";
 
-const tempBase = process.env.RUNNER_TEMP ?? "E:/mellodifai/tmp";
+const tempBase = testTempBase();
 const COMMIT = "89b675b057ff7cec3ca2c434e4d3005c35a76bd9";
 const dirs: string[] = [];
 afterEach(() => {

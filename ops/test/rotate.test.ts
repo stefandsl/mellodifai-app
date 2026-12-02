@@ -1,5 +1,6 @@
 import { beforeEach as beforeDockerCase, vi as legacyRuntime } from "vitest";
 import { secureWindowsOwnerOnly } from "../lib/windows-acl.js";
+import { testTempBase } from "./temp-base.js";
 
 beforeDockerCase(() => legacyRuntime.stubEnv("MELLODIFAI_RUNTIME", "docker"));
 
@@ -57,10 +58,7 @@ const roles = [
 ];
 let root: string;
 beforeEach(() => {
-  const base = join(
-    process.env.RUNNER_TEMP ?? process.env.MELLODIFAI_ROOT ?? "E:/mellodifai",
-    "tmp",
-  );
+  const base = testTempBase();
   mkdirSync(base, { recursive: true });
   root = mkdtempSync(join(base, "task8-"));
   vi.stubEnv("MELLODIFAI_ROOT", root);
