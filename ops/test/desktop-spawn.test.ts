@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from "node:child_process";
-import { EventEmitter } from "node:events";
+import { EventEmitter, once } from "node:events";
 import {
   closeSync,
   mkdirSync,
@@ -74,7 +74,7 @@ describe("desktop and native spawn behavior keeps Windows consoles hidden", () =
       [
         "const pid: number = process.pid;",
         "console.log('WORKER_READY pid=' + pid + ' args=' + process.argv.slice(2).join(','));",
-        "setInterval(() => {}, 1000);",
+        "const timer = setInterval(() => { if (require('node:fs').existsSync('stop')) clearInterval(timer); }, 50);",
       ].join("\n"),
       "utf8",
     );
@@ -93,6 +93,7 @@ describe("desktop and native spawn behavior keeps Windows consoles hidden", () =
       detachedSpawnOptions(workerDir, { ...process.env }, fd),
     );
     closeSync(fd);
+    const closed = once(child, "close");
     try {
       expect(child.pid).toBeGreaterThan(0);
       const output = await waitForLog(logPath, "WORKER_READY");
@@ -106,13 +107,9 @@ describe("desktop and native spawn behavior keeps Windows consoles hidden", () =
         ),
       ).toEqual([]);
     } finally {
-      if (child.pid) {
-        try {
-          process.kill(child.pid);
-        } catch {}
-      }
-      await new Promise((done) => setTimeout(done, 300));
-      rmSync(dir, { recursive: true, force: true });
+      writeFileSync(join(workerDir, "stop"), "");
+      await closed;
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
     }
   }, 20_000);
 

@@ -1,7 +1,9 @@
+import { ChildProcess } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { DllInitializationError } from "../../lib/native/diagnostics.js";
+import * as host from "../../lib/native/host.js";
 import {
   childService,
   Supervisor,
@@ -9,7 +11,10 @@ import {
 } from "../../lib/native/processes.js";
 import { fixture } from "./fixtures.js";
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 it("uses the service credential for readiness and refuses an unavailable database", async () => {
   const fetchMock = vi.fn(
@@ -93,6 +98,45 @@ it("reports a child that exits before identification with its code and last 50 s
     message,
   );
 }, 15_000);
+
+it("stops and records a failed child when exit wins the identity lookup", async () => {
+  const dir = fixture();
+  const lookup = vi
+    .spyOn(host, "processIdentities")
+    .mockImplementationOnce(() => new Promise(() => {}))
+    .mockResolvedValueOnce(new Map());
+  const kill = vi.spyOn(ChildProcess.prototype, "kill");
+  const terminate = vi.spyOn(host, "terminateTree");
+  const spec = {
+    id: "worker",
+    command: process.execPath,
+    args: ["-e", "process.exit(7)"],
+    cwd: dir,
+    env: { ...process.env } as Record<string, string>,
+    dependsOn: [],
+    ready: "http://127.0.0.1:1/",
+  };
+  const supervisor = new Supervisor(
+    [
+      {
+        kind: "service",
+        id: spec.id,
+        dependsOn: [],
+        ...childService(spec, join(dir, "worker.log")),
+      },
+    ],
+    { pid: process.pid, startedAt: "test" },
+    { statePath: join(dir, "state.json") },
+  );
+  await expect(supervisor.start()).rejects.toThrow("exit code 7");
+  expect(lookup).toHaveBeenCalledTimes(2);
+  expect(supervisor.snapshot().services.worker).toEqual({
+    status: "failed",
+    restarts: 0,
+  });
+  expect(terminate).not.toHaveBeenCalled();
+  expect(kill).not.toHaveBeenCalled();
+});
 
 it("does not accept a successful readiness response after the service died", async () => {
   let die!: () => void;

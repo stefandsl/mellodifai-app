@@ -139,7 +139,7 @@ export function writeState(
           throw error;
         if (!attempt)
           log(
-            `state: Windows sharing conflict (${code}); retrying publication for at most 1000ms`,
+            `state: Windows sharing conflict (${code}); retrying publication up to 20 times`,
           );
         Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
       }
@@ -458,7 +458,12 @@ export function childService(
         child.once("error", () => reject(observed.failure("could not spawn")));
       });
       const pid = child.pid as number;
-      const identity = await identify(pid).catch(() => null);
+      // An already exited child has no live identity to capture. Its exit
+      // also releases startup immediately if the process table query is slow.
+      const identity = await Promise.race([
+        identify(pid).catch(() => null),
+        exited.then(() => null),
+      ]);
       return {
         pid,
         ...observed,
@@ -471,7 +476,8 @@ export function childService(
             await Promise.race([exited, timer]);
           }
           if (identity) await terminateTree(identity);
-          else child.kill();
+          else if (child.exitCode === null && child.signalCode === null)
+            child.kill();
           await Promise.race([exited, sleep(5_000)]);
         },
       };

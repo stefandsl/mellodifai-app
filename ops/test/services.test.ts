@@ -10,11 +10,11 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { createRequire } from "node:module";
 import { userInfo } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { typescriptArgs } from "../lib/native/plan.js";
 import { realRunner, recordingRunner } from "../lib/run.js";
 import { runtimeRoot } from "../lib/runtime.js";
 import {
@@ -82,7 +82,7 @@ describe("services", () => {
   it.skipIf(process.platform !== "win32")(
     "prepares absent ACL targets before granting service access without replacing env files",
     async () => {
-      const root = mkdtempSync(join(runtimeRoot(), "tmp", "service-paths-"));
+      const root = mkdtempSync(join(testTempBase(), "service-paths-"));
       try {
         for (const app of ["web", "auth", "worker"])
           mkdirSync(join(root, "deploy/apps", app), { recursive: true });
@@ -125,7 +125,7 @@ describe("services", () => {
     const runner = recordingRunner([
       { code: 0, stdout: "read:secrets\\auth\nwrite:deploy\n", stderr: "" },
     ]);
-    const empty = mkdtempSync(join(runtimeRoot(), "tmp", "acl-probe-"));
+    const empty = mkdtempSync(join(testTempBase(), "acl-probe-"));
     try {
       await expect(icaclsProbe("mdf-web", empty, runner)).resolves.toEqual([
         "read:secrets\\auth",
@@ -347,8 +347,7 @@ describe("services", () => {
   });
 
   it("tunnel drift: a live config differing from the template refuses start", async () => {
-    mkdirSync(join(runtimeRoot(), "tmp"), { recursive: true });
-    const base = mkdtempSync(join(runtimeRoot(), "tmp", "tunnel-drift-"));
+    const base = mkdtempSync(join(testTempBase(), "tunnel-drift-"));
     try {
       mkdirSync(join(base, "deploy/ops/cloudflared"), { recursive: true });
       mkdirSync(join(base, "secrets/cloudflared"), { recursive: true });
@@ -372,7 +371,7 @@ describe("services", () => {
   });
 
   it("enumerates exact nested secret and executable paths as the owner", () => {
-    const root = mkdtempSync(join(runtimeRoot(), "tmp", "acl-paths-"));
+    const root = mkdtempSync(join(testTempBase(), "acl-paths-"));
     try {
       for (const path of [
         "secrets/auth/nested/key.json",
@@ -598,8 +597,9 @@ it.skipIf(process.platform !== "win32")(
       realRunner(
         process.execPath,
         [
-          createRequire(import.meta.url).resolve("tsx/cli"),
-          fileURLToPath(new URL("../services.ts", import.meta.url)),
+          ...typescriptArgs(
+            fileURLToPath(new URL("../services.ts", import.meta.url)),
+          ),
           ...args,
         ],
         {
@@ -793,7 +793,7 @@ it.skipIf(process.platform !== "win32")(
 );
 
 it("direct tunnel startup refuses a failing database probe after password reapplication", async () => {
-  const root = mkdtempSync(join(runtimeRoot(), "tmp", "tunnel-db-"));
+  const root = mkdtempSync(join(testTempBase(), "tunnel-db-"));
   try {
     for (const dir of ["deploy/ops/cloudflared", "secrets/cloudflared"])
       mkdirSync(join(root, dir), { recursive: true });
@@ -901,7 +901,7 @@ exit 0
 it.skipIf(process.platform !== "win32")(
   "does not execute a suspended service until it is contained and resumed",
   async () => {
-    const root = mkdtempSync(join(runtimeRoot(), "tmp", "suspended-service-"));
+    const root = mkdtempSync(join(testTempBase(), "suspended-service-"));
     try {
       writeFileSync(
         join(root, "child.cjs"),

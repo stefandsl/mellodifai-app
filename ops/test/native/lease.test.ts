@@ -1,13 +1,18 @@
-import { type ChildProcess, fork, spawnSync } from "node:child_process";
+import { type ChildProcess, fork, spawn } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { processIdentities } from "../../lib/native/host.js";
 import { acquireLease } from "../../lib/native/lease.js";
 import { typescriptArgs } from "../../lib/native/plan.js";
 import { type Runner, realRunner } from "../../lib/run.js";
 import { fixture } from "./fixtures.js";
+
+vi.mock("node:child_process", async (original) => {
+  const actual = await original<typeof import("node:child_process")>();
+  return { ...actual, spawn: vi.fn(actual.spawn) };
+});
 
 it.runIf(process.platform === "win32")(
   "hands a dead lease helper to the owner's stop handler instead of exiting at once",
@@ -19,21 +24,9 @@ it.runIf(process.platform === "win32")(
     });
     await acquireLease(path, "supervisor", 5000, () => lost());
     // Kill the PowerShell helper this process started, as if it crashed.
-    const found = spawnSync(
-      "powershell.exe",
-      [
-        "-NoProfile",
-        "-NonInteractive",
-        "-Command",
-        `Get-CimInstance Win32_Process -Filter "ParentProcessId=${process.pid} and Name='powershell.exe'" | Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -like '*lease.ps1*' } | ForEach-Object { $_.ProcessId }`,
-      ],
-      { encoding: "utf8", windowsHide: true },
-    );
-    const pids = found.stdout.split(/\s+/).filter(Boolean);
-    expect(pids.length).toBe(1);
-    spawnSync("taskkill", ["/F", "/PID", pids[0] as string], {
-      windowsHide: true,
-    });
+    const helper = vi.mocked(spawn).mock.results.at(-1)?.value;
+    expect(helper?.spawnargs).toContain(path);
+    expect(helper?.kill()).toBe(true);
     await notified;
   },
   30_000,

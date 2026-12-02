@@ -3,12 +3,17 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { readBackup, restoreNativeData } from "../../lib/native/backup.js";
-import { saveJournal } from "../../lib/native/journal.js";
+import { journalPath, saveJournal } from "../../lib/native/journal.js";
 import { nativeLayout } from "../../lib/native/layout.js";
 import { maintenanceDatabase } from "../../lib/native/maintenance.js";
 import { nativeBackup } from "../../native-backup.js";
 import { nativeImport } from "../../native-import.js";
+import { expectPrivateAcl } from "../private-acl.js";
 import { fixture } from "./fixtures.js";
+
+vi.mock("../../lib/windows-acl.js", () => ({
+  secureWindowsOwnerOnly: vi.fn(),
+}));
 
 vi.mock("../../lib/native/lease.js", () => ({
   withStackLease: async (_env: string, _cmd: string, fn: () => unknown) => fn(),
@@ -87,6 +92,7 @@ it("refuses a format-1 bundle in recover-import driven by a current journal", as
     phase: "applying",
     backup: bundle,
   });
+  expectPrivateAcl(journalPath(layout), true);
   await expect(
     nativeBackup(["recover-import", "--env", "e2e", bundle]),
   ).rejects.toThrow(/source identity/);

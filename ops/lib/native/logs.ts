@@ -11,7 +11,7 @@ import {
 import { dirname } from "node:path";
 import type { Readable } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
-import { secureWindowsOwnerOnly } from "../private-file.js";
+import { secureWindowsOwnerOnly } from "../windows-acl.js";
 import {
   NativeDiagnosticError,
   SENSITIVE_LINE_MARK,

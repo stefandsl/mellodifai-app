@@ -13,6 +13,7 @@ import { parse } from "smol-toml";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ENV_TABLE, IMAGE_PINS, runtimePath, stackDir } from "../lib/envs.js";
 import { prepareStackDir, renderConfig } from "../lib/render.js";
+import { testTempBase } from "./temp-base.js";
 
 const repo = fileURLToPath(new URL("../../", import.meta.url));
 const base = readFileSync(join(repo, "supabase/config.toml"), "utf8");
@@ -62,7 +63,7 @@ let root = "";
 let dir: string;
 beforeEach(() => {
   root = "";
-  const tmp = runtimePath(process.env.RUNNER_TEMP ?? "E:/mellodifai/tmp");
+  const tmp = runtimePath(testTempBase());
   mkdirSync(tmp, { recursive: true });
   root = mkdtempSync(join(tmp, "render-test-"));
   dir = join(root, "stacks/e2e");
