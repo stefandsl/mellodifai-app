@@ -93,12 +93,12 @@ export async function publishEngines(
   check: () => Promise<Record<string, EngineAvailability>> = () =>
     checkEngines(),
   keys?: ProviderKeyAvailability,
-  customEngine?: boolean,
+  customEngine = false,
 ): Promise<void> {
   const engines: WorkerEnginesPayload = {
     ...(await check()),
     ...(keys ? { keys } : {}),
-    ...(customEngine ? { customEngine: true } : {}),
+    customEngine: Boolean(customEngine),
   };
   await db.upsertWorker({ id: workerId, engines });
 }

@@ -151,7 +151,7 @@ export function desktopBaseEnv(
   const env: Record<string, string | undefined> = {};
   for (const [name, value] of Object.entries(parent))
     if (
-      !/^(SUPABASE_|NEXT_PUBLIC_|MDF_|TEST_|SITE_URL$|E2E_|RUNNER_TEMP$|WORKER_FAKE$)/i.test(
+      !/^(SUPABASE_|NEXT_PUBLIC_|MDF_|TEST_|SITE_URL$|E2E_|RUNNER_TEMP$|WORKER_FAKE$|MELLODIFAI_TRUSTED_PROXY$)/i.test(
         name,
       ) &&
       !names.has(name.toUpperCase())

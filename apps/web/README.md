@@ -13,17 +13,35 @@ hosts on 3000. The accepted e2e override uses `E2E_PORT=3219` with API 45621.
 Render/start the stack to activate `supabase/templates/magic_link.html`.
 
 `MELLODIFAI_TRUSTED_PROXY` controls which forwarding header is trusted for client
-rate limiting on sign-in requests. Accepted values: `cloudflare` (trusts
-`cf-connecting-ip`), `x-real-ip` (trusts `x-real-ip`), or `x-forwarded-for`
-(trusts the rightmost IP in `x-forwarded-for`). When unset or set to any other
-value, all forwarding headers are ignored and the socket address is used instead.
+rate limiting on sign-in requests. Choose the value for your topology:
+- `x-forwarded-for`: M1 production behind `ops/edge-proxy.ts` (set automatically
+  by `ops/services.ts` for the `web` service, because `edge-proxy` overwrites
+  `x-forwarded-for` with the client IP; Next reads the rightmost valid IP).
+- `cloudflare`: Cloudflare proxy/tunnel forwarding directly to Next without
+  `edge-proxy` (trusts `cf-connecting-ip`).
+- `x-real-ip`: reverse proxy that overwrites `x-real-ip` (trusts `x-real-ip`).
+- Unset (or any other value): local development, direct e2e, and the Windows
+  desktop app (ignores all forwarding headers and uses the socket address).
 
-Sign-in runs on the server, with per-client IP hourly limiting, a five-send burst
-per fifteen minutes, and a growing cooldown between codes per email address (from
-30 seconds up to 5 minutes, never a one-hour per-email lockout).
-The response is neutral whether the address is allowlisted or delivery fails.
-Six-digit code verification has a separate five-attempt, fifteen-minute window.
-These limits are per Next process, matching the single-server M1 topology.
+Whenever a proxy mode is set, Next must listen only behind that trusted proxy
+(for example bound to `127.0.0.1` and unreachable directly from clients);
+otherwise a direct client can forge the trusted header and choose its own bucket.
+
+Sign-in runs on the server with separate send and verification limits:
+- Per-client IP hourly send limit: 15 sign-in link sends per hour per client IP
+  across all email addresses.
+- Per-client IP and normalized email send limits: up to 5 sends per 15 minutes,
+  plus a growing cooldown between sends after the initial free burst (2 sends on
+  dev/desktop, 5 on prod/e2e; waits grow from 30 seconds up to 5 minutes and
+  decay after 1 hour without sends). Keying both on client IP + email keeps one
+  client from locking out or keeping another client refused for the same address.
+- Install-wide hourly send cap: `max(300, site email limit * 10)` sends per hour.
+- Six-digit code verification: 5 failed code checks per 15 minutes per client IP
+  + normalized email, separate from link sends, so wrong guesses from another IP
+  never lock out the real owner.
+The response on link sends is neutral whether the address is allowlisted or
+delivery fails. These limits are per Next process, matching the single-server M1
+topology.
 For an OAuth flow the email link only works in the starting browser. If your mail
 app opens a different browser, enter the six-digit code on the original login page.
 Production SMTP remains owner-configured; `ops/sign-in-link.ts` supplies the local

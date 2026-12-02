@@ -773,6 +773,17 @@ describe("desktop worker environment", () => {
     }
     expect(outside).toEqual([]);
   });
+
+  it("strips MELLODIFAI_TRUSTED_PROXY from desktop web env because desktop runs without a proxy", () => {
+    const env = desktopBaseEnv(
+      {
+        PATH: "C:\\Windows",
+        MELLODIFAI_TRUSTED_PROXY: "x-forwarded-for",
+      },
+      "D:\\data",
+    );
+    expect(env.MELLODIFAI_TRUSTED_PROXY).toBeUndefined();
+  });
 });
 
 describe("desktop sign-in check port", () => {

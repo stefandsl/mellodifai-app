@@ -51,10 +51,11 @@ describe("formatJobError", () => {
     expect(enCustom).not.toContain("MyEngine");
     assertNoDeveloperInternals(enCustom);
 
-    const markerCustom = formatJobError("missing_engine_files:custom", "it");
-    expect(markerCustom).toContain("cartella del motore che hai scelto");
-    expect(markerCustom).not.toContain("programma di installazione");
-    assertNoDeveloperInternals(markerCustom);
+    // Without customEngineFolder: true, an unwired marker suffix does not switch to custom-folder copy.
+    const withoutOption = formatJobError("missing_engine_files:custom", "it");
+    expect(withoutOption).toContain("programma di installazione");
+    expect(withoutOption).not.toContain("cartella del motore che hai scelto");
+    assertNoDeveloperInternals(withoutOption);
   });
 
   it("maps missing_engine_files, API key errors, and cap_exceeded without leaking env vars or paths", () => {

@@ -56,10 +56,7 @@ export function formatJobError(
       text,
     )
   ) {
-    const customFolder =
-      options?.customEngineFolder === true ||
-      /missing_engine_files:custom/iu.test(text);
-    if (customFolder) {
+    if (options?.customEngineFolder === true) {
       return lang === "it"
         ? "Mancano alcuni file nella cartella del motore che hai scelto. Controlla la cartella in «Le tue chiavi» (o rimuovi la voce per usare il motore incluso), poi ferma e riapri MellodifAI."
         : "Required files are missing in the custom engine folder you chose. Check the folder in 'Le tue chiavi' (or remove the setting to use the bundled engine), then stop and reopen MellodifAI.";

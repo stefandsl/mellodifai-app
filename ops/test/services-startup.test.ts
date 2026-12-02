@@ -106,6 +106,57 @@ it.each(["web", "edge"] as const)(
   },
 );
 
+it("configures MELLODIFAI_TRUSTED_PROXY=x-forwarded-for for production web only", async () => {
+  await launchHostedService({ ...options, service: "web" });
+  const webManifest = JSON.parse(
+    String(vi.mocked(writeFileSync).mock.calls[0]?.[1]),
+  );
+  expect(webManifest.trustedProxy).toBe("x-forwarded-for");
+
+  if (process.platform === "win32") {
+    const applied = execFileSync(
+      "powershell.exe",
+      [
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-Command",
+        "& ./native-service-env.ps1 (ConvertFrom-Json ([Console]::In.ReadToEnd())); [Console]::Write($env:MELLODIFAI_TRUSTED_PROXY)",
+      ],
+      {
+        input: JSON.stringify(webManifest),
+        encoding: "utf8",
+        env: { ...process.env, MELLODIFAI_TRUSTED_PROXY: "cloudflare" },
+      },
+    );
+    expect(applied).toBe("x-forwarded-for");
+  }
+
+  const realFs = await vi.importActual<typeof import("node:fs")>("node:fs");
+  const legacyHost = realFs.readFileSync(
+    new URL("../service-host.ps1", import.meta.url),
+    "utf8",
+  );
+  expect(legacyHost).toContain(
+    "if ($config.trustedProxy) { $env:MELLODIFAI_TRUSTED_PROXY = $config.trustedProxy }",
+  );
+
+  for (const service of ["edge", "auth", "worker"] as const) {
+    vi.mocked(writeFileSync).mockClear();
+    vi.mocked(realRunner).mockResolvedValueOnce({
+      code: 0,
+      stdout: "12345",
+      stderr: "",
+    });
+    await launchHostedService({ ...options, service });
+    const manifest = JSON.parse(
+      String(vi.mocked(writeFileSync).mock.calls[0]?.[1]),
+    );
+    expect(manifest.trustedProxy).toBeUndefined();
+  }
+});
+
 it("refuses a supervisor that exits before readiness", async () => {
   vi.mocked(realRunner).mockResolvedValueOnce({
     code: 0,

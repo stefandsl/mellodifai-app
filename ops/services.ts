@@ -24,6 +24,7 @@ import {
   expectedPortOwners,
   icaclsProbe,
   installCommands,
+  PRODUCTION_WEB_TRUSTED_PROXY,
   planStart,
   SERVICE_ORDER,
   type Service,
@@ -321,6 +322,8 @@ export async function launchHostedService(opts: {
         service === "web" || service === "edge"
           ? join(root, "deploy/public-site.flag")
           : undefined,
+      trustedProxy:
+        service === "web" ? PRODUCTION_WEB_TRUSTED_PROXY : undefined,
       command: cmd,
       arguments: args.map(quote).join(" "),
       cwd,

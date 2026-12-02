@@ -7,7 +7,6 @@ import { getLocale } from "@/lib/locale";
 import {
   checkEmailSendCooldown,
   checkRateLimit,
-  rateLimit,
   recordEmailSendCooldown,
   recordRateLimit,
 } from "@/lib/rate-limit";
@@ -94,6 +93,10 @@ export function clientAddress(
   return normalizeAddress(socketAddress) ?? "local";
 }
 
+function clientEmailKey(clientIp: string, email: string): string {
+  return `${clientIp}|${email}`;
+}
+
 export async function sendSignInLink(
   email: string,
   next: string,
@@ -151,12 +154,14 @@ async function requestLink(
             error: t(await getLocale(), "error.validation"),
           };
         }
-        // Limit per client IP, per normalized email (growing wait between codes, never a
-        // 1-hour per-email lockout), and install-wide before Supabase so known and unknown
-        // emails always get the same answer and one visitor cannot lock out other clients.
+        // Limit per client IP (hourly), per client IP + normalized email (5 sends per
+        // 15 minutes and growing wait between codes), and install-wide before Supabase
+        // so known and unknown emails always get the same answer and one visitor cannot
+        // lock out or keep refusing another client for the same address.
         const siteLimit = emailSentLimitForSite(siteUrl);
         const freeBurst = Math.min(5, siteLimit);
         const installWideCap = Math.max(300, siteLimit * 10);
+        const emailBucket = clientEmailKey(clientIp, email);
         if (!checkRateLimit(clientIp, "signInIpHourly").ok) {
           return {
             ok: false,
@@ -165,8 +170,8 @@ async function requestLink(
           };
         }
         if (
-          !checkEmailSendCooldown(email, freeBurst).ok ||
-          !checkRateLimit(email, "signIn").ok
+          !checkEmailSendCooldown(emailBucket, freeBurst).ok ||
+          !checkRateLimit(emailBucket, "signIn").ok
         ) {
           return {
             ok: false,
@@ -182,8 +187,8 @@ async function requestLink(
           };
         }
         recordRateLimit(clientIp, "signInIpHourly");
-        recordEmailSendCooldown(email);
-        recordRateLimit(email, "signIn");
+        recordEmailSendCooldown(emailBucket);
+        recordRateLimit(emailBucket, "signIn");
         recordRateLimit(siteUrl, "signInHourly");
         try {
           const db = await createClient();
@@ -205,17 +210,32 @@ export async function verifyEmailCode(
   email: string,
   code: string,
   next: string,
+  options?: AuthEmailRequestOptions,
 ): Promise<ActionResult & { destination?: string }> {
   let verifiedDestination: string | undefined;
   const result = await remoteAction(
     {
       unauthenticated: true,
       input: input.extend({ code: z.string().regex(/^\d{6}$/u) }),
-      rateLimit: ({ email }) => rateLimit(email, "signInCode").ok,
+      // Count failed code checks per client IP + email inside run() so an attacker
+      // guessing codes from another IP can never lock out the real owner.
+      rateLimit: () => true,
       async run({ email, code, next }) {
         let destination: string;
         try {
           const requestHeaders = await headers();
+          const clientIp = clientAddress(
+            requestHeaders,
+            options?.socketAddress,
+          );
+          const codeBucket = clientEmailKey(clientIp, email);
+          if (!checkRateLimit(codeBucket, "signInCode").ok) {
+            return {
+              ok: false,
+              code: "rate_limited",
+              error: t(await getLocale(), "error.rate_limited"),
+            };
+          }
           destination = safeNext(next, isRemote(requestHeaders));
           const db = await createClient();
           const { error } = await db.auth.verifyOtp({
@@ -223,12 +243,14 @@ export async function verifyEmailCode(
             token: code,
             type: "email",
           });
-          if (error)
+          if (error) {
+            recordRateLimit(codeBucket, "signInCode");
             return {
               ok: false,
               code: "unauthorized",
               error: t(await getLocale(), "auth.invalidCode"),
             };
+          }
         } catch {
           return {
             ok: false,

@@ -121,49 +121,73 @@ it("gives the same rate-limited answer to known and unknown emails during per-em
   });
 });
 
-it("applies a growing wait between codes per email and never locks the real owner out for an hour (T53 item 2)", async () => {
+it("applies a growing wait between codes per client IP + email and never locks out for an hour (T53 item 2)", async () => {
   vi.useFakeTimers();
   vi.stubEnv("SITE_URL", "https://app.mellodifai.com");
   vi.stubEnv("MELLODIFAI_TRUSTED_PROXY", "cloudflare");
   const owner = "owner@example.test";
-  let ipIndex = 1;
-  const fromNextIp = () => {
-    mock.headers = new Headers({
-      origin: "https://app.mellodifai.com",
-      host: "app.mellodifai.com",
-      "cf-connecting-ip": `198.51.100.${ipIndex++}`,
-    });
-  };
+  mock.headers = new Headers({
+    origin: "https://app.mellodifai.com",
+    host: "app.mellodifai.com",
+    "cf-connecting-ip": "198.51.100.1",
+  });
 
-  // Attacker spends the initial 5-send burst from rotating IPs.
+  // Spend the initial 5-send burst from one client IP.
   for (let i = 0; i < 5; i++) {
-    fromNextIp();
     expect(await sendSignInLink(owner, "/create")).toEqual({ ok: true });
   }
   // Wait out the 15-minute burst window, then send code #6 (passes 30s cooldown too).
   vi.advanceTimersByTime(15 * 60_000);
-  fromNextIp();
   expect(await sendSignInLink(owner, "/create")).toEqual({ ok: true });
 
   // Subsequent waits grow: 60s -> 120s -> 240s -> 300s (capped at 5 minutes, never 1 hour).
-  // Even after 8+ requests in the same hour, the real owner always gets a code after the short wait.
   for (const expectedWaitSec of [60, 120, 240, 300, 300]) {
-    fromNextIp();
     expect(await sendSignInLink(owner, "/create")).toMatchObject({
       ok: false,
       code: "rate_limited",
     });
     // Rejected attempts during cooldown must not reset or extend the wait.
     vi.advanceTimersByTime((expectedWaitSec - 1) * 1000);
-    fromNextIp();
     expect(await sendSignInLink(owner, "/create")).toMatchObject({
       ok: false,
       code: "rate_limited",
     });
     vi.advanceTimersByTime(1000);
-    fromNextIp();
     expect(await sendSignInLink(owner, "/create")).toEqual({ ok: true });
   }
+  expect(mock.send).toHaveBeenCalledTimes(11);
+});
+
+it("prevents an attacker from keeping the real owner refused via per-email send limits", async () => {
+  vi.useFakeTimers();
+  vi.stubEnv("SITE_URL", "https://app.mellodifai.com");
+  vi.stubEnv("MELLODIFAI_TRUSTED_PROXY", "x-forwarded-for");
+  const owner = "owner@example.test";
+
+  // Attacker exhausts both the 5-send burst and growing cooldown for the owner's email
+  // from their IP (and even across multiple attacker IPs).
+  for (const attackerIp of ["198.51.100.10", "198.51.100.11"]) {
+    mock.headers = new Headers({
+      origin: "https://app.mellodifai.com",
+      host: "app.mellodifai.com",
+      "x-forwarded-for": attackerIp,
+    });
+    for (let i = 0; i < 5; i++) {
+      expect(await sendSignInLink(owner, "/create")).toEqual({ ok: true });
+    }
+    expect(await sendSignInLink(owner, "/create")).toMatchObject({
+      ok: false,
+      code: "rate_limited",
+    });
+  }
+
+  // Real owner on a different IP is never refused and gets their code immediately.
+  mock.headers = new Headers({
+    origin: "https://app.mellodifai.com",
+    host: "app.mellodifai.com",
+    "x-forwarded-for": "203.0.113.20",
+  });
+  expect(await sendSignInLink(owner, "/create")).toEqual({ ok: true });
   expect(mock.send).toHaveBeenCalledTimes(11);
 });
 
@@ -353,6 +377,45 @@ it("validates and rate limits code guesses separately from sending", async () =>
   expect(
     (await verifyEmailCode(email, "123456", "/library")).destination,
   ).toBeUndefined();
+});
+
+it("counts failed code checks per client IP + email so wrong guesses from an attacker never lock out the real owner", async () => {
+  vi.stubEnv("SITE_URL", "https://app.mellodifai.com");
+  vi.stubEnv("MELLODIFAI_TRUSTED_PROXY", "x-forwarded-for");
+  const owner = "owner@example.test";
+
+  // Attacker submits 5 wrong 6-digit codes from their IP.
+  mock.headers = new Headers({
+    origin: "https://app.mellodifai.com",
+    host: "app.mellodifai.com",
+    "x-forwarded-for": "198.51.100.10",
+  });
+  mock.verify.mockResolvedValue({ error: { message: "invalid" } });
+  for (let i = 0; i < 5; i++) {
+    expect(await verifyEmailCode(owner, "000000", "/library")).toMatchObject({
+      ok: false,
+      code: "unauthorized",
+    });
+  }
+  // 6th attempt from the attacker IP is blocked before calling Supabase.
+  expect(await verifyEmailCode(owner, "000000", "/library")).toMatchObject({
+    ok: false,
+    code: "rate_limited",
+  });
+  expect(mock.verify).toHaveBeenCalledTimes(5);
+
+  // Real owner on a different IP verifies their real code immediately.
+  mock.headers = new Headers({
+    origin: "https://app.mellodifai.com",
+    host: "app.mellodifai.com",
+    "x-forwarded-for": "203.0.113.20",
+  });
+  mock.verify.mockResolvedValue({ error: null });
+  expect(await verifyEmailCode(owner, "654321", "/library")).toEqual({
+    ok: true,
+    destination: "/library",
+  });
+  expect(mock.verify).toHaveBeenCalledTimes(6);
 });
 
 it("checks the signup flag on each call and leaves login existing-user-only", async () => {
