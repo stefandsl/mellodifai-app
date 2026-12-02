@@ -128,7 +128,13 @@ describe("engine availability from files", () => {
     }));
     await publishEngines(db, "worker-1", check);
     expect(db.workers).toEqual([
-      { id: "worker-1", engines: await check.mock.results[0]?.value },
+      {
+        id: "worker-1",
+        engines: {
+          ...(await check.mock.results[0]?.value),
+          customEngine: false,
+        },
+      },
     ]);
   });
 
@@ -142,12 +148,30 @@ describe("engine availability from files", () => {
     expect(JSON.stringify(flags)).not.toContain("sk-or-secret-value");
     await publishEngines(db, "worker-1", async () => ({}), flags);
     expect(db.workers).toEqual([
-      { id: "worker-1", engines: { keys: { openrouter: true, kie: false } } },
+      {
+        id: "worker-1",
+        engines: {
+          keys: { openrouter: true, kie: false },
+          customEngine: false,
+        },
+      },
     ]);
     expect(providerKeyAvailability({}, true)).toEqual({
       openrouter: true,
       kie: true,
     });
+  });
+
+  it("always publishes customEngine as true or false so UI state resets when custom folder is removed (T53 item 4)", async () => {
+    const db = new InMemoryDb();
+    await publishEngines(db, "worker-1", async () => ({}), undefined, true);
+    expect(db.workers).toEqual([
+      { id: "worker-1", engines: { customEngine: true } },
+    ]);
+    await publishEngines(db, "worker-1", async () => ({}), undefined, false);
+    expect(db.workers).toEqual([
+      { id: "worker-1", engines: { customEngine: false } },
+    ]);
   });
 });
 

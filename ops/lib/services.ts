@@ -49,6 +49,10 @@ export const LISTENERS = {
   3080: "mdf-web",
 } as const;
 
+// Production Next runs strictly behind ops/edge-proxy.ts on 127.0.0.1:3000, which
+// overwrites x-forwarded-for with the real client IP (cf-connecting-ip in prod mode).
+export const PRODUCTION_WEB_TRUSTED_PROXY = "x-forwarded-for";
+
 export function installCommands(opts: { root: string }): string[][] {
   const root = runtimePath(opts.root);
   const owner = userInfo().username;

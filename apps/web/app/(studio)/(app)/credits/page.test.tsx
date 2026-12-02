@@ -126,3 +126,28 @@ it("hides Windows-only key copy on non-desktop installs and shows members a neut
   ).not.toBeInTheDocument();
   expect(screen.queryByText(/menu Start di Windows/u)).not.toBeInTheDocument();
 });
+
+it("explains the missing OpenRouter key at #openrouter for server admins and hides it from members (T53 item 5)", async () => {
+  vi.stubEnv("MDF_DESKTOP", "");
+  mock.role = "admin";
+  mock.worker = {
+    id: "w",
+    last_seen: null,
+    kie_balance: 60,
+    engines: { keys: { openrouter: false, kie: true } },
+  };
+  const { container, unmount } = render(await CreditsPage());
+  const section = container.querySelector("#openrouter");
+  expect(section).not.toBeNull();
+  expect(section).toHaveTextContent("Aggiungi la chiave OpenRouter");
+  expect(section).toHaveTextContent(/worker del server/u);
+  expect(section).not.toHaveTextContent(/menu Start di Windows/u);
+  unmount();
+
+  mock.role = "member";
+  const member = render(await CreditsPage());
+  expect(member.container.querySelector("#openrouter")).toBeNull();
+  expect(
+    screen.queryByText("Aggiungi la chiave OpenRouter"),
+  ).not.toBeInTheDocument();
+});

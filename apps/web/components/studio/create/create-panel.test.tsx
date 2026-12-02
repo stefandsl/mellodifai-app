@@ -504,6 +504,31 @@ describe("provider key readiness before queuing", () => {
     );
   });
 
+  it("links server admins directly to /credits#openrouter when only the OpenRouter key is missing (T53 item 5)", () => {
+    useCreateForm.setState({
+      mode: "simple",
+      prompt: "Una canzone pop allegra sul mare d'estate, 30 secondi",
+    });
+    render(
+      panel(
+        worker({
+          isAdmin: true,
+          isDesktop: false,
+          providerKeys: { openrouter: false, kie: true },
+        }),
+      ),
+    );
+    const notice = screen.getByRole("status");
+    expect(notice).toHaveTextContent(/OpenRouter/u);
+    expect(notice).not.toHaveTextContent(/Le tue chiavi/u);
+    expect(
+      screen.getByRole("link", { name: "Chiave OpenRouter" }),
+    ).toHaveAttribute("href", "/credits#openrouter");
+    expect(
+      screen.queryByRole("link", { name: "Crediti" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("shows a neutral line with no key link to non-admin members (Finding 6)", () => {
     useCreateForm.setState({
       mode: "simple",

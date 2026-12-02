@@ -465,10 +465,19 @@ export function CreatePanel({
               </Link>
             ) : keyAudience === "server-admin" ? (
               <Link
-                href="/credits"
+                href={
+                  missingKeys.includes("kie")
+                    ? "/credits"
+                    : "/credits#openrouter"
+                }
                 className="mt-1.5 inline-flex items-center font-medium text-[var(--brand)] underline underline-offset-4 hover:opacity-90 focus-visible:ring-2 focus-visible:ring-[var(--brand)]"
               >
-                {st(lang, "nav.credits")}
+                {st(
+                  lang,
+                  missingKeys.includes("kie")
+                    ? "nav.credits"
+                    : "credits.openRouterLink",
+                )}
               </Link>
             ) : null}
           </div>

@@ -34,6 +34,30 @@ describe("formatJobError", () => {
     assertNoDeveloperInternals(missingMod);
   });
 
+  it("tells the owner to check their chosen engine folder instead of reinstalling when a custom engine folder is active (T53 item 4)", () => {
+    const raw =
+      "ENOENT: no such file or directory, open 'F:\\MyEngine\\versions\\it\\lyrics.txt'";
+    const itCustom = formatJobError(raw, "it", { customEngineFolder: true });
+    expect(itCustom).toContain("cartella del motore che hai scelto");
+    expect(itCustom).toContain("Le tue chiavi");
+    expect(itCustom).not.toContain("programma di installazione");
+    expect(itCustom).not.toContain("MyEngine");
+    assertNoDeveloperInternals(itCustom);
+
+    const enCustom = formatJobError(raw, "en", { customEngineFolder: true });
+    expect(enCustom).toContain("custom engine folder");
+    expect(enCustom).toContain("Le tue chiavi");
+    expect(enCustom).not.toContain("installer");
+    expect(enCustom).not.toContain("MyEngine");
+    assertNoDeveloperInternals(enCustom);
+
+    // Without customEngineFolder: true, an unwired marker suffix does not switch to custom-folder copy.
+    const withoutOption = formatJobError("missing_engine_files:custom", "it");
+    expect(withoutOption).toContain("programma di installazione");
+    expect(withoutOption).not.toContain("cartella del motore che hai scelto");
+    assertNoDeveloperInternals(withoutOption);
+  });
+
   it("maps missing_engine_files, API key errors, and cap_exceeded without leaking env vars or paths", () => {
     const samples: Array<[string, "it" | "en", string]> = [
       ["missing_engine_files", "it", "file del motore"],
