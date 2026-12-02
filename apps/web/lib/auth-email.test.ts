@@ -191,48 +191,80 @@ it("prevents an attacker from keeping the real owner refused via per-email send 
   expect(mock.send).toHaveBeenCalledTimes(11);
 });
 
-it("resolves clientAddress from forwarding headers only when MELLODIFAI_TRUSTED_PROXY is configured (T53 item 1)", () => {
+it("resolves clientAddress from forwarding headers only when MELLODIFAI_TRUSTED_PROXY is configured and keys IPv6 by /64 (T53 item 1)", () => {
   const forged = new Headers({
     "cf-connecting-ip": "198.51.100.1",
     "x-real-ip": "198.51.100.2",
     "x-forwarded-for": "198.51.100.3, 198.51.100.4",
   });
 
-  // Unset or unrecognized proxy config: ignore all forwarding headers and use socket address.
-  expect(clientAddress(forged, "::ffff:203.0.113.9", {})).toBe("203.0.113.9");
-  expect(
-    clientAddress(forged, "203.0.113.9", { MELLODIFAI_TRUSTED_PROXY: "bogus" }),
-  ).toBe("203.0.113.9");
-  expect(clientAddress(forged, undefined, {})).toBe("local");
+  // Unset or unrecognized proxy config: ignore all forwarding headers and share the "local" bucket.
+  expect(clientAddress(forged, {})).toBe("local");
+  expect(clientAddress(forged, { MELLODIFAI_TRUSTED_PROXY: "bogus" })).toBe(
+    "local",
+  );
 
-  // Configured trusted proxy trusts only its matching header and falls back to socket address.
+  // Configured trusted proxy trusts only its matching header and falls back to "local".
   expect(
-    clientAddress(forged, "127.0.0.1", {
+    clientAddress(forged, {
       MELLODIFAI_TRUSTED_PROXY: "cloudflare",
     }),
   ).toBe("198.51.100.1");
   expect(
-    clientAddress(new Headers({ "x-real-ip": "198.51.100.2" }), "127.0.0.1", {
+    clientAddress(new Headers({ "x-real-ip": "198.51.100.2" }), {
       MELLODIFAI_TRUSTED_PROXY: "cloudflare",
     }),
-  ).toBe("127.0.0.1");
+  ).toBe("local");
   expect(
-    clientAddress(forged, "127.0.0.1", {
+    clientAddress(forged, {
       MELLODIFAI_TRUSTED_PROXY: "x-real-ip",
     }),
   ).toBe("198.51.100.2");
   expect(
-    clientAddress(forged, "127.0.0.1", {
+    clientAddress(forged, {
       MELLODIFAI_TRUSTED_PROXY: "x-forwarded-for",
     }),
   ).toBe("198.51.100.4");
+
+  // IPv4-mapped IPv6 addresses unmap to IPv4.
+  expect(
+    clientAddress(new Headers({ "x-forwarded-for": "::ffff:203.0.113.9" }), {
+      MELLODIFAI_TRUSTED_PROXY: "x-forwarded-for",
+    }),
+  ).toBe("203.0.113.9");
+  expect(
+    clientAddress(new Headers({ "x-forwarded-for": "::ffff:cb00:7109" }), {
+      MELLODIFAI_TRUSTED_PROXY: "x-forwarded-for",
+    }),
+  ).toBe("203.0.113.9");
+
+  // IPv6 addresses in the same /64 share one bucket; a different /64 gets its own.
+  expect(
+    clientAddress(
+      new Headers({ "cf-connecting-ip": "2001:db8:abcd:0012::1" }),
+      { MELLODIFAI_TRUSTED_PROXY: "cloudflare" },
+    ),
+  ).toBe("2001:db8:abcd:12::/64");
+  expect(
+    clientAddress(
+      new Headers({
+        "cf-connecting-ip": "2001:0DB8:ABCD:12:ffff:ffff:ffff:ffff",
+      }),
+      { MELLODIFAI_TRUSTED_PROXY: "cloudflare" },
+    ),
+  ).toBe("2001:db8:abcd:12::/64");
+  expect(
+    clientAddress(new Headers({ "cf-connecting-ip": "2001:db8:abcd:13::1" }), {
+      MELLODIFAI_TRUSTED_PROXY: "cloudflare",
+    }),
+  ).toBe("2001:db8:abcd:13::/64");
 });
 
-it("ignores forged forwarding headers without trusted proxy config so one socket cannot exhaust the install cap (T53 item 1)", async () => {
+it("ignores forged forwarding headers without trusted proxy config so rotating headers share one local bucket (T53 item 1)", async () => {
   vi.stubEnv("SITE_URL", "https://app.mellodifai.com");
   vi.stubEnv("MELLODIFAI_TRUSTED_PROXY", "");
   let blocked = 0;
-  for (let i = 0; i < 300; i++) {
+  for (let i = 0; i < 30; i++) {
     mock.headers = new Headers({
       origin: "https://app.mellodifai.com",
       host: "app.mellodifai.com",
@@ -240,26 +272,12 @@ it("ignores forged forwarding headers without trusted proxy config so one socket
       "x-real-ip": `198.51.101.${(i % 250) + 1}`,
       "x-forwarded-for": `198.51.102.${(i % 250) + 1}`,
     });
-    const res = await sendSignInLink(`attacker-${i}@example.test`, "/create", {
-      socketAddress: "198.51.100.10",
-    });
+    const res = await sendSignInLink(`attacker-${i}@example.test`, "/create");
     if (!res.ok) blocked += 1;
   }
-  // All 300 requests key on socket address 198.51.100.10 and stop at 15/hour.
-  expect(blocked).toBe(285);
+  // All 30 requests fall into the single shared "local" bucket and stop at 15/hour.
+  expect(blocked).toBe(15);
   expect(mock.send).toHaveBeenCalledTimes(15);
-
-  // Another real client on a different socket address can still sign in.
-  mock.headers = new Headers({
-    origin: "https://app.mellodifai.com",
-    host: "app.mellodifai.com",
-  });
-  expect(
-    await sendSignInLink("real-user@example.test", "/create", {
-      socketAddress: "203.0.113.20",
-    }),
-  ).toEqual({ ok: true });
-  expect(mock.send).toHaveBeenCalledTimes(16);
 });
 
 it("limits one IP sending 30 random emails without blocking another IP when trusted proxy is configured (T53 item 1)", async () => {
@@ -275,9 +293,7 @@ it("limits one IP sending 30 random emails without blocking another IP when trus
       "x-real-ip": `198.51.101.${i + 1}`,
       "x-forwarded-for": `198.51.102.${i + 1}`,
     });
-    const res = await sendSignInLink(`random-${i}@example.test`, "/create", {
-      socketAddress: "127.0.0.1",
-    });
+    const res = await sendSignInLink(`random-${i}@example.test`, "/create");
     if (!res.ok) blockedFromAttacker += 1;
   }
   // Attacker IP is capped after 15 requests/hour before reaching Supabase.
@@ -290,12 +306,97 @@ it("limits one IP sending 30 random emails without blocking another IP when trus
     host: "app.mellodifai.com",
     "cf-connecting-ip": "203.0.113.20",
   });
-  expect(
-    await sendSignInLink("real-user@example.test", "/create", {
-      socketAddress: "127.0.0.1",
-    }),
-  ).toEqual({ ok: true });
+  expect(await sendSignInLink("real-user@example.test", "/create")).toEqual({
+    ok: true,
+  });
   expect(mock.send).toHaveBeenCalledTimes(16);
+});
+
+it("keys IPv6 clients by /64 prefix for both sends and code verification", async () => {
+  vi.stubEnv("SITE_URL", "https://app.mellodifai.com");
+  vi.stubEnv("MELLODIFAI_TRUSTED_PROXY", "x-forwarded-for");
+  const owner = "owner@example.test";
+
+  // Rotating host addresses within one /64 still hits the 15/hour per-IP send cap.
+  let blockedSends = 0;
+  for (let i = 1; i <= 20; i++) {
+    mock.headers = new Headers({
+      origin: "https://app.mellodifai.com",
+      host: "app.mellodifai.com",
+      "x-forwarded-for": `2001:db8:abcd:12::${i.toString(16)}`,
+    });
+    const res = await sendSignInLink(`user-${i}@example.test`, "/create");
+    if (!res.ok) blockedSends += 1;
+  }
+  expect(blockedSends).toBe(5);
+  expect(mock.send).toHaveBeenCalledTimes(15);
+
+  // Rotating host addresses within one /64 also shares the 5-attempt code bucket.
+  mock.verify.mockResolvedValue({ error: { message: "invalid" } });
+  let blockedCodes = 0;
+  for (let i = 1; i <= 8; i++) {
+    mock.headers = new Headers({
+      origin: "https://app.mellodifai.com",
+      host: "app.mellodifai.com",
+      "x-forwarded-for": `2001:db8:abcd:12:cafe::${i.toString(16)}`,
+    });
+    const res = await verifyEmailCode(owner, "000000", "/library");
+    if (res.code === "rate_limited") blockedCodes += 1;
+  }
+  expect(blockedCodes).toBe(3);
+  expect(mock.verify).toHaveBeenCalledTimes(5);
+
+  // A client on a different /64 is unaffected.
+  mock.headers = new Headers({
+    origin: "https://app.mellodifai.com",
+    host: "app.mellodifai.com",
+    "x-forwarded-for": "2001:db8:abcd:13::1",
+  });
+  expect(await sendSignInLink(owner, "/create")).toEqual({ ok: true });
+  expect(mock.send).toHaveBeenCalledTimes(16);
+});
+
+it("lets the configured owner skip the 300/hour install-wide send cap without revealing membership", async () => {
+  vi.stubEnv("SITE_URL", "https://app.mellodifai.com");
+  vi.stubEnv("MELLODIFAI_TRUSTED_PROXY", "x-forwarded-for");
+  vi.stubEnv("MELLODIFAI_OWNER_EMAIL", "owner@example.test");
+
+  // 20 distinct IPs send 15 requests each (300 total), exhausting the install-wide cap.
+  for (let ipIndex = 1; ipIndex <= 20; ipIndex++) {
+    mock.headers = new Headers({
+      origin: "https://app.mellodifai.com",
+      host: "app.mellodifai.com",
+      "x-forwarded-for": `198.51.100.${ipIndex}`,
+    });
+    for (let j = 0; j < 15; j++) {
+      expect(
+        await sendSignInLink(`flood-${ipIndex}-${j}@example.test`, "/create"),
+      ).toEqual({ ok: true });
+    }
+  }
+  expect(mock.send).toHaveBeenCalledTimes(300);
+
+  // A 21st IP sending to a non-owner address gets the same neutral answer without calling Supabase.
+  mock.headers = new Headers({
+    origin: "https://app.mellodifai.com",
+    host: "app.mellodifai.com",
+    "x-forwarded-for": "203.0.113.21",
+  });
+  expect(await sendSignInLink("other@example.test", "/create")).toEqual({
+    ok: true,
+  });
+  expect(mock.send).toHaveBeenCalledTimes(300);
+
+  // The install's configured owner still reaches Supabase immediately from their IP.
+  mock.headers = new Headers({
+    origin: "https://app.mellodifai.com",
+    host: "app.mellodifai.com",
+    "x-forwarded-for": "203.0.113.22",
+  });
+  expect(await sendSignInLink(" OWNER@EXAMPLE.TEST ", "/create")).toEqual({
+    ok: true,
+  });
+  expect(mock.send).toHaveBeenCalledTimes(301);
 });
 
 it("limits normalized emails to five send attempts per fifteen minutes", async () => {
@@ -416,6 +517,133 @@ it("counts failed code checks per client IP + email so wrong guesses from an att
     destination: "/library",
   });
   expect(mock.verify).toHaveBeenCalledTimes(6);
+});
+
+it("reserves code verification attempts before verifyOtp so 10 concurrent guesses only allow 5 through", async () => {
+  vi.stubEnv("SITE_URL", "https://app.mellodifai.com");
+  vi.stubEnv("MELLODIFAI_TRUSTED_PROXY", "x-forwarded-for");
+  mock.headers = new Headers({
+    origin: "https://app.mellodifai.com",
+    host: "app.mellodifai.com",
+    "x-forwarded-for": "198.51.100.50",
+  });
+
+  // Hold every verifyOtp call open until we explicitly release them so all 10
+  // requests overlap in flight before any verifyOtp promise settles.
+  let releaseVerify!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    releaseVerify = resolve;
+  });
+  mock.verify.mockImplementation(async () => {
+    await gate;
+    return { error: { message: "invalid" } };
+  });
+
+  const pending = Array.from({ length: 10 }, (_, index) =>
+    verifyEmailCode("race@example.test", String(100000 + index), "/library"),
+  );
+  // Let all 10 calls advance past headers() and reach either verifyOtp or rate_limited.
+  await Promise.resolve();
+  await Promise.resolve();
+  await Promise.resolve();
+  releaseVerify();
+
+  const results = await Promise.all(pending);
+  expect(mock.verify).toHaveBeenCalledTimes(5);
+  expect(results.filter((res) => res.code === "unauthorized")).toHaveLength(5);
+  expect(results.filter((res) => res.code === "rate_limited")).toHaveLength(5);
+});
+
+it("invalidates the active code after 10 failures across all IPs without blocking new sends", async () => {
+  vi.stubEnv("SITE_URL", "https://app.mellodifai.com");
+  vi.stubEnv("MELLODIFAI_TRUSTED_PROXY", "x-forwarded-for");
+  const owner = "owner@example.test";
+
+  // 10 distributed attacker IPs each submit 1 wrong code (never tripping the 5/IP cap).
+  mock.verify.mockResolvedValue({ error: { message: "invalid" } });
+  for (let i = 1; i <= 10; i++) {
+    mock.headers = new Headers({
+      origin: "https://app.mellodifai.com",
+      host: "app.mellodifai.com",
+      "x-forwarded-for": `198.51.100.${i}`,
+    });
+    expect(await verifyEmailCode(owner, "000000", "/library")).toMatchObject({
+      ok: false,
+      code: "unauthorized",
+    });
+  }
+  expect(mock.verify).toHaveBeenCalledTimes(10);
+
+  // Even from a fresh IP with the previously valid code, verification is rejected
+  // before reaching verifyOtp because the active code is invalidated.
+  mock.headers = new Headers({
+    origin: "https://app.mellodifai.com",
+    host: "app.mellodifai.com",
+    "x-forwarded-for": "203.0.113.20",
+  });
+  mock.verify.mockResolvedValue({ error: null });
+  expect(await verifyEmailCode(owner, "654321", "/library")).toMatchObject({
+    ok: false,
+    code: "unauthorized",
+  });
+  expect(mock.verify).toHaveBeenCalledTimes(10);
+
+  // A failed send (no fresh code issued by GoTrue) must not revive the invalidated code.
+  mock.send.mockResolvedValueOnce({
+    error: { status: 429, code: "over_email_send_rate_limit" },
+  });
+  expect(await sendSignInLink(owner, "/create")).toEqual({ ok: true });
+  expect(await verifyEmailCode(owner, "654321", "/library")).toMatchObject({
+    ok: false,
+    code: "unauthorized",
+  });
+  expect(mock.verify).toHaveBeenCalledTimes(10);
+
+  // Requesting a fresh code is never blocked and resets the counter so the owner can sign in.
+  mock.send.mockResolvedValueOnce({ error: null });
+  expect(await sendSignInLink(owner, "/create")).toEqual({ ok: true });
+  expect(await verifyEmailCode(owner, "654321", "/library")).toEqual({
+    ok: true,
+    destination: "/library",
+  });
+  expect(mock.verify).toHaveBeenCalledTimes(11);
+});
+
+it("caps concurrent guesses across distinct IPs to 10 verifyOtp calls per email", async () => {
+  vi.stubEnv("SITE_URL", "https://app.mellodifai.com");
+  vi.stubEnv("MELLODIFAI_TRUSTED_PROXY", "x-forwarded-for");
+
+  let releaseVerify!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    releaseVerify = resolve;
+  });
+  mock.verify.mockImplementation(async () => {
+    await gate;
+    return { error: { message: "invalid" } };
+  });
+
+  // Launch 15 concurrent guesses from 15 distinct IPs for the same email.
+  const pending: Promise<unknown>[] = [];
+  for (let i = 1; i <= 15; i++) {
+    const ip = `198.51.100.${i}`;
+    mock.headers = new Headers({
+      origin: "https://app.mellodifai.com",
+      host: "app.mellodifai.com",
+      "x-forwarded-for": ip,
+    });
+    const call = verifyEmailCode(
+      "distributed@example.test",
+      String(200000 + i),
+      "/library",
+    );
+    // Let headers() resolve before mutating mock.headers for the next IP.
+    await Promise.resolve();
+    pending.push(call);
+  }
+  releaseVerify();
+
+  await Promise.all(pending);
+  expect(mock.verify).toHaveBeenCalledTimes(10);
 });
 
 it("checks the signup flag on each call and leaves login existing-user-only", async () => {

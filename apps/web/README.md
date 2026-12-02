@@ -4,7 +4,7 @@ This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-
 
 Web environment variables: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
 and server-only `SUPABASE_INTERNAL_URL`, `SITE_URL`, `MDF_WEB_DATABASE_URL`,
-and optional `MELLODIFAI_TRUSTED_PROXY`.
+and optional `MELLODIFAI_TRUSTED_PROXY` and `MELLODIFAI_OWNER_EMAIL`.
 `SITE_URL` is `http://127.0.0.1:3001` for dev, `http://127.0.0.1:3210` for e2e/CI,
 and `https://app.mellodifai.com` for production. Local email callbacks must match
 that stack's `additional_redirect_urls`; remote callbacks always use `SITE_URL`.
@@ -21,24 +21,36 @@ rate limiting on sign-in requests. Choose the value for your topology:
   `edge-proxy` (trusts `cf-connecting-ip`).
 - `x-real-ip`: reverse proxy that overwrites `x-real-ip` (trusts `x-real-ip`).
 - Unset (or any other value): local development, direct e2e, and the Windows
-  desktop app (ignores all forwarding headers and uses the socket address).
+  desktop app, which bind only to loopback (`127.0.0.1`). Next.js App Router
+  routes do not expose the TCP socket address, so unset mode ignores all
+  forwarding headers and places requests in one shared `local` bucket.
 
 Whenever a proxy mode is set, Next must listen only behind that trusted proxy
 (for example bound to `127.0.0.1` and unreachable directly from clients);
 otherwise a direct client can forge the trusted header and choose its own bucket.
 
-Sign-in runs on the server with separate send and verification limits:
+Sign-in runs on the server with layered edge, send, and verification limits:
+- Edge proxy (`ops/edge-proxy.ts`) limit: 5 `POST` requests to `/login` (shared
+  with `/signup`) per client IP per 15 minutes, returning HTTP 429 with
+  `Retry-After` before requests reach Next.
 - Per-client IP hourly send limit: 15 sign-in link sends per hour per client IP
-  across all email addresses.
+  (IPv6 clients are keyed by `/64` prefix) across all email addresses.
 - Per-client IP and normalized email send limits: up to 5 sends per 15 minutes,
   plus a growing cooldown between sends after the initial free burst (2 sends on
   dev/desktop, 5 on prod/e2e; waits grow from 30 seconds up to 5 minutes and
   decay after 1 hour without sends). Keying both on client IP + email keeps one
   client from locking out or keeping another client refused for the same address.
 - Install-wide hourly send cap: `max(300, site email limit * 10)` sends per hour.
-- Six-digit code verification: 5 failed code checks per 15 minutes per client IP
-  + normalized email, separate from link sends, so wrong guesses from another IP
-  never lock out the real owner.
+  The configured owner address (`MELLODIFAI_OWNER_EMAIL`, passed automatically to
+  production `web` by `ops/services.ts`) skips the install-wide cap so distributed
+  IPs cannot lock the owner out; once full, non-owner sends are dropped silently
+  with the same neutral response.
+- Six-digit code verification: attempts are reserved before calling `verifyOtp`
+  so concurrent guesses cannot bypass the limit. Each client IP (IPv6 by `/64`)
+  + normalized email is limited to 5 failed code checks per 15 minutes, separate
+  from link sends, and a per-email counter across all IPs invalidates the active
+  code after 10 failures without blocking new sends (requesting a fresh code
+  resets it, so the owner is never locked out).
 The response on link sends is neutral whether the address is allowlisted or
 delivery fails. These limits are per Next process, matching the single-server M1
 topology.

@@ -1,4 +1,4 @@
-import { render } from "@testing-library/react";
+import { render, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { LocaleProvider } from "@/components/locale-provider";
 import { CreateLayout } from "./create-layout";
@@ -33,15 +33,9 @@ vi.mock("./feed/workspace-feed", () => ({
 import LibraryPage from "@/app/(studio)/(app)/library/page";
 
 function expectAccessibleH1(container: HTMLElement, name: string) {
-  // Query <h1> directly instead of getByRole("heading"), which walks every node
-  // and computes styles across the full CreateLayout tree under jsdom.
-  const headings = container.querySelectorAll("h1");
-  expect(headings).toHaveLength(1);
-  const heading = headings[0];
-  expect(heading).toHaveTextContent(name);
-  expect(heading).not.toHaveAttribute("aria-hidden", "true");
-  expect(heading).not.toHaveAttribute("hidden");
-  expect(heading.getAttribute("role")).toBeNull();
+  expect(
+    within(container).getByRole("heading", { level: 1, name }),
+  ).toBeInTheDocument();
 }
 
 it("/create exposes an accessible h1 heading", () => {

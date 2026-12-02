@@ -141,16 +141,18 @@ from the environment or `<runtime root>/config/ops.env` to select the owner.
 
 The web app uses `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`
 for browser reads, and server-only `SUPABASE_INTERNAL_URL`, `SITE_URL`,
-`MDF_WEB_DATABASE_URL`, and optional `MELLODIFAI_TRUSTED_PROXY`. Set
-`MELLODIFAI_TRUSTED_PROXY` to match the proxy topology in front of Next:
-`x-forwarded-for` in M1 production behind `ops/edge-proxy.ts` (set automatically
-by `ops/services.ts` for the `web` service, because `edge-proxy` overwrites
-`x-forwarded-for` with the real client IP), `cloudflare` when Cloudflare sends
-traffic directly to Next without `edge-proxy`, `x-real-ip` behind a proxy that
-sets `x-real-ip`, or unset in local dev, direct e2e, and the Windows desktop app
-(where forwarding headers are ignored and the socket address is used). Whenever
-a proxy mode is set, Next must listen only behind that trusted proxy (for
-example on `127.0.0.1`, unreachable directly from clients) so clients cannot
+`MDF_WEB_DATABASE_URL`, and optional `MELLODIFAI_TRUSTED_PROXY` and
+`MELLODIFAI_OWNER_EMAIL`. Set `MELLODIFAI_TRUSTED_PROXY` to match the proxy
+topology in front of Next: `x-forwarded-for` in M1 production behind
+`ops/edge-proxy.ts` (set automatically by `ops/services.ts` for the `web`
+service, because `edge-proxy` overwrites `x-forwarded-for` with the real client
+IP), `cloudflare` when Cloudflare sends traffic directly to Next without
+`edge-proxy`, `x-real-ip` behind a proxy that sets `x-real-ip`, or unset in
+local dev, direct e2e, and the Windows desktop app (which bind only to
+`127.0.0.1`; forwarding headers are ignored and all requests share one `local`
+bucket because Next.js App Router routes do not expose the TCP socket address).
+Whenever a proxy mode is set, Next must listen only behind that trusted proxy
+(for example on `127.0.0.1`, unreachable directly from clients) so clients cannot
 forge the trusted header. Production `SITE_URL` is `https://app.mellodifai.com`.
 Only configured stack origins are trusted sign-in targets. No service-role key
 belongs in Next. See [the web README](apps/web/README.md) for sign-in settings.

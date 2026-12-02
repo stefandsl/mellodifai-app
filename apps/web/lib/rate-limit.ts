@@ -34,9 +34,21 @@ const EMAIL_COOLDOWN_MAX_MS = 5 * 60_000;
 const EMAIL_COOLDOWN_DECAY_MS = 3_600_000;
 const emailCooldownHits = new Map<string, number[]>();
 
+// Per-email code verification attempts across all client IPs. Once an email reaches
+// MAX_EMAIL_CODE_FAILURES failed attempts against the active code, that code is
+// invalidated until a fresh code is issued (new sends are never blocked by this counter).
+// Retention matches GoTrue's 1-hour OTP expiry so an invalidated code never revives.
+export const MAX_EMAIL_CODE_FAILURES = 10;
+const EMAIL_CODE_FAILURE_WINDOW_MS = 3_600_000;
+const emailCodeFailures = new Map<
+  string,
+  { count: number; updatedAt: number }
+>();
+
 export function resetRateLimitsForTests(): void {
   for (const bucket of Object.values(limits)) bucket.hits.clear();
   emailCooldownHits.clear();
+  emailCodeFailures.clear();
 }
 
 function reclaimExpired(
@@ -90,6 +102,34 @@ export function recordRateLimit(key: string, kind: keyof typeof limits): void {
   hits.set(key, [...recent, now]);
 }
 
+export function reserveRateLimit(
+  key: string,
+  kind: keyof typeof limits,
+  maxOverride?: number,
+): { ok: true; release: () => void } | { ok: false; retryAfter: number } {
+  const result = checkRateLimit(key, kind, maxOverride);
+  if (!result.ok) return result;
+  const { windowMs, hits } = limits[kind];
+  const now = Date.now();
+  const recent = (hits.get(key) ?? []).filter((at) => now - at < windowMs);
+  recent.push(now);
+  hits.set(key, recent);
+  let released = false;
+  return {
+    ok: true,
+    release: () => {
+      if (released) return;
+      released = true;
+      const current = hits.get(key);
+      if (!current) return;
+      const index = current.lastIndexOf(now);
+      if (index === -1) return;
+      current.splice(index, 1);
+      if (current.length === 0) hits.delete(key);
+    },
+  };
+}
+
 export function rateLimit(
   key: string,
   kind: keyof typeof limits,
@@ -99,6 +139,38 @@ export function rateLimit(
   if (!result.ok) return result;
   recordRateLimit(key, kind);
   return { ok: true };
+}
+
+export function reserveEmailCodeAttempt(
+  email: string,
+  maxFailures = MAX_EMAIL_CODE_FAILURES,
+): { ok: true } | { ok: false } {
+  const now = Date.now();
+  const existing = emailCodeFailures.get(email);
+  if (existing && now - existing.updatedAt >= EMAIL_CODE_FAILURE_WINDOW_MS) {
+    emailCodeFailures.delete(email);
+  }
+  const current = emailCodeFailures.get(email);
+  if (!current && emailCodeFailures.size >= maxKeys) {
+    for (const [identity, entry] of emailCodeFailures) {
+      if (now - entry.updatedAt >= EMAIL_CODE_FAILURE_WINDOW_MS) {
+        emailCodeFailures.delete(identity);
+      }
+    }
+    if (emailCodeFailures.size >= maxKeys) {
+      return { ok: false };
+    }
+  }
+  const count = current?.count ?? 0;
+  if (count >= maxFailures) {
+    return { ok: false };
+  }
+  emailCodeFailures.set(email, { count: count + 1, updatedAt: now });
+  return { ok: true };
+}
+
+export function resetEmailCodeFailures(email: string): void {
+  emailCodeFailures.delete(email);
 }
 
 export function checkEmailSendCooldown(

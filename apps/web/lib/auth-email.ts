@@ -9,6 +9,9 @@ import {
   checkRateLimit,
   recordEmailSendCooldown,
   recordRateLimit,
+  reserveEmailCodeAttempt,
+  reserveRateLimit,
+  resetEmailCodeFailures,
 } from "@/lib/rate-limit";
 import {
   emailRedirect,
@@ -22,8 +25,10 @@ import { signupOpen } from "@/lib/signup-policy";
 import { createClient } from "@/lib/supabase/server";
 import { emailSentLimitForSite } from "../../../ops/lib/auth-origins";
 
+const emailSchema = z.string().trim().toLowerCase().email().max(254);
+
 const input = z.object({
-  email: z.string().trim().toLowerCase().email().max(254),
+  email: emailSchema,
   next: z.string().max(2048),
 });
 
@@ -32,10 +37,6 @@ export type TrustedProxyMode =
   | "cloudflare"
   | "x-real-ip"
   | "x-forwarded-for";
-
-export type AuthEmailRequestOptions = {
-  socketAddress?: string | null;
-};
 
 export function parseTrustedProxy(value: string | undefined): TrustedProxyMode {
   const normalized = value?.trim().toLowerCase();
@@ -48,13 +49,61 @@ export function parseTrustedProxy(value: string | undefined): TrustedProxyMode {
   return "none";
 }
 
+function expandIpv6Tokens(tokens: string[]): number[] {
+  const groups: number[] = [];
+  for (const token of tokens) {
+    if (token.includes(".")) {
+      const octets = token.split(".").map((part) => Number.parseInt(part, 10));
+      groups.push((octets[0] << 8) | octets[1], (octets[2] << 8) | octets[3]);
+    } else {
+      groups.push(Number.parseInt(token, 16));
+    }
+  }
+  return groups;
+}
+
+function normalizeIpv6Key(address: string): string | null {
+  let leftTokens: string[];
+  let rightTokens: string[];
+  if (address.includes("::")) {
+    const [leftRaw, rightRaw] = address.split("::");
+    leftTokens = leftRaw ? leftRaw.split(":") : [];
+    rightTokens = rightRaw ? rightRaw.split(":") : [];
+  } else {
+    leftTokens = address.split(":");
+    rightTokens = [];
+  }
+  const left = expandIpv6Tokens(leftTokens);
+  const right = expandIpv6Tokens(rightTokens);
+  const missing = 8 - left.length - right.length;
+  if (missing < 0) return null;
+  const groups = [...left, ...Array<number>(missing).fill(0), ...right];
+  if (groups.length !== 8) return null;
+  // Unmap IPv4-mapped IPv6 addresses (::ffff:0:0/96) to their IPv4 address.
+  if (
+    groups[0] === 0 &&
+    groups[1] === 0 &&
+    groups[2] === 0 &&
+    groups[3] === 0 &&
+    groups[4] === 0 &&
+    groups[5] === 0xffff
+  ) {
+    return `${groups[6] >> 8}.${groups[6] & 0xff}.${groups[7] >> 8}.${groups[7] & 0xff}`;
+  }
+  // Key IPv6 clients by their /64 prefix so rotating host identifiers stays in one bucket.
+  return `${groups
+    .slice(0, 4)
+    .map((group) => group.toString(16))
+    .join(":")}::/64`;
+}
+
 function normalizeAddress(value: string | null | undefined): string | null {
   const trimmed = value?.trim();
   if (!trimmed) return null;
-  const unmapped = trimmed.toLowerCase().startsWith("::ffff:")
-    ? trimmed.slice(7)
-    : trimmed;
-  return isIP(unmapped) ? unmapped.toLowerCase() : null;
+  const family = isIP(trimmed);
+  if (family === 4) return trimmed;
+  if (family === 6) return normalizeIpv6Key(trimmed.toLowerCase());
+  return null;
 }
 
 function rightmostForwardedAddress(headerValue: string | null): string | null {
@@ -71,10 +120,11 @@ function rightmostForwardedAddress(headerValue: string | null): string | null {
 }
 
 // Trust forwarding headers only when MELLODIFAI_TRUSTED_PROXY names the proxy in front.
-// Without a configured trusted proxy, ignore all forwarding headers and key on the socket address.
+// Next.js App Router routes do not expose the raw TCP socket address, so without a
+// configured trusted proxy (loopback-only local dev, direct e2e, and Windows desktop)
+// all forwarding headers are ignored and requests share one "local" bucket.
 export function clientAddress(
   requestHeaders: Headers,
-  socketAddress?: string | null,
   env: Record<string, string | undefined> = process.env,
 ): string {
   const mode = parseTrustedProxy(env.MELLODIFAI_TRUSTED_PROXY);
@@ -90,7 +140,14 @@ export function clientAddress(
     );
     if (forwarded) return forwarded;
   }
-  return normalizeAddress(socketAddress) ?? "local";
+  return "local";
+}
+
+function configuredOwnerEmail(
+  env: Record<string, string | undefined> = process.env,
+): string | null {
+  const parsed = emailSchema.safeParse(env.MELLODIFAI_OWNER_EMAIL ?? "");
+  return parsed.success ? parsed.data : null;
 }
 
 function clientEmailKey(clientIp: string, email: string): string {
@@ -100,15 +157,13 @@ function clientEmailKey(clientIp: string, email: string): string {
 export async function sendSignInLink(
   email: string,
   next: string,
-  options?: AuthEmailRequestOptions,
 ): Promise<ActionResult> {
-  return requestLink(email, next, false, options);
+  return requestLink(email, next, false);
 }
 
 export async function sendSignupLink(
   email: string,
   next: string,
-  options?: AuthEmailRequestOptions,
 ): Promise<ActionResult> {
   if (!signupOpen())
     return {
@@ -116,14 +171,13 @@ export async function sendSignupLink(
       code: "forbidden_scope",
       error: t(await getLocale(), "auth.notAllowed"),
     };
-  return requestLink(email, next, true, options);
+  return requestLink(email, next, true);
 }
 
 async function requestLink(
   email: string,
   next: string,
   shouldCreateUser: boolean,
-  options?: AuthEmailRequestOptions,
 ): Promise<ActionResult> {
   return remoteAction(
     {
@@ -139,7 +193,7 @@ async function requestLink(
           const requestHeaders = await headers();
           const env = signInEnvironment();
           siteUrl = env.siteUrl;
-          clientIp = clientAddress(requestHeaders, options?.socketAddress);
+          clientIp = clientAddress(requestHeaders);
           emailRedirectTo = emailRedirect(
             requestHeaders.get("origin") ??
               requestOrigin(requestHeaders, env.siteUrl),
@@ -179,23 +233,33 @@ async function requestLink(
             error: t(await getLocale(), "auth.rateLimited"),
           };
         }
-        if (!checkRateLimit(siteUrl, "signInHourly", installWideCap).ok) {
-          return {
-            ok: false,
-            code: "rate_limited",
-            error: t(await getLocale(), "auth.emailRateLimited"),
-          };
-        }
+        // Let the install's configured owner skip the install-wide hourly cap so
+        // distributed IPs exhausting 300/hour cannot lock the owner out. Drop
+        // non-owner sends silently with the same neutral { ok: true } response so
+        // the exemption cannot be probed as a response-based enumeration oracle.
+        const isOwnerEmail = email === configuredOwnerEmail();
+        const installCapAllowed =
+          isOwnerEmail ||
+          checkRateLimit(siteUrl, "signInHourly", installWideCap).ok;
         recordRateLimit(clientIp, "signInIpHourly");
         recordEmailSendCooldown(emailBucket);
         recordRateLimit(emailBucket, "signIn");
-        recordRateLimit(siteUrl, "signInHourly");
+        if (!installCapAllowed) {
+          return { ok: true };
+        }
+        if (!isOwnerEmail) {
+          recordRateLimit(siteUrl, "signInHourly");
+        }
         try {
           const db = await createClient();
-          await db.auth.signInWithOtp({
+          const sendResult = await db.auth.signInWithOtp({
             email,
             options: { shouldCreateUser, emailRedirectTo },
           });
+          // Only clear per-email code failures when GoTrue actually issued a fresh code.
+          if (!sendResult?.error) {
+            resetEmailCodeFailures(email);
+          }
         } catch {
           // Delivery, account refusals and upstream quotas must not reveal membership.
         }
@@ -210,26 +274,39 @@ export async function verifyEmailCode(
   email: string,
   code: string,
   next: string,
-  options?: AuthEmailRequestOptions,
 ): Promise<ActionResult & { destination?: string }> {
   let verifiedDestination: string | undefined;
   const result = await remoteAction(
     {
       unauthenticated: true,
       input: input.extend({ code: z.string().regex(/^\d{6}$/u) }),
-      // Count failed code checks per client IP + email inside run() so an attacker
-      // guessing codes from another IP can never lock out the real owner.
+      // Count code attempts per client IP + email and per email across all IPs
+      // inside run() before awaiting verifyOtp so parallel guesses cannot race
+      // the check and distributed guesses invalidate the active code without
+      // ever blocking the owner from requesting a fresh one.
       rateLimit: () => true,
       async run({ email, code, next }) {
         let destination: string;
         try {
           const requestHeaders = await headers();
-          const clientIp = clientAddress(
-            requestHeaders,
-            options?.socketAddress,
-          );
+          const clientIp = clientAddress(requestHeaders);
           const codeBucket = clientEmailKey(clientIp, email);
           if (!checkRateLimit(codeBucket, "signInCode").ok) {
+            return {
+              ok: false,
+              code: "rate_limited",
+              error: t(await getLocale(), "error.rate_limited"),
+            };
+          }
+          if (!reserveEmailCodeAttempt(email).ok) {
+            return {
+              ok: false,
+              code: "unauthorized",
+              error: t(await getLocale(), "auth.invalidCode"),
+            };
+          }
+          const codeReservation = reserveRateLimit(codeBucket, "signInCode");
+          if (!codeReservation.ok) {
             return {
               ok: false,
               code: "rate_limited",
@@ -244,13 +321,14 @@ export async function verifyEmailCode(
             type: "email",
           });
           if (error) {
-            recordRateLimit(codeBucket, "signInCode");
             return {
               ok: false,
               code: "unauthorized",
               error: t(await getLocale(), "auth.invalidCode"),
             };
           }
+          codeReservation.release();
+          resetEmailCodeFailures(email);
         } catch {
           return {
             ok: false,
