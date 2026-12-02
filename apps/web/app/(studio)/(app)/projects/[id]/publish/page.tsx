@@ -69,7 +69,7 @@ export default async function PublishPage({
   if (publishingOff())
     return (
       <StudioPage title={pt(lang, "title")} eyebrow={songTitle} actions={back}>
-        <PublishingOffNotice />
+        <PublishingOffNotice lang={lang} />
       </StudioPage>
     );
   const ctx = await sessionCtx().catch(() => null);

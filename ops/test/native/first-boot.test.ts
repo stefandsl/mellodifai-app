@@ -35,6 +35,17 @@ it("still refuses an unfinished first boot that left data behind", () => {
   expect(existsSync(witness(l).pending)).toBe(true);
 });
 
+it("refuses to start over when first boot finished once but the data folder is gone", () => {
+  const l = layout();
+  writeFileSync(witness(l).pending, "2026-12-01T14:06:00Z");
+  writeFileSync(witness(l).done, "2026-12-01T14:07:00Z");
+  expect(() => firstBootState(l)).toThrow(
+    /missing although first boot completed/,
+  );
+  expect(existsSync(witness(l).pending)).toBe(true);
+  expect(existsSync(witness(l).done)).toBe(true);
+});
+
 it("keeps the exit code and stderr of a diagnostic failure", () => {
   const message =
     "PostgreSQL initdb failed (0xC0000135): could not find postgres password file";

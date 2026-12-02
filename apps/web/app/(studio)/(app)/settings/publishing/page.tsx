@@ -33,7 +33,7 @@ export default async function PublishingSettingsPage() {
   if (publishingOff())
     return (
       <StudioPage title={pt(lang, "settings")} actions={back}>
-        <PublishingOffNotice />
+        <PublishingOffNotice lang={lang} />
       </StudioPage>
     );
   if (!result?.ok || "committed" in result)

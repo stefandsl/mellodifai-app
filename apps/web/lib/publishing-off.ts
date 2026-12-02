@@ -4,7 +4,13 @@
 // or confirm a publication are refused and the Pubblica pages say why. Vetoes, cancels and
 // rule deletions stay allowed: they only take publishing away.
 export const PUBLISHING_OFF_MESSAGE =
-  "La pubblicazione e' spenta su questa installazione di MellodifAI: usa il tuo motore e le tue credenziali YouTube (MELLODIFAI_ENGINE_ROOT e MELLODIFAI_PUBLISHING=on in Le tue chiavi), poi riavvia MellodifAI.";
+  "La pubblicazione su YouTube è disattivata su questa installazione. Per attivarla, configura il tuo motore e il tuo account YouTube in Le tue chiavi, poi riavvia MellodifAI.";
+
+export function publishingOffMessage(lang: "it" | "en"): string {
+  return lang === "it"
+    ? PUBLISHING_OFF_MESSAGE
+    : "YouTube publishing is turned off on this installation. To turn it on, set up your engine and YouTube account in Your keys, then restart MellodifAI.";
+}
 
 export const PUBLISHING_OPS: ReadonlySet<string> = new Set([
   "publish_plan",

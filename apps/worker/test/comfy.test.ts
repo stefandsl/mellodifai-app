@@ -23,6 +23,7 @@ import {
 } from "../src/comfy/supervisor.js";
 import { InMemoryDb } from "../src/db.js";
 import { startLocalEngines } from "../src/main.js";
+import { providerKeyAvailability } from "../src/providers/paid.js";
 import { type FakeComfy, fakeComfy } from "./fake-comfy.js";
 
 const roots: string[] = [];
@@ -129,6 +130,24 @@ describe("engine availability from files", () => {
     expect(db.workers).toEqual([
       { id: "worker-1", engines: await check.mock.results[0]?.value },
     ]);
+  });
+
+  it("publishes boolean provider key availability without ever exposing key values", async () => {
+    const db = new InMemoryDb();
+    const flags = providerKeyAvailability(
+      { OPENROUTER_API_KEY: "sk-or-secret-value", KIE_API_KEY: "" },
+      false,
+    );
+    expect(flags).toEqual({ openrouter: true, kie: false });
+    expect(JSON.stringify(flags)).not.toContain("sk-or-secret-value");
+    await publishEngines(db, "worker-1", async () => ({}), flags);
+    expect(db.workers).toEqual([
+      { id: "worker-1", engines: { keys: { openrouter: true, kie: false } } },
+    ]);
+    expect(providerKeyAvailability({}, true)).toEqual({
+      openrouter: true,
+      kie: true,
+    });
   });
 });
 

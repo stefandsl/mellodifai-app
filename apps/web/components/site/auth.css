@@ -72,6 +72,31 @@ body {
   text-decoration: underline;
   justify-self: start;
 }
+.auth-desktop-fallback {
+  display: grid;
+  gap: var(--spacing-3);
+  padding: var(--spacing-4);
+  border-radius: var(--spacing-3);
+  border: var(--site-pixel) solid var(--auth-ring);
+  background: var(--auth-panel);
+  color: var(--auth-ink);
+}
+.auth-desktop-title {
+  font-weight: 600;
+}
+.auth-desktop-retry {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--auth-button-height);
+  padding: var(--spacing-2) var(--spacing-3);
+  border-radius: var(--spacing-3);
+  border: var(--site-pixel) solid var(--auth-highlight);
+  background: var(--auth-accent);
+  color: var(--auth-ink);
+  text-decoration: none;
+  font-weight: 500;
+}
 .auth-links {
   display: flex;
   flex-wrap: wrap;
@@ -112,7 +137,9 @@ body {
   height: var(--auth-center);
 }
 .auth-composer {
+  box-sizing: border-box;
   width: min(var(--auth-composer), 90%);
+  max-inline-size: 100%;
   padding: var(--spacing-5);
   border-radius: var(--spacing-4);
   background: var(--auth-panel);
@@ -121,6 +148,8 @@ body {
 .auth-composer p {
   margin: 0;
   min-height: var(--auth-prompt-height);
+  min-inline-size: 0;
+  overflow-wrap: break-word;
   line-height: 1.4;
 }
 .auth-chips {

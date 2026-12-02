@@ -7,7 +7,6 @@ import {
   createWriteStream,
   existsSync,
   mkdirSync,
-  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -21,7 +20,6 @@ import { createClient } from "@supabase/supabase-js";
 import { addUser } from "./add-user.js";
 import {
   API_URL,
-  appWindowArgs,
   type BackupKind,
   backupBytesNeeded,
   backupFolder,
@@ -31,13 +29,15 @@ import {
   desktopBaseEnv,
   desktopBuildSteps,
   desktopPaths,
+  desktopWebEnvFlags,
   engineSettings,
   folderBytes,
   freeBytes,
   isAppWindowProcess,
-  isBackupFolder,
   isDesktopProcess,
+  launchDesktopSignIn,
   listeningPorts,
+  listRestorableBackups,
   MSG,
   nativeInstallMessage,
   parseEnvFile,
@@ -46,7 +46,6 @@ import {
   SIGN_IN_WAIT_MS,
   SITE_URL,
   signInBeacon,
-  signInLaunch,
   stopEverything,
   validOwnerEmail,
   WEB_HOST,
@@ -85,7 +84,7 @@ const say = (line: string) => {
   log(line);
   console.log(line);
 };
-const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
+const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
 type Reply = { code: number; stdout: string; stderr: string };
 /** Every child process has a deadline. */
@@ -259,13 +258,17 @@ function baseEnv(): NodeJS.ProcessEnv {
   return desktopBaseEnv(process.env, P.root);
 }
 
-/** The engine folder and publishing switch, from the owner's keys file (engineSettings). */
-function engine() {
-  const keys = existsSync(P.workerKeys)
+function readWorkerKeys(): Record<string, string> {
+  return existsSync(P.workerKeys)
     ? parseEnvFile(readFileSync(P.workerKeys, "utf8"))
     : {};
-  const settings = engineSettings(keys, P.root);
-  mkdirSync(settings.MELLODIFAI_ENGINE_ROOT, { recursive: true });
+}
+
+/** The engine folder and publishing switch, from the owner's keys file (engineSettings). */
+function engine() {
+  const settings = engineSettings(readWorkerKeys(), app);
+  if (!existsSync(settings.MELLODIFAI_ENGINE_ROOT))
+    mkdirSync(settings.MELLODIFAI_ENGINE_ROOT, { recursive: true });
   return settings;
 }
 
@@ -274,6 +277,7 @@ function webEnv(): NodeJS.ProcessEnv {
     ...baseEnv(),
     ...readEnv(P.webEnv),
     NODE_ENV: "production",
+    ...desktopWebEnvFlags(readWorkerKeys()),
     // The Pubblica pages and ops say publishing is off (apps/web/lib/publishing-off.ts).
     MDF_PUBLISHING: engine().WORKER_PUBLISHING,
   };
@@ -424,6 +428,8 @@ async function start() {
   requireInstall();
   for (const dir of [P.logs, P.run, P.backups, P.config])
     mkdirSync(dir, { recursive: true });
+  // Remove any leftover private sign-in page from a previous session.
+  rmSync(SIGN_IN_PAGE, { force: true });
   try {
     await oneAtATime(
       join(P.run, "start.lease"),
@@ -465,52 +471,39 @@ function edgeExe(): string | null {
 const SIGN_IN_PAGE = join(P.run, "sign-in.html");
 
 async function openBrowser() {
-  let link: string | null = null;
-  if (existsSync(P.owner)) {
-    const { email } = JSON.parse(readFileSync(P.owner, "utf8")) as {
-      email: string;
-    };
-    const secrets = await loadStackSecrets("desktop");
-    const admin = createClient(API_URL, secrets.service, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    }).auth.admin;
-    try {
-      link = await signInLink(admin, email, SITE_URL);
-    } catch {
-      log("sign-in link failed; opening the login page");
-    }
-  }
   say(MSG.opening);
-  const edge = edgeExe();
-  if (!edge) {
-    // No Edge: the owner's default browser gets the login page, never the one-time link.
-    spawn("rundll32.exe", ["url.dll,FileProtocolHandler", SITE_URL], {
-      detached: true,
-      stdio: "ignore",
-    }).unref();
-    return;
-  }
-  mkdirSync(P.browser, { recursive: true });
-  let args = appWindowArgs(SITE_URL, P.browser);
-  // The page reports when the window has read it; it is deleted then, or after 60 seconds.
-  const beacon = link
-    ? await signInBeacon(SIGN_IN_WAIT_MS).catch((error: unknown) => {
-        log(`sign-in check: ${String(error)}`);
-        return null;
-      })
-    : null;
-  if (link && beacon) {
-    // The link travels in a private page, never on Edge's command line (any program reads it).
-    const launch = signInLaunch(link, SIGN_IN_PAGE, P.browser, beacon.url);
-    await writePrivate(SIGN_IN_PAGE, launch.html);
-    args = launch.args;
-  }
-  spawn(edge, args, { detached: true, stdio: "ignore" }).unref();
-  if (beacon) {
-    const loaded = await beacon.loaded;
-    log(loaded ? "sign-in page loaded" : "sign-in page not loaded within 60 s");
-    rmSync(SIGN_IN_PAGE, { force: true });
-  }
+  await launchDesktopSignIn({
+    siteUrl: SITE_URL,
+    browserDir: P.browser,
+    signInPagePath: SIGN_IN_PAGE,
+    edgeExe: edgeExe(),
+    ownerExists: existsSync(P.owner),
+    createLink: async () => {
+      const { email } = JSON.parse(readFileSync(P.owner, "utf8")) as {
+        email: string;
+      };
+      const secrets = await loadStackSecrets("desktop");
+      const admin = createClient(API_URL, secrets.service, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      }).auth.admin;
+      try {
+        return await signInLink(admin, email, SITE_URL);
+      } catch {
+        // If the owner account was not seeded yet (e.g. direct `open`), ensure it once and retry.
+        await ensureOwner();
+        return await signInLink(admin, email, SITE_URL);
+      }
+    },
+    startBeacon: (timeoutMs) => signInBeacon(timeoutMs),
+    writePrivateFile: (path, content) => writePrivate(path, content),
+    removeFile: (path) => rmSync(path, { force: true }),
+    ensureBrowserDir: (path) => mkdirSync(path, { recursive: true }),
+    spawnBrowser: (command, args) => {
+      spawn(command, args, { detached: true, stdio: "ignore" }).unref();
+    },
+    log,
+    waitMs: SIGN_IN_WAIT_MS,
+  });
 }
 
 // ---- commands ----
@@ -631,15 +624,7 @@ async function backup(kind: BackupKind = "desktop"): Promise<string> {
 }
 
 function backups(): string[] {
-  if (!existsSync(P.backups)) return [];
-  return readdirSync(P.backups)
-    .filter(
-      (name) =>
-        isBackupFolder(name) &&
-        existsSync(join(P.backups, name, "manifest.json")),
-    )
-    .sort()
-    .reverse();
+  return listRestorableBackups(P.backups);
 }
 
 async function restore(args: string[]) {
@@ -663,7 +648,7 @@ async function restore(args: string[]) {
     if (!existsSync(join(dir, "manifest.json")))
       fail("Cartella di backup non valida.");
     console.log(
-      `Ripristino ${dir}.\nTutto quello che hai creato dopo quel backup viene sostituito (prima salvo comunque lo stato attuale).`,
+      `Ripristino ${dir}.\nTutto quello che hai creato dopo quel backup viene sostituito (prima salvo comunque una copia di sicurezza in ${P.backups}).`,
     );
     const answer = args.includes("--yes")
       ? "SI"
@@ -675,16 +660,27 @@ async function restore(args: string[]) {
   }
   await killDesktop("worker");
   await killDesktop("web");
+  mkdirSync(P.backups, { recursive: true });
+  const safetyDir = backupFolder(P.backups, new Date(), "before-restore");
   say("Ripristino database e file...");
-  // Saves the current state first and puts it back by itself if anything fails.
+  // Saves the current state first as a normal backup entry in data\backups and puts it back
+  // by itself if anything fails.
   try {
-    await nativeBackup(["restore", "--env", "desktop", dir as string]);
+    await nativeBackup([
+      "restore",
+      "--env",
+      "desktop",
+      dir as string,
+      "--safety-dir",
+      safetyDir,
+    ]);
   } catch (error) {
     log(`restore: ${(error as Error).message}`);
     fail(
       "Ripristino non riuscito: i tuoi dati di prima sono stati rimessi a posto.",
     );
   }
+  say(MSG.restoreSafety(safetyDir));
   await start();
   say(MSG.restoreDone);
 }

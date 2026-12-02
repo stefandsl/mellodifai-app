@@ -14,11 +14,25 @@ import { isRemote } from "@/lib/remote";
 import { remoteAction } from "@/lib/run-action";
 import { signupOpen } from "@/lib/signup-policy";
 import { createClient } from "@/lib/supabase/server";
+import { emailSentLimitForSite } from "../../../ops/lib/auth-origins";
 
 const input = z.object({
   email: z.string().trim().toLowerCase().email().max(254),
   next: z.string().max(2048),
 });
+
+function clientAddress(requestHeaders: Headers): string {
+  const cfIp = requestHeaders.get("cf-connecting-ip")?.trim();
+  if (cfIp) return cfIp.toLowerCase();
+  const realIp = requestHeaders.get("x-real-ip")?.trim();
+  if (realIp) return realIp.toLowerCase();
+  const forwarded = requestHeaders
+    .get("x-forwarded-for")
+    ?.split(",")[0]
+    ?.trim();
+  if (forwarded) return forwarded.toLowerCase();
+  return "local";
+}
 
 export async function sendSignInLink(
   email: string,
@@ -52,9 +66,13 @@ async function requestLink(
       rateLimit: ({ email }) => rateLimit(email, "signIn").ok,
       async run({ email, next }) {
         let emailRedirectTo: string;
+        let siteUrl: string;
+        let clientIp: string;
         try {
           const requestHeaders = await headers();
           const env = signInEnvironment();
+          siteUrl = env.siteUrl;
+          clientIp = clientAddress(requestHeaders);
           emailRedirectTo = emailRedirect(
             requestHeaders.get("origin") ??
               requestOrigin(requestHeaders, env.siteUrl),
@@ -67,6 +85,23 @@ async function requestLink(
             ok: false,
             code: "validation",
             error: t(await getLocale(), "error.validation"),
+          };
+        }
+        // Limit per client IP and per normalized email before Supabase so known and unknown
+        // emails always get the same answer and one visitor cannot lock out other clients.
+        // Keep the install-wide cap high enough that only a distributed attack reaches it.
+        const siteLimit = emailSentLimitForSite(siteUrl);
+        const perEmailHourly = Math.min(8, siteLimit);
+        const installWideCap = Math.max(300, siteLimit * 10);
+        if (
+          !rateLimit(clientIp, "signInIpHourly").ok ||
+          !rateLimit(email, "signInEmailHourly", perEmailHourly).ok ||
+          !rateLimit(siteUrl, "signInHourly", installWideCap).ok
+        ) {
+          return {
+            ok: false,
+            code: "rate_limited",
+            error: t(await getLocale(), "auth.emailRateLimited"),
           };
         }
         try {
