@@ -255,6 +255,7 @@ const it = {
   "player.idle": "Scegli una canzone da ascoltare",
   "player.loadFailed":
     "Questo audio non si carica. Ricarica la pagina e riprova.",
+  "player.pressPlay": "Premi Riproduci per avviare l'audio.",
   "credits.title": "Crediti",
   "credits.kie": "Saldo kie",
   "credits.songs": "canzoni ancora possibili (12 crediti l'una)",
@@ -1412,6 +1413,7 @@ const en: Record<StudioKey, string> = {
   "player.idle": "Pick a song to listen to",
   "player.loadFailed":
     "This audio will not load. Reload the page and try again.",
+  "player.pressPlay": "Press play to start the audio.",
   "credits.title": "Credits",
   "credits.kie": "kie balance",
   "credits.songs": "songs still possible (12 credits each)",

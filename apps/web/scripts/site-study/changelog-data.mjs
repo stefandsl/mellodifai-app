@@ -285,6 +285,7 @@ function defaultRunGit(args, cwd) {
     cwd,
     encoding: "utf8",
     timeout: 30_000,
+    windowsHide: true,
     stdio: ["ignore", "pipe", "pipe"],
   });
 }

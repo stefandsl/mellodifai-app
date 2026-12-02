@@ -11,6 +11,7 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { expect, it } from "vitest";
 import { prepareE2EServer } from "../e2e-server.js";
+
 import { createGitHistory } from "./git-history.js";
 import { testTempBase } from "./temp-base.js";
 
@@ -83,11 +84,16 @@ it("writes content/changelog/tags.json from live git tags when copying a git rep
     };
     expect(snapshot.tags.map((t) => t.tag)).toEqual(["v2.0.0-new", "v1.0.0"]);
 
-    const copied = pathToFileURL(
-      join(target, "apps/web/scripts/site-study/changelog-data.mjs"),
-    );
-    const { loadChangelogEntries } = await import(copied.href);
-    const entries: Array<{ tag: string }> = loadChangelogEntries();
+    const { loadChangelogEntries } = (await import(
+      pathToFileURL(
+        join(target, "apps/web/scripts/site-study/changelog-data.mjs"),
+      ).href
+    )) as {
+      loadChangelogEntries: (options: {
+        repoRoot: string;
+      }) => Array<{ tag: string }>;
+    };
+    const entries = loadChangelogEntries({ repoRoot: target });
     expect(entries.map((e) => e.tag)).toEqual(["v2.0.0-new", "v1.0.0"]);
   } finally {
     rmSync(fixture, { recursive: true, force: true });

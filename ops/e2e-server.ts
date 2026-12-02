@@ -46,9 +46,14 @@ export async function prepareE2EServer(
     "changelog-data.mjs",
   );
   if (existsSync(join(source, ".git")) && existsSync(changelogDataScript)) {
-    const { writeTagSnapshot } = await import(
+    const { writeTagSnapshot } = (await import(
       pathToFileURL(changelogDataScript).href
-    );
+    )) as {
+      writeTagSnapshot: (options: {
+        repoRoot: string;
+        outPath: string;
+      }) => void;
+    };
     writeTagSnapshot({
       repoRoot: source,
       outPath: join(target, "content", "changelog", "tags.json"),
@@ -134,10 +139,8 @@ if (
   process.argv[1] &&
   resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
-  try {
-    await main();
-  } catch (error) {
+  main().catch((error: unknown) => {
     console.error(error instanceof Error ? error.message : "E2E server failed");
     process.exitCode = 1;
-  }
+  });
 }
