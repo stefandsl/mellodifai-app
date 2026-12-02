@@ -113,3 +113,47 @@ for (const path of ["/login", "/signup"]) {
     });
   }
 }
+
+for (const path of ["/login", "/signup"]) {
+  for (const width of [320, 390, 1440]) {
+    test(`${path} at ${width} never cuts demo words mid-word or clips the demo card`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      const now = Date.UTC(2026, 10, 29, 12);
+      await page.clock.install({ time: now });
+      await page.clock.pauseAt(now + 60_000);
+      await page.goto(path);
+      const chip = page.locator("[data-demo-prompt]").first();
+      const prompt = await promptFor(chip);
+      const allowed = new Set<string>([""]);
+      for (const match of prompt.matchAll(/\S+/gu)) {
+        allowed.add(prompt.slice(0, (match.index ?? 0) + match[0].length));
+      }
+      const typed = page.locator("[data-typing]");
+      for (let elapsed = 0; elapsed <= prompt.length * 42; elapsed += 126) {
+        const text = (await typed.textContent()) ?? "";
+        expect(allowed.has(text)).toBe(true);
+        await page.clock.runFor(126);
+      }
+      await expect(typed).toHaveText(prompt);
+      const overflow = await page.evaluate(() => {
+        const composer = document.querySelector(".auth-composer");
+        const p = document.querySelector("[data-typing]");
+        if (!composer || !p) return { missing: true };
+        return {
+          missing: false,
+          docOverflow: document.documentElement.scrollWidth > window.innerWidth,
+          composerOverflowX: composer.scrollWidth > composer.clientWidth,
+          pOverflowX: p.scrollWidth > p.clientWidth,
+        };
+      });
+      expect(overflow).toEqual({
+        missing: false,
+        docOverflow: false,
+        composerOverflowX: false,
+        pOverflowX: false,
+      });
+    });
+  }
+}

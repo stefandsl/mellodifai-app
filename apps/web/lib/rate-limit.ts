@@ -9,6 +9,21 @@ const limits = {
     hits: new Map<string, number[]>(),
   },
   signIn: { max: 5, windowMs: 15 * 60_000, hits: new Map<string, number[]>() },
+  signInEmailHourly: {
+    max: 8,
+    windowMs: 3_600_000,
+    hits: new Map<string, number[]>(),
+  },
+  signInIpHourly: {
+    max: 15,
+    windowMs: 3_600_000,
+    hits: new Map<string, number[]>(),
+  },
+  signInHourly: {
+    max: 300,
+    windowMs: 3_600_000,
+    hits: new Map<string, number[]>(),
+  },
   signInCode: {
     max: 5,
     windowMs: 15 * 60_000,
@@ -16,11 +31,17 @@ const limits = {
   },
 };
 
+export function resetRateLimitsForTests(): void {
+  for (const bucket of Object.values(limits)) bucket.hits.clear();
+}
+
 export function rateLimit(
   key: string,
   kind: keyof typeof limits,
+  maxOverride?: number,
 ): { ok: true } | { ok: false; retryAfter: number } {
-  const { max, windowMs, hits } = limits[kind];
+  const { max: defaultMax, windowMs, hits } = limits[kind];
+  const max = maxOverride ?? defaultMax;
   const now = Date.now();
   // Reclaim expired identities before admitting new ones at capacity. Never
   // evict an active identity, since that would reset its rate limit.

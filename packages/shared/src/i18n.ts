@@ -49,6 +49,16 @@ export type DictKey =
   | "auth.sent"
   | "auth.unavailable"
   | "auth.rateLimited"
+  | "auth.emailRateLimited"
+  | "auth.desktopSubtitle"
+  | "auth.desktopAction"
+  | "auth.desktopHint"
+  | "auth.desktopRetry"
+  | "auth.desktopLinkFailedTitle"
+  | "auth.desktopLinkFailedHint"
+  | "auth.desktopNoOwnerTitle"
+  | "auth.desktopNoOwnerHint"
+  | "auth.desktopLocalInbox"
   | "action.approveGeneration"
   | "auth.notAllowed"
   | "project.create"
@@ -310,7 +320,23 @@ export const DICTIONARY: Record<"it" | "en", Record<DictKey, string>> = {
     "resolve.uploaded": "Caricato, ID video ...",
     "auth.unavailable":
       "Servizio temporaneamente non disponibile. Riprova tra poco.",
-    "auth.rateLimited": "Troppi tentativi, riprova tra qualche minuto",
+    "auth.rateLimited":
+      "Hai richiesto troppi codici di accesso. Riprova tra qualche minuto.",
+    "auth.emailRateLimited":
+      "Hai richiesto troppi codici di accesso. Riprova tra un'ora.",
+    "auth.desktopSubtitle": "Accesso locale su questo PC, senza password.",
+    "auth.desktopAction": "Apri MellodifAI dal desktop",
+    "auth.desktopHint":
+      "Apri il collegamento MellodifAI sul desktop o nel menu Start per entrare subito con un nuovo link di accesso monouso.",
+    "auth.desktopRetry": "Ho già aperto il link, entra nello studio",
+    "auth.desktopLinkFailedTitle": "Link di accesso automatico non riuscito",
+    "auth.desktopLinkFailedHint":
+      "Il servizio di accesso locale non è riuscito a creare il link monouso. Usa «Ferma MellodifAI» nel menu Start, poi riapri MellodifAI. Se il database è acceso, qui sotto puoi comunque entrare con il codice a 6 cifre dalla casella locale.",
+    "auth.desktopNoOwnerTitle": "Manca l'account locale su questo PC",
+    "auth.desktopNoOwnerHint":
+      "Non trovo il file del tuo account in questa installazione. Esegui di nuovo il programma di installazione di MellodifAI: i tuoi dati restano al sicuro.",
+    "auth.desktopLocalInbox":
+      "Dopo aver richiesto il codice, leggilo nella casella locale di questo PC:",
     "auth.code": "Codice a 6 cifre",
     "auth.verifyCode": "Accedi con il codice",
     "action.approveGeneration": "Approva e genera la canzone: 12 crediti kie",
@@ -484,7 +510,23 @@ export const DICTIONARY: Record<"it" | "en", Record<DictKey, string>> = {
     "resolve.uploaded": "Uploaded, video id ...",
     "auth.unavailable":
       "Service temporarily unavailable. Please try again shortly.",
-    "auth.rateLimited": "Too many attempts, please try again in a few minutes",
+    "auth.rateLimited":
+      "Too many sign-in codes were requested. Try again in a few minutes.",
+    "auth.emailRateLimited":
+      "Too many sign-in codes were requested. Try again in an hour.",
+    "auth.desktopSubtitle": "Local passwordless sign-in on this PC.",
+    "auth.desktopAction": "Open MellodifAI from the desktop",
+    "auth.desktopHint":
+      "Open the MellodifAI shortcut on your desktop or Start menu for a fresh one-time sign-in link.",
+    "auth.desktopRetry": "I opened the link, enter the studio",
+    "auth.desktopLinkFailedTitle": "Automatic sign-in link failed",
+    "auth.desktopLinkFailedHint":
+      "The local sign-in service could not create a one-time link. Use 'Ferma MellodifAI' in the Start menu, then reopen MellodifAI. If the database is running, you can also sign in below with a 6-digit code from the local inbox.",
+    "auth.desktopNoOwnerTitle": "Local account missing on this PC",
+    "auth.desktopNoOwnerHint":
+      "The account file for this installation was not found. Re-run the MellodifAI installer: your data will be kept.",
+    "auth.desktopLocalInbox":
+      "After requesting a code, read it in this PC's local inbox:",
     "auth.code": "6-digit code",
     "auth.verifyCode": "Sign in with code",
     "action.approveGeneration": "Approve and generate song: 12 kie credits",

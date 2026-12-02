@@ -3,6 +3,7 @@ import { SettingsPanel } from "@/components/studio/settings-panel";
 import { StudioPage } from "@/components/studio/studio-shell";
 import { requireProfile } from "@/lib/auth";
 import { getLocale } from "@/lib/locale";
+import { isDesktopApp } from "@/lib/provider-keys";
 import { isRemote } from "@/lib/remote";
 import { st } from "@/lib/studio/i18n";
 
@@ -12,11 +13,13 @@ export default async function SettingsPage() {
     getLocale(),
     headers(),
   ]);
+  const isAdmin = profile.role === "admin";
   return (
     <StudioPage title={st(lang, "settings.title")}>
       <SettingsPanel
         email={user.email ?? ""}
-        canManageAgents={profile.role === "admin" && !isRemote(requestHeaders)}
+        canManageAgents={isAdmin && !isRemote(requestHeaders)}
+        showDesktopKeys={isDesktopApp() && isAdmin}
       />
     </StudioPage>
   );

@@ -27,16 +27,18 @@ export default async function LibraryPage({
         />
       </div>
     );
+  const heading = st(
+    lang,
+    trash ? "nav.trash" : videos ? "nav.videos" : "nav.library",
+  );
   return (
     <div className="mx-auto h-full max-w-6xl">
+      <h1 className="sr-only">{heading}</h1>
       <WorkspaceFeed
         key={trash ? "trash" : videos ? "videos" : "all"}
         clips={await loadClips(supabase, 500, { trash })}
         initialFilters={videos ? ["video"] : []}
-        heading={st(
-          lang,
-          trash ? "nav.trash" : videos ? "nav.videos" : "nav.library",
-        )}
+        heading={heading}
         trash={trash}
         trashLink
       />

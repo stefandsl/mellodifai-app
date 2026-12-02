@@ -101,7 +101,7 @@ export function AuthSplit({
           <SiteHeading level={1} id="auth-title">
             {TITLES[lang][login ? "login" : "signup"]}
           </SiteHeading>
-          <SiteText as="p" color="inherit">
+          <SiteText as="p" color="inherit" data-auth-subtitle>
             {closed
               ? it
                 ? "Le registrazioni sono chiuse. Se hai già un account, puoi accedere."

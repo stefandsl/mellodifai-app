@@ -1,28 +1,42 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-
+import { fakeDb } from "@/test/fake-supabase";
 import { useWorkerState, WorkerProvider } from "./worker-state";
 
-vi.mock("@/lib/supabase/browser", () => ({
-  createClient: () => ({
-    from: () => {
-      // The refresh after mount never resolves here: only the first render is under test.
-      const chain = {
-        select: () => chain,
-        order: () => chain,
-        limit: () => chain,
-        maybeSingle: () => new Promise(() => {}),
-      };
-      return chain;
-    },
-  }),
+const mock = vi.hoisted(() => ({
+  client: null as unknown,
 }));
 
-afterEach(() => vi.useRealTimers());
+vi.mock("@/lib/supabase/browser", () => ({
+  createClient: () =>
+    mock.client ?? {
+      from: () => {
+        // The refresh after mount never resolves here: only the first render is under test.
+        const chain = {
+          select: () => chain,
+          order: () => chain,
+          limit: () => chain,
+          maybeSingle: () => new Promise(() => {}),
+        };
+        return chain;
+      },
+    },
+}));
+
+afterEach(() => {
+  mock.client = null;
+  vi.useRealTimers();
+});
 
 function Status() {
   const worker = useWorkerState();
-  return <p>{worker.online ? "online" : "offline"}</p>;
+  return (
+    <div>
+      <p>{worker.online ? "online" : "offline"}</p>
+      <p data-testid="worker-id">{worker.id ?? "none"}</p>
+      <p data-testid="worker-keys">{JSON.stringify(worker.providerKeys)}</p>
+    </div>
+  );
 }
 
 it("judges the first render with the server's clock, so it hydrates like the server drew it", () => {
@@ -45,4 +59,46 @@ it("judges the first render with the server's clock, so it hydrates like the ser
     </WorkerProvider>,
   );
   expect(screen.getByText("online")).toBeInTheDocument();
+});
+
+it("prefers the newest non-null last_seen worker over a row with last_seen = null (Finding 7)", async () => {
+  const db = fakeDb({
+    workers: [
+      {
+        id: "stale-null-worker",
+        last_seen: null,
+        kie_balance: null,
+        engines: {},
+      },
+      {
+        id: "active-no-keys",
+        last_seen: new Date().toISOString(),
+        kie_balance: null,
+        engines: { keys: { openrouter: false, kie: false } },
+      },
+    ],
+  });
+  mock.client = db.client;
+
+  render(
+    <WorkerProvider
+      isAdmin
+      initial={{
+        id: null,
+        lastSeen: null,
+        balance: null,
+        engines: {},
+        renderedAt: Date.now(),
+      }}
+    >
+      <Status />
+    </WorkerProvider>,
+  );
+
+  await waitFor(() => {
+    expect(screen.getByTestId("worker-id")).toHaveTextContent("active-no-keys");
+  });
+  expect(screen.getByTestId("worker-keys")).toHaveTextContent(
+    '{"openrouter":false,"kie":false}',
+  );
 });

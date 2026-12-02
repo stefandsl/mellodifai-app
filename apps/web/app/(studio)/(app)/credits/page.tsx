@@ -1,6 +1,8 @@
+import Link from "next/link";
 import { StudioPage } from "@/components/studio/studio-shell";
 import { requireProfile } from "@/lib/auth";
 import { getLocale } from "@/lib/locale";
+import { isDesktopApp, resolveProviderKeys } from "@/lib/provider-keys";
 import { st } from "@/lib/studio/i18n";
 import { workerIsOnline } from "@/lib/worker";
 
@@ -13,11 +15,15 @@ export default async function CreditsPage() {
   ]);
   const { data: worker } = await supabase
     .from("workers")
-    .select("id,last_seen,kie_balance")
-    .order("last_seen", { ascending: false })
+    .select("id,last_seen,kie_balance,engines")
+    .order("last_seen", { ascending: false, nullsFirst: false })
     .limit(1)
     .maybeSingle();
   const balance = worker?.kie_balance ?? null;
+  const desktop = isDesktopApp();
+  const isAdmin = profile.role === "admin";
+  const keys = resolveProviderKeys(worker?.engines);
+  const kieMissing = keys ? !keys.kie : desktop && balance === null;
   const online = workerIsOnline(worker?.last_seen ?? null);
   const locale = lang === "it" ? "it-IT" : "en-US";
   return (
@@ -27,15 +33,45 @@ export default async function CreditsPage() {
           <h2 className="text-[13px] text-[var(--fg-muted)]">
             {st(lang, "credits.kie")}
           </h2>
-          <p className="mt-2 text-5xl font-medium tabular-nums tracking-tight">
-            {balance ?? "-"}
-          </p>
-          <p className="mt-3 text-[var(--fg-muted)]">
-            <span className="font-medium text-[var(--fg)] tabular-nums">
-              {balance === null ? "-" : Math.floor(balance / SONG_COST)}
-            </span>{" "}
-            {st(lang, "credits.songs")}
-          </p>
+          {kieMissing ? (
+            isAdmin ? (
+              <div className="mt-3 space-y-2">
+                <p className="text-xl font-medium text-[var(--fg)]">
+                  {st(lang, "credits.noKeyTitle")}
+                </p>
+                <p className="text-sm leading-relaxed text-[var(--fg-muted)]">
+                  {st(
+                    lang,
+                    desktop ? "credits.noKeyHint" : "credits.noKeyServerHint",
+                  )}
+                </p>
+                {desktop ? (
+                  <Link
+                    href="/settings#keys"
+                    className="inline-flex h-9 items-center rounded-full bg-[var(--surface-2)] px-4 text-sm font-medium text-[var(--fg)] outline-none hover:bg-[var(--surface-glass-hover)] focus-visible:ring-2 focus-visible:ring-[var(--brand)]"
+                  >
+                    {st(lang, "keys.openSettings")}
+                  </Link>
+                ) : null}
+              </div>
+            ) : (
+              <p className="mt-3 text-sm leading-relaxed text-[var(--fg-muted)]">
+                {st(lang, "credits.noKeyMember")}
+              </p>
+            )
+          ) : (
+            <>
+              <p className="mt-2 text-5xl font-medium tabular-nums tracking-tight">
+                {balance ?? "-"}
+              </p>
+              <p className="mt-3 text-[var(--fg-muted)]">
+                <span className="font-medium text-[var(--fg)] tabular-nums">
+                  {balance === null ? "-" : Math.floor(balance / SONG_COST)}
+                </span>{" "}
+                {st(lang, "credits.songs")}
+              </p>
+            </>
+          )}
           {profile.role === "admin" ? (
             <p className="mt-3 text-[13px] text-balance text-[var(--fg-muted)]">
               {st(lang, "credits.local")}

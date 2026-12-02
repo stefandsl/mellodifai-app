@@ -258,6 +258,23 @@ const it = {
   "credits.title": "Crediti",
   "credits.kie": "Saldo kie",
   "credits.songs": "canzoni ancora possibili (12 crediti l'una)",
+  "credits.noKeyTitle": "Aggiungi la tua chiave kie",
+  "credits.noKeyHint":
+    "Apri «Le tue chiavi» dal menu Start di Windows, inserisci la tua chiave kie, poi ferma e riapri MellodifAI.",
+  "credits.noKeyServerHint":
+    "Configura la chiave kie sul worker e riavvialo per usare Suno e vedere il saldo.",
+  "credits.noKeyMember":
+    "Il saldo kie non è al momento configurato su questa installazione.",
+  "credits.addKeyShort": "Aggiungi chiave kie",
+  "keys.title": "Le tue chiavi",
+  "keys.openSettings": "Le tue chiavi",
+  "keys.hint":
+    "Apri «Le tue chiavi» dal menu Start di Windows per inserire le chiavi OpenRouter (testi) e kie (Suno), poi ferma e riapri MellodifAI.",
+  "keys.configured": "Configurata",
+  "keys.missing": "Mancante",
+  "keys.openrouter": "OpenRouter (bozza testi)",
+  "keys.kie": "kie (Suno)",
+  "publishing.openKeys": "Vai a Le tue chiavi",
   "credits.worker": "PC di render",
   "credits.lastSeen": "Ultimo segnale",
   "credits.never": "mai",
@@ -1398,6 +1415,23 @@ const en: Record<StudioKey, string> = {
   "credits.title": "Credits",
   "credits.kie": "kie balance",
   "credits.songs": "songs still possible (12 credits each)",
+  "credits.noKeyTitle": "Add your kie key",
+  "credits.noKeyHint":
+    "Open 'Le tue chiavi' from the Windows Start menu, add your kie key, then stop and reopen MellodifAI.",
+  "credits.noKeyServerHint":
+    "Configure the kie key on the worker and restart it to use Suno and see the balance.",
+  "credits.noKeyMember":
+    "The kie balance is not configured on this installation yet.",
+  "credits.addKeyShort": "Add kie key",
+  "keys.title": "Your keys",
+  "keys.openSettings": "Your keys",
+  "keys.hint":
+    "Open 'Le tue chiavi' from the Windows Start menu to add your OpenRouter (lyrics) and kie (Suno) keys, then stop and reopen MellodifAI.",
+  "keys.configured": "Configured",
+  "keys.missing": "Missing",
+  "keys.openrouter": "OpenRouter (lyric draft)",
+  "keys.kie": "kie (Suno)",
+  "publishing.openKeys": "Open Your keys",
   "credits.worker": "Render PC",
   "credits.lastSeen": "Last signal",
   "credits.never": "never",

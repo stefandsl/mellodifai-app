@@ -34,6 +34,6 @@ export async function actionProfile() {
     .select("id")
     .eq("id", user.id)
     .maybeSingle();
-  if (!profile) throw new Error("Questo indirizzo non e' abilitato");
+  if (!profile) throw new Error("Questo indirizzo non è abilitato");
   return { supabase, user };
 }
