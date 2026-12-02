@@ -16,7 +16,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { writeTagSnapshot } from "../../web/scripts/site-study/changelog-data.mjs";
 import { pngToIco } from "./icon.mjs";
-
+import { buildLauncher, findVs2022 } from "./launcher.mjs";
 import { wizardBitmap } from "./wizard.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -147,29 +147,7 @@ function main(argv) {
 
   mkdirSync(join(stage, "node"), { recursive: true });
   // Use Microsoft's x64 release CRT from Visual Studio 2022 REDIST, never System32.
-  const vswhere = join(
-    process.env["ProgramFiles(x86)"],
-    "Microsoft Visual Studio/Installer/vswhere.exe",
-  );
-  const folders = execFileSync(
-    vswhere,
-    [
-      "-latest",
-      "-products",
-      "*",
-      "-version",
-      "[17.0,18.0)",
-      "-requires",
-      "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
-      "-property",
-      "installationPath",
-    ],
-    { encoding: "utf8" },
-  ).trim();
-  if (!folders)
-    throw new Error(
-      "The installer build requires the Visual Studio 2022 x64 release CRT.",
-    );
+  const folders = findVs2022();
   const crtVersion = readFileSync(
     join(folders, "VC/Auxiliary/Build/Microsoft.VCRedistVersion.default.txt"),
     "utf8",
@@ -204,6 +182,11 @@ function main(argv) {
     join(stage, "mellodifai.ico"),
     pngToIco(readFileSync(join(repo, "apps", "web", "app", "icon.png"))),
   );
+  buildLauncher(join(stage, "MellodifAI.exe"), {
+    iconPath: join(stage, "mellodifai.ico"),
+    vsFolder: folders,
+    tempBase: out,
+  });
 
   writeFileSync(
     join(stage, "wizard.bmp"),

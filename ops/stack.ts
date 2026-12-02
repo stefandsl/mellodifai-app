@@ -341,6 +341,7 @@ export async function runStackCommand(
 
 export interface RuntimeFlags extends Flags, NativeFlags {
   runtime?: string | undefined;
+  log?: ((message: string) => void) | undefined;
 }
 
 /** Entry for the command line and for callers that follow the configured
@@ -351,21 +352,25 @@ export async function runStack(
   cmd: string,
   env: StackEnv,
   flags: RuntimeFlags = {},
+  nativeRunner: typeof runNativeCommand = runNativeCommand,
 ): Promise<string | undefined> {
-  return stackContext.run(env, () => runSelectedStack(cmd, env, flags));
+  return stackContext.run(env, () =>
+    runSelectedStack(cmd, env, flags, nativeRunner),
+  );
 }
 
 async function runSelectedStack(
   cmd: string,
   env: StackEnv,
   flags: RuntimeFlags,
+  nativeRunner: typeof runNativeCommand,
 ) {
   if (resolveRuntime(flags.runtime) === "docker") {
     if (cmd === "install" || cmd === "status" || flags.initProduction)
       throw new Error("This stack command exists only for the native runtime");
     return runStackCommand(cmd, env, flags);
   }
-  return runNativeCommand(cmd, env, flags, {
+  return nativeRunner(cmd, env, flags, {
     // The desktop app gets per-process files without the postgres superuser URL.
     writeEnvFile: async (target) =>
       target === "desktop"
@@ -378,7 +383,7 @@ async function runSelectedStack(
             await loadStackSecrets(target),
             await readStackPasswords(target),
           ),
-    log: (message) => process.stderr.write(`${message}\n`),
+    log: flags.log ?? ((message) => process.stderr.write(`${message}\n`)),
   });
 }
 
