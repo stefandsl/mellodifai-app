@@ -8,6 +8,7 @@ import { isIP } from "node:net";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { normalizeRateLimitIp } from "./lib/client-ip.js";
 import { publicSiteEnabled } from "./lib/public-site.js";
 import { isPublicSitePath, ROUTES } from "./lib/site-routes.js";
 
@@ -139,11 +140,18 @@ export function createEdgeProxy(opts: {
       }
       pruneAt = now + 60_000;
     }
-    const cfIp = opts.mode === "prod" ? req.headers["cf-connecting-ip"] : null;
+    const rawCfIp =
+      opts.mode === "prod" &&
+      typeof req.headers["cf-connecting-ip"] === "string"
+        ? req.headers["cf-connecting-ip"].trim()
+        : "";
     const ip =
-      typeof cfIp === "string" && isIP(cfIp)
-        ? cfIp
+      rawCfIp && isIP(rawCfIp)
+        ? rawCfIp
         : (req.socket.remoteAddress ?? "unknown");
+    // Key IPv6 clients by /64 prefix (and unmap IPv4-mapped IPv6) for rate limits
+    // while still forwarding the exact client IP in x-forwarded-for.
+    const rateLimitKey = normalizeRateLimitIp(ip) ?? ip;
     const kinds: (keyof typeof limits)[] = [];
     if (oauth) kinds.push("oauth");
     if (req.method === "POST" && /^\/oauth\/reg\/?$/.test(path))
@@ -153,7 +161,9 @@ export function createEdgeProxy(opts: {
     if (path.startsWith("/api/")) kinds.push("api");
     for (const kind of kinds) {
       const { max, windowMs, hits } = limits[kind];
-      const recent = (hits.get(ip) ?? []).filter((at) => now - at < windowMs);
+      const recent = (hits.get(rateLimitKey) ?? []).filter(
+        (at) => now - at < windowMs,
+      );
       if (recent.length >= max) {
         res
           .writeHead(429, {
@@ -164,7 +174,7 @@ export function createEdgeProxy(opts: {
           .end();
         return;
       }
-      hits.set(ip, [...recent, now]);
+      hits.set(rateLimitKey, [...recent, now]);
     }
 
     const headers = endToEndHeaders(req.headers);

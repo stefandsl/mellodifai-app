@@ -31,26 +31,39 @@ otherwise a direct client can forge the trusted header and choose its own bucket
 
 Sign-in runs on the server with layered edge, send, and verification limits:
 - Edge proxy (`ops/edge-proxy.ts`) limit: 5 `POST` requests to `/login` (shared
-  with `/signup`) per client IP per 15 minutes, returning HTTP 429 with
-  `Retry-After` before requests reach Next.
+  with `/signup`) per client IP (IPv6 clients are keyed by `/64` prefix) per 15
+  minutes, returning HTTP 429 with `Retry-After` before requests reach Next.
 - Per-client IP hourly send limit: 15 sign-in link sends per hour per client IP
   (IPv6 clients are keyed by `/64` prefix) across all email addresses.
 - Per-client IP and normalized email send limits: up to 5 sends per 15 minutes,
   plus a growing cooldown between sends after the initial free burst (2 sends on
   dev/desktop, 5 on prod/e2e; waits grow from 30 seconds up to 5 minutes and
   decay after 1 hour without sends). Keying both on client IP + email keeps one
-  client from locking out or keeping another client refused for the same address.
-- Install-wide hourly send cap: `max(300, site email limit * 10)` sends per hour.
-  The configured owner address (`MELLODIFAI_OWNER_EMAIL`, passed automatically to
-  production `web` by `ops/services.ts`) skips the install-wide cap so distributed
-  IPs cannot lock the owner out; once full, non-owner sends are dropped silently
-  with the same neutral response.
+  client from tripping another client's per-email send limit.
+- Install-wide hourly send cap: aligned with GoTrue's `auth.rate_limit.email_sent`
+  for the site (`30`/hour in production, `100`/hour in e2e/CI, `2`/hour in
+  dev/desktop). When `MELLODIFAI_OWNER_EMAIL` is configured (passed automatically
+  to production `web` by `ops/services.ts`), non-owner sends stop below GoTrue's
+  limit with headroom reserved for the owner (`20`/hour non-owner cap in
+  production, reserving `10`/hour out of GoTrue's `30`/hour for the owner). Once
+  that cap is reached, non-owner sends are dropped silently with the same neutral
+  response, while the owner email skips the non-owner cap and is never refused
+  because a rate-limit map is full.
 - Six-digit code verification: attempts are reserved before calling `verifyOtp`
-  so concurrent guesses cannot bypass the limit. Each client IP (IPv6 by `/64`)
-  + normalized email is limited to 5 failed code checks per 15 minutes, separate
-  from link sends, and a per-email counter across all IPs invalidates the active
-  code after 10 failures without blocking new sends (requesting a fresh code
-  resets it, so the owner is never locked out).
+  so concurrent guesses cannot bypass the limits, and every reservation is
+  released if `verifyOtp` succeeds or throws. Each client IP (IPv6 by `/64`) is
+  limited to 20 failed code checks per hour across all emails before reserving
+  per-email buckets, each client IP + normalized email is limited to 5 failed
+  code checks per 15 minutes (separate from link sends), and a per-email counter
+  across all IPs invalidates the active 6-digit code after 10 failures without
+  blocking new sends (requesting a fresh code resets it). The owner email is
+  never refused because a rate-limit map is full. Distributed attackers using two
+  or more client IPs or IPv6 `/64` subnets can still exhaust the 10-guess budget
+  against each active 6-digit code; the guarantee is that non-owner traffic
+  cannot block the owner from requesting fresh sign-in emails within the reserved
+  GoTrue headroom, and if 6-digit code guessing interferes, the owner can sign in
+  using the emailed sign-in link (`/auth/confirm`) or locally via
+  `ops/sign-in-link.ts`.
 The response on link sends is neutral whether the address is allowlisted or
 delivery fails. These limits are per Next process, matching the single-server M1
 topology.

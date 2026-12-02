@@ -557,3 +557,65 @@ it("strips forged x-real-ip in prod and ignores forged cf-connecting-ip in local
   expect(localHeaders["cf-connecting-ip"]).toBeUndefined();
   expect(localHeaders["x-forwarded-for"]).toBe("127.0.0.1");
 });
+
+it("keys IPv6 rate limits by /64 prefix while forwarding the exact client IP", async () => {
+  let now = 1_000_000;
+  vi.spyOn(Date, "now").mockImplementation(() => now);
+
+  // Five POSTs from five distinct host addresses inside one IPv6 /64 exhaust the login bucket.
+  for (let i = 1; i <= 5; i++) {
+    const ip = `2001:0DB8:ABCD:0012::${i.toString(16)}`;
+    const res = await send("/login", { "cf-connecting-ip": ip }, "POST");
+    expect(res.status, ip).toBe(200);
+    // Exact valid IP must stay in x-forwarded-for so Next can parse it with isIP().
+    expect(JSON.parse(res.body).headers["x-forwarded-for"]).toBe(ip);
+  }
+
+  // A 6th host address in the same /64 is rate-limited with 429.
+  const blocked = await send(
+    "/login",
+    { "cf-connecting-ip": "2001:db8:abcd:12:ffff::9999" },
+    "POST",
+  );
+  expect(blocked.status).toBe(429);
+
+  // A different /64 gets its own bucket and succeeds.
+  const otherSubnet = await send(
+    "/login",
+    { "cf-connecting-ip": "2001:db8:abcd:13::1" },
+    "POST",
+  );
+  expect(otherSubnet.status).toBe(200);
+
+  // IPv4-mapped IPv6 addresses share the IPv4 bucket.
+  for (let i = 0; i < 4; i++) {
+    expect(
+      (await send("/login", { "cf-connecting-ip": "198.51.100.77" }, "POST"))
+        .status,
+    ).toBe(200);
+  }
+  expect(
+    (
+      await send(
+        "/login",
+        { "cf-connecting-ip": "::ffff:198.51.100.77" },
+        "POST",
+      )
+    ).status,
+  ).toBe(200);
+  expect(
+    (await send("/login", { "cf-connecting-ip": "198.51.100.77" }, "POST"))
+      .status,
+  ).toBe(429);
+
+  now += 900_000;
+  expect(
+    (
+      await send(
+        "/login",
+        { "cf-connecting-ip": "2001:db8:abcd:12:dead::beef" },
+        "POST",
+      )
+    ).status,
+  ).toBe(200);
+});

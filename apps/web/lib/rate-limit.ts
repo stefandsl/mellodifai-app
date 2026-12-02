@@ -1,5 +1,11 @@
 // Per-process sliding windows guard against runaway callers; the database holds daily tool limits.
-const maxKeys = 10_000;
+export const RATE_LIMIT_MAX_KEYS = 10_000;
+const maxKeys = RATE_LIMIT_MAX_KEYS;
+
+export type RateLimitCapacityOptions = {
+  allowWhenFull?: boolean;
+};
+
 const limits = {
   read: { max: 60, windowMs: 60_000, hits: new Map<string, number[]>() },
   write: { max: 10, windowMs: 60_000, hits: new Map<string, number[]>() },
@@ -15,7 +21,12 @@ const limits = {
     hits: new Map<string, number[]>(),
   },
   signInHourly: {
-    max: 300,
+    max: 20,
+    windowMs: 3_600_000,
+    hits: new Map<string, number[]>(),
+  },
+  signInCodeIp: {
+    max: 20,
     windowMs: 3_600_000,
     hits: new Map<string, number[]>(),
   },
@@ -28,7 +39,7 @@ const limits = {
 
 // Growing wait between sign-in codes per email: after the initial free burst,
 // consecutive codes require 30s, 60s, 120s, 240s, capped at 5 minutes (300s).
-// The streak decays after one hour without sends so an owner is never locked out for an hour.
+// The streak decays after one hour without sends so cooldown waits never reach an hour.
 const EMAIL_COOLDOWN_BASE_MS = 30_000;
 const EMAIL_COOLDOWN_MAX_MS = 5 * 60_000;
 const EMAIL_COOLDOWN_DECAY_MS = 3_600_000;
@@ -69,6 +80,7 @@ export function checkRateLimit(
   key: string,
   kind: keyof typeof limits,
   maxOverride?: number,
+  options?: RateLimitCapacityOptions,
 ): { ok: true } | { ok: false; retryAfter: number } {
   const { max: defaultMax, windowMs, hits } = limits[kind];
   const max = maxOverride ?? defaultMax;
@@ -77,7 +89,7 @@ export function checkRateLimit(
   // evict an active identity, since that would reset its rate limit.
   if (!hits.has(key) && hits.size >= maxKeys) {
     const earliestExpiry = reclaimExpired(hits, windowMs, now);
-    if (hits.size >= maxKeys) {
+    if (hits.size >= maxKeys && !options?.allowWhenFull) {
       return {
         ok: false,
         retryAfter: Math.ceil((earliestExpiry - now) / 1000),
@@ -106,8 +118,9 @@ export function reserveRateLimit(
   key: string,
   kind: keyof typeof limits,
   maxOverride?: number,
+  options?: RateLimitCapacityOptions,
 ): { ok: true; release: () => void } | { ok: false; retryAfter: number } {
-  const result = checkRateLimit(key, kind, maxOverride);
+  const result = checkRateLimit(key, kind, maxOverride, options);
   if (!result.ok) return result;
   const { windowMs, hits } = limits[kind];
   const now = Date.now();
@@ -134,8 +147,9 @@ export function rateLimit(
   key: string,
   kind: keyof typeof limits,
   maxOverride?: number,
+  options?: RateLimitCapacityOptions,
 ): { ok: true } | { ok: false; retryAfter: number } {
-  const result = checkRateLimit(key, kind, maxOverride);
+  const result = checkRateLimit(key, kind, maxOverride, options);
   if (!result.ok) return result;
   recordRateLimit(key, kind);
   return { ok: true };
@@ -144,7 +158,8 @@ export function rateLimit(
 export function reserveEmailCodeAttempt(
   email: string,
   maxFailures = MAX_EMAIL_CODE_FAILURES,
-): { ok: true } | { ok: false } {
+  options?: RateLimitCapacityOptions,
+): { ok: true; release: () => void } | { ok: false } {
   const now = Date.now();
   const existing = emailCodeFailures.get(email);
   if (existing && now - existing.updatedAt >= EMAIL_CODE_FAILURE_WINDOW_MS) {
@@ -157,7 +172,7 @@ export function reserveEmailCodeAttempt(
         emailCodeFailures.delete(identity);
       }
     }
-    if (emailCodeFailures.size >= maxKeys) {
+    if (emailCodeFailures.size >= maxKeys && !options?.allowWhenFull) {
       return { ok: false };
     }
   }
@@ -165,8 +180,21 @@ export function reserveEmailCodeAttempt(
   if (count >= maxFailures) {
     return { ok: false };
   }
-  emailCodeFailures.set(email, { count: count + 1, updatedAt: now });
-  return { ok: true };
+  const entry = current ?? { count: 0, updatedAt: now };
+  entry.count = count + 1;
+  entry.updatedAt = now;
+  emailCodeFailures.set(email, entry);
+  let released = false;
+  return {
+    ok: true,
+    release: () => {
+      if (released) return;
+      released = true;
+      if (emailCodeFailures.get(email) !== entry) return;
+      entry.count -= 1;
+      if (entry.count <= 0) emailCodeFailures.delete(email);
+    },
+  };
 }
 
 export function resetEmailCodeFailures(email: string): void {
@@ -176,6 +204,7 @@ export function resetEmailCodeFailures(email: string): void {
 export function checkEmailSendCooldown(
   key: string,
   freeBurst: number,
+  options?: RateLimitCapacityOptions,
 ): { ok: true } | { ok: false; retryAfter: number } {
   const now = Date.now();
   if (!emailCooldownHits.has(key) && emailCooldownHits.size >= maxKeys) {
@@ -184,7 +213,7 @@ export function checkEmailSendCooldown(
       EMAIL_COOLDOWN_DECAY_MS,
       now,
     );
-    if (emailCooldownHits.size >= maxKeys) {
+    if (emailCooldownHits.size >= maxKeys && !options?.allowWhenFull) {
       return {
         ok: false,
         retryAfter: Math.ceil((earliestExpiry - now) / 1000),

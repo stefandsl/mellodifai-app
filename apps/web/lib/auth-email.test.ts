@@ -18,11 +18,19 @@ vi.mock("@/lib/supabase/server", () => ({
 
 import {
   clientAddress,
+  nonOwnerInstallSendCap,
   sendSignInLink,
   sendSignupLink,
   verifyEmailCode,
 } from "@/lib/auth-email";
-import { resetRateLimitsForTests } from "@/lib/rate-limit";
+import {
+  RATE_LIMIT_MAX_KEYS,
+  recordEmailSendCooldown,
+  recordRateLimit,
+  reserveEmailCodeAttempt,
+  resetRateLimitsForTests,
+} from "@/lib/rate-limit";
+import { AUTH_ORIGINS } from "../../../ops/lib/auth-origins";
 
 let sequence = 0;
 let email: string;
@@ -84,11 +92,8 @@ it("gives the same rate-limited answer to known and unknown emails during per-em
     expect(await sendSignInLink("known@example.test", "/create")).toEqual({
       ok: true,
     });
-    expect(await sendSignInLink("unknown@example.test", "/create")).toEqual({
-      ok: true,
-    });
   }
-  expect(mock.send).toHaveBeenCalledTimes(4);
+  expect(mock.send).toHaveBeenCalledTimes(2);
 
   // Even if GoTrue would return 429 for a known account and 422 otp_disabled for an unknown one,
   // the app-side per-email cooldown runs before Supabase and returns the exact same message to both.
@@ -96,6 +101,26 @@ it("gives the same rate-limited answer to known and unknown emails during per-em
     error: { status: 429, code: "over_email_send_rate_limit" },
   });
   const known = await sendSignInLink(" KNOWN@EXAMPLE.TEST ", "/create");
+  expect(mock.send).toHaveBeenCalledTimes(2);
+
+  // After the initial 30-second cooldown (never a 1-hour lockout), cooldown allows another send.
+  vi.advanceTimersByTime(29_000);
+  expect(await sendSignInLink("known@example.test", "/create")).toMatchObject({
+    ok: false,
+    code: "rate_limited",
+  });
+  vi.advanceTimersByTime(1_000);
+  expect(await sendSignInLink("known@example.test", "/create")).toEqual({
+    ok: true,
+  });
+
+  // In a fresh hour, an unknown email gets the exact same cooldown answer.
+  resetRateLimitsForTests();
+  for (let i = 0; i < 2; i++) {
+    expect(await sendSignInLink("unknown@example.test", "/create")).toEqual({
+      ok: true,
+    });
+  }
   mock.send.mockResolvedValueOnce({
     error: { status: 422, code: "otp_disabled" },
   });
@@ -108,17 +133,6 @@ it("gives the same rate-limited answer to known and unknown emails during per-em
     expect(known.error).not.toContain("un'ora");
   }
   expect(mock.send).toHaveBeenCalledTimes(4);
-
-  // After the initial 30-second cooldown (never a 1-hour lockout), the owner can request again.
-  vi.advanceTimersByTime(29_000);
-  expect(await sendSignInLink("known@example.test", "/create")).toMatchObject({
-    ok: false,
-    code: "rate_limited",
-  });
-  vi.advanceTimersByTime(1_000);
-  expect(await sendSignInLink("known@example.test", "/create")).toEqual({
-    ok: true,
-  });
 });
 
 it("applies a growing wait between codes per client IP + email and never locks out for an hour (T53 item 2)", async () => {
@@ -356,13 +370,38 @@ it("keys IPv6 clients by /64 prefix for both sends and code verification", async
   expect(mock.send).toHaveBeenCalledTimes(16);
 });
 
-it("lets the configured owner skip the 300/hour install-wide send cap without revealing membership", async () => {
+it("keeps non-owner sends below GoTrue prod email_sent with headroom reserved so the owner still gets a code", async () => {
   vi.stubEnv("SITE_URL", "https://app.mellodifai.com");
   vi.stubEnv("MELLODIFAI_TRUSTED_PROXY", "x-forwarded-for");
   vi.stubEnv("MELLODIFAI_OWNER_EMAIL", "owner@example.test");
 
-  // 20 distinct IPs send 15 requests each (300 total), exhausting the install-wide cap.
-  for (let ipIndex = 1; ipIndex <= 20; ipIndex++) {
+  const prodGoTrueLimit = AUTH_ORIGINS.prod.emailSentPerHour;
+  const expectedNonOwnerCap = nonOwnerInstallSendCap(prodGoTrueLimit, true);
+  expect(expectedNonOwnerCap).toBeLessThan(prodGoTrueLimit);
+
+  // Simulate GoTrue's install-wide prod auth.rate_limit.email_sent (30/hour).
+  let goTrueSentThisHour = 0;
+  mock.send.mockImplementation(async () => {
+    if (goTrueSentThisHour >= prodGoTrueLimit) {
+      return { error: { status: 429, code: "over_email_send_rate_limit" } };
+    }
+    goTrueSentThisHour += 1;
+    return { error: null };
+  });
+
+  // Invalidate any prior owner code so only a real GoTrue send ({ error: null }) resets it.
+  mock.verify.mockResolvedValue({ error: { message: "invalid" } });
+  for (let i = 1; i <= 10; i++) {
+    mock.headers = new Headers({
+      origin: "https://app.mellodifai.com",
+      host: "app.mellodifai.com",
+      "x-forwarded-for": `198.51.100.${i}`,
+    });
+    await verifyEmailCode("owner@example.test", "000000", "/library");
+  }
+
+  // 3 attacker IPs try 15 sends each (45 non-owner attempts, more than GoTrue's 30/hour).
+  for (let ipIndex = 1; ipIndex <= 3; ipIndex++) {
     mock.headers = new Headers({
       origin: "https://app.mellodifai.com",
       host: "app.mellodifai.com",
@@ -374,9 +413,10 @@ it("lets the configured owner skip the 300/hour install-wide send cap without re
       ).toEqual({ ok: true });
     }
   }
-  expect(mock.send).toHaveBeenCalledTimes(300);
+  expect(mock.send).toHaveBeenCalledTimes(expectedNonOwnerCap);
+  expect(goTrueSentThisHour).toBe(expectedNonOwnerCap);
 
-  // A 21st IP sending to a non-owner address gets the same neutral answer without calling Supabase.
+  // Another non-owner IP gets the same neutral answer without calling GoTrue.
   mock.headers = new Headers({
     origin: "https://app.mellodifai.com",
     host: "app.mellodifai.com",
@@ -385,9 +425,9 @@ it("lets the configured owner skip the 300/hour install-wide send cap without re
   expect(await sendSignInLink("other@example.test", "/create")).toEqual({
     ok: true,
   });
-  expect(mock.send).toHaveBeenCalledTimes(300);
+  expect(mock.send).toHaveBeenCalledTimes(expectedNonOwnerCap);
 
-  // The install's configured owner still reaches Supabase immediately from their IP.
+  // The configured owner uses the reserved GoTrue headroom, gets a fresh code, and can sign in.
   mock.headers = new Headers({
     origin: "https://app.mellodifai.com",
     host: "app.mellodifai.com",
@@ -396,7 +436,16 @@ it("lets the configured owner skip the 300/hour install-wide send cap without re
   expect(await sendSignInLink(" OWNER@EXAMPLE.TEST ", "/create")).toEqual({
     ok: true,
   });
-  expect(mock.send).toHaveBeenCalledTimes(301);
+  expect(mock.send).toHaveBeenCalledTimes(expectedNonOwnerCap + 1);
+  expect(goTrueSentThisHour).toBe(expectedNonOwnerCap + 1);
+
+  mock.verify.mockResolvedValue({ error: null });
+  expect(
+    await verifyEmailCode("owner@example.test", "654321", "/library"),
+  ).toEqual({
+    ok: true,
+    destination: "/library",
+  });
 });
 
 it("limits normalized emails to five send attempts per fifteen minutes", async () => {
@@ -662,4 +711,169 @@ it("checks the signup flag on each call and leaves login existing-user-only", as
   expect(
     mock.send.mock.calls.map(([args]) => args.options.shouldCreateUser),
   ).toEqual([true, false]);
+});
+
+it("caps per-IP (IPv6 /64) code checks across emails before reserving per-email buckets", async () => {
+  vi.stubEnv("SITE_URL", "https://app.mellodifai.com");
+  vi.stubEnv("MELLODIFAI_TRUSTED_PROXY", "x-forwarded-for");
+  mock.verify.mockResolvedValue({ error: { message: "invalid" } });
+
+  // Rotating host addresses inside one IPv6 /64 try 25 distinct emails.
+  let rateLimited = 0;
+  for (let i = 1; i <= 25; i++) {
+    mock.headers = new Headers({
+      origin: "https://app.mellodifai.com",
+      host: "app.mellodifai.com",
+      "x-forwarded-for": `2001:db8:abcd:12::${i.toString(16)}`,
+    });
+    const res = await verifyEmailCode(
+      `spray-${i}@example.test`,
+      "000000",
+      "/library",
+    );
+    if (!res.ok && res.code === "rate_limited") rateLimited += 1;
+  }
+  expect(mock.verify).toHaveBeenCalledTimes(20);
+  expect(rateLimited).toBe(5);
+
+  // Email #21 was rejected before reserving emailCodeFailures, so a different IP
+  // still has the full 10-attempt budget for email #21.
+  mock.verify.mockClear();
+  for (let ip = 1; ip <= 10; ip++) {
+    mock.headers = new Headers({
+      origin: "https://app.mellodifai.com",
+      host: "app.mellodifai.com",
+      "x-forwarded-for": `2001:db8:abcd:${(0x20 + ip).toString(16)}::1`,
+    });
+    await verifyEmailCode("spray-21@example.test", "000000", "/library");
+  }
+  expect(mock.verify).toHaveBeenCalledTimes(10);
+});
+
+it("never refuses the configured owner email for sends or code checks when limit maps are full", async () => {
+  vi.stubEnv("SITE_URL", "https://app.mellodifai.com");
+  vi.stubEnv("MELLODIFAI_TRUSTED_PROXY", "x-forwarded-for");
+  vi.stubEnv("MELLODIFAI_OWNER_EMAIL", "owner@example.test");
+
+  // Fill every send and verification limit map to capacity (10,000 active keys).
+  for (let i = 0; i < RATE_LIMIT_MAX_KEYS; i++) {
+    const attackerIp = `198.51.${Math.floor(i / 250)}.${i % 250}`;
+    const attackerEmail = `fill-${i}@example.test`;
+    const pairKey = `${attackerIp}|${attackerEmail}`;
+    recordRateLimit(attackerIp, "signInIpHourly");
+    recordRateLimit(pairKey, "signIn");
+    recordEmailSendCooldown(pairKey);
+    recordRateLimit(attackerIp, "signInCodeIp");
+    recordRateLimit(pairKey, "signInCode");
+    reserveEmailCodeAttempt(attackerEmail);
+  }
+
+  // A non-owner on a fresh IP is refused while the maps are full.
+  mock.headers = new Headers({
+    origin: "https://app.mellodifai.com",
+    host: "app.mellodifai.com",
+    "x-forwarded-for": "203.0.113.50",
+  });
+  expect(await sendSignInLink("other@example.test", "/create")).toMatchObject({
+    ok: false,
+    code: "rate_limited",
+  });
+  expect(
+    await verifyEmailCode("other@example.test", "123456", "/library"),
+  ).toMatchObject({
+    ok: false,
+    code: "rate_limited",
+  });
+  expect(mock.send).not.toHaveBeenCalled();
+  expect(mock.verify).not.toHaveBeenCalled();
+
+  // The configured owner on a fresh IP still sends and verifies cleanly.
+  mock.headers = new Headers({
+    origin: "https://app.mellodifai.com",
+    host: "app.mellodifai.com",
+    "x-forwarded-for": "203.0.113.51",
+  });
+  expect(await sendSignInLink(" OWNER@EXAMPLE.TEST ", "/create")).toEqual({
+    ok: true,
+  });
+  expect(mock.send).toHaveBeenCalledTimes(1);
+
+  expect(
+    await verifyEmailCode(" OWNER@EXAMPLE.TEST ", "654321", "/library"),
+  ).toEqual({
+    ok: true,
+    destination: "/library",
+  });
+  expect(mock.verify).toHaveBeenCalledTimes(1);
+});
+
+it("releases all code-check reservations in catch when verifyOtp throws", async () => {
+  vi.stubEnv("SITE_URL", "https://app.mellodifai.com");
+  vi.stubEnv("MELLODIFAI_TRUSTED_PROXY", "x-forwarded-for");
+  const target = "owner@example.test";
+  mock.headers = new Headers({
+    origin: "https://app.mellodifai.com",
+    host: "app.mellodifai.com",
+    "x-forwarded-for": "203.0.113.60",
+  });
+  mock.verify.mockRejectedValue(new Error("GoTrue unavailable"));
+
+  // 10 throwing attempts on the same email (exceeds 5/15m per IP+email and equals 10 per email).
+  for (let i = 0; i < 10; i++) {
+    expect(await verifyEmailCode(target, "123456", "/library")).toMatchObject({
+      ok: false,
+      code: "internal",
+    });
+  }
+  // 15 more throwing attempts across other emails from the same IP (25 total > 20/h per IP).
+  for (let i = 0; i < 15; i++) {
+    expect(
+      await verifyEmailCode(`other-${i}@example.test`, "123456", "/library"),
+    ).toMatchObject({
+      ok: false,
+      code: "internal",
+    });
+  }
+  expect(mock.verify).toHaveBeenCalledTimes(25);
+
+  // Once GoTrue recovers, none of signInCodeIp, signInCode, or emailCodeFailures stayed used:
+  // 5 real failures from the original IP plus 5 from other IPs all reach verifyOtp (10 total).
+  mock.verify.mockClear();
+  mock.verify.mockResolvedValue({ error: { message: "invalid" } });
+  for (let i = 0; i < 5; i++) {
+    expect(await verifyEmailCode(target, "000000", "/library")).toMatchObject({
+      ok: false,
+      code: "unauthorized",
+    });
+  }
+  expect(mock.verify).toHaveBeenCalledTimes(5);
+  expect(await verifyEmailCode(target, "000000", "/library")).toMatchObject({
+    ok: false,
+    code: "rate_limited",
+  });
+
+  for (let i = 1; i <= 5; i++) {
+    mock.headers = new Headers({
+      origin: "https://app.mellodifai.com",
+      host: "app.mellodifai.com",
+      "x-forwarded-for": `198.51.100.${i}`,
+    });
+    expect(await verifyEmailCode(target, "000000", "/library")).toMatchObject({
+      ok: false,
+      code: "unauthorized",
+    });
+  }
+  expect(mock.verify).toHaveBeenCalledTimes(10);
+
+  // The 11th attempt from another IP is now blocked before verifyOtp because 10 real failures occurred.
+  mock.headers = new Headers({
+    origin: "https://app.mellodifai.com",
+    host: "app.mellodifai.com",
+    "x-forwarded-for": "198.51.100.99",
+  });
+  expect(await verifyEmailCode(target, "000000", "/library")).toMatchObject({
+    ok: false,
+    code: "unauthorized",
+  });
+  expect(mock.verify).toHaveBeenCalledTimes(10);
 });
