@@ -18,6 +18,11 @@ import { rotateAuthKeys } from "../rotate-auth-keys.js";
 // itself is exercised against real files in rotate.test.ts and native/logs.test.ts.
 vi.mock("../lib/windows-acl.js", () => ({ secureWindowsOwnerOnly: vi.fn() }));
 
+vi.mock("../lib/native/lease.js", () => ({
+  withStackLease: async (_env: string, _command: string, work: () => unknown) =>
+    work(),
+}));
+
 let root = "";
 afterEach(() => {
   vi.unstubAllEnvs();

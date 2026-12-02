@@ -1,15 +1,7 @@
-import {
-  copyFile,
-  link,
-  mkdir,
-  mkdtemp,
-  rm,
-  symlink,
-  writeFile,
-} from "node:fs/promises";
+import { link, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { findKeyMaterial } from "../check-no-keys.js";
+import { checkNoKeys, findKeyMaterial } from "../check-no-keys.js";
 import { realRunner } from "../lib/run.js";
 
 const canonicalAliases = vi.hoisted(() => new Map<string, string>());
@@ -100,24 +92,12 @@ it("scans <runtime root>/stacks when given as a root (round-5 Major 1)", async (
   ]);
 });
 
-async function cli(args: string[], runtime = root) {
-  // For default discovery run the real entry from a small checkout. The
-  // production pre-commit hook already scans the complete working tree.
-  let entry = "check-no-keys.ts";
-  if (!args.length) {
-    const repo = join(root, "repo");
-    const ops = join(repo, "ops");
-    await mkdir(join(ops, "lib"), { recursive: true });
-    await writeFile(join(repo, "package.json"), '{"type":"module"}');
-    for (const file of ["check-no-keys.ts", "lib/runtime.ts"]) {
-      await copyFile(join(import.meta.dirname, "..", file), join(ops, file));
-    }
-    entry = join(ops, entry);
-  }
-  return realRunner(process.execPath, ["--import", "tsx", entry, ...args], {
-    cwd: join(import.meta.dirname, ".."),
-    env: { MELLODIFAI_ROOT: runtime },
-  });
+async function cli(args: string[]) {
+  const repo = join(root, "repo");
+  await mkdir(repo, { recursive: true });
+  const errors: string[] = [];
+  const code = await checkNoKeys(args, repo, root, (line) => errors.push(line));
+  return { code, stderr: errors.join("\n") };
 }
 
 it("CLI lists paths without contents and accepts repeated roots", async () => {
@@ -126,12 +106,19 @@ it("CLI lists paths without contents and accepts repeated roots", async () => {
     '{"kty":"EC","d":"never-print-this"}',
   );
   await fixture("b/ordinary.json");
-  const result = await cli([
-    "--root",
-    join(root, "a"),
-    "--root",
-    join(root, "b"),
-  ]);
+  const result = await realRunner(
+    process.execPath,
+    [
+      "--import",
+      "tsx",
+      "check-no-keys.ts",
+      "--root",
+      join(root, "a"),
+      "--root",
+      join(root, "b"),
+    ],
+    { cwd: join(import.meta.dirname, ".."), env: { MELLODIFAI_ROOT: root } },
+  );
   expect(result.code).toBe(1);
   expect(result.stderr).toContain(path);
   expect(result.stderr + result.stdout).not.toContain("never-print-this");

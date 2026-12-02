@@ -1,4 +1,5 @@
 import { beforeEach as beforeDockerCase, vi as legacyRuntime } from "vitest";
+import { secureWindowsOwnerOnly } from "../lib/windows-acl.js";
 
 beforeDockerCase(() => legacyRuntime.stubEnv("MELLODIFAI_RUNTIME", "docker"));
 
@@ -22,6 +23,7 @@ import {
   rotateDbPasswords,
 } from "../rotate-db-passwords.js";
 
+vi.mock("../lib/windows-acl.js", () => ({ secureWindowsOwnerOnly: vi.fn() }));
 vi.mock("../lib/roles.js", async (original) => ({
   ...(await original<object>()),
   applyRolePasswords: vi.fn(async () => ({
@@ -66,6 +68,7 @@ beforeEach(() => {
   writeFileSync(join(root, "secrets/supabase/signing_keys.json"), "[]");
   writeFileSync(join(root, "secrets/supabase/stack-secrets.json"), "{}");
   vi.clearAllMocks();
+  vi.mocked(secureWindowsOwnerOnly).mockReset();
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -155,7 +158,17 @@ it("refuses reapplication with unrecorded login roles before altering anything",
   expect(f.inputs.some((s) => s.includes("alter role"))).toBe(false);
 });
 
+async function useRealWindowsAcl() {
+  const actual = await vi.importActual<typeof import("../lib/windows-acl.js")>(
+    "../lib/windows-acl.js",
+  );
+  vi.mocked(secureWindowsOwnerOnly).mockImplementation(
+    actual.secureWindowsOwnerOnly,
+  );
+}
+
 it("stores production credentials with owner-only permissions", async () => {
+  await useRealWindowsAcl();
   await rotateDbPasswords("prod", fixture().runner);
   const file = join(root, "secrets/supabase/db-passwords.json");
   if (process.platform === "win32") {
@@ -210,6 +223,7 @@ it("does not rotate or save credentials until both application roles exist", asy
 });
 
 it("preserves the app env read permissions installed for its service account", async () => {
+  await useRealWindowsAcl();
   const file = join(root, "deploy/apps/web/.env.local");
   await rewriteEnvUrl(
     file,
