@@ -247,11 +247,13 @@ async function main() {
     secrets.values,
     process.env.WORKER_FAKE === "1",
   );
+  const customEngine = process.env.MDF_CUSTOM_ENGINE === "1";
   const { comfy, stop: stopLocal } = await localEngines({
     on: localEnginesOn(),
     fake: process.env.WORKER_FAKE === "1",
     makeSupervisor: () => createComfySupervisor({ secrets, report }),
-    publish: (check) => publishEngines(db, workerId, check, providerKeys),
+    publish: (check) =>
+      publishEngines(db, workerId, check, providerKeys, customEngine),
     report,
   });
   const publishing = publishingOn();

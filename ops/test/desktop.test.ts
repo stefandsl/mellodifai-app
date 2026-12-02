@@ -57,6 +57,7 @@ import {
   signInBeacon,
   signInLaunch,
   stopEverything,
+  usesCustomEngineFolder,
   validOwnerEmail,
   WEB_PORT,
   WORKER_KEYS_TEMPLATE,
@@ -543,6 +544,25 @@ describe("desktop engine and publishing", () => {
         app,
       ).WORKER_PUBLISHING,
     ).toBe("on");
+    expect(usesCustomEngineFolder({}, app)).toBe(false);
+    expect(
+      usesCustomEngineFolder({ MELLODIFAI_ENGINE_ROOT: "C:/mine/engine" }, app),
+    ).toBe(false);
+    expect(
+      usesCustomEngineFolder({ MELLODIFAI_ENGINE_ROOT: "F:/mine/engine" }, app),
+    ).toBe(true);
+    expect(
+      workerSettings(app, paths, "owner-1", engineSettings({}, app))
+        .MDF_CUSTOM_ENGINE,
+    ).toBe("0");
+    expect(
+      workerSettings(
+        app,
+        paths,
+        "owner-1",
+        engineSettings({ MELLODIFAI_ENGINE_ROOT: "F:/mine/engine" }, app),
+      ).MDF_CUSTOM_ENGINE,
+    ).toBe("1");
   });
 
   it("starts the real worker and remake code with every path inside the app install and data folder", () => {
@@ -752,6 +772,17 @@ describe("desktop worker environment", () => {
       if (!inside) outside.push(`${name}=${value}`);
     }
     expect(outside).toEqual([]);
+  });
+
+  it("strips MELLODIFAI_TRUSTED_PROXY from desktop web env because desktop runs without a proxy", () => {
+    const env = desktopBaseEnv(
+      {
+        PATH: "C:\\Windows",
+        MELLODIFAI_TRUSTED_PROXY: "x-forwarded-for",
+      },
+      "D:\\data",
+    );
+    expect(env.MELLODIFAI_TRUSTED_PROXY).toBeUndefined();
   });
 });
 

@@ -39,3 +39,10 @@
 10. Clear or key a settled job suppression flag outside modal-only effects so a job row reused after the dialog was closed is watched when reopened.
 11. Bound and prune session-scoped suppression maps when fresh data arrives so jobs whose dialogs are never reopened cannot grow the store without limit.
 12. Release single-flight refresh locks on timeout and navigation so an abandoned Server Action never blocks later refreshes or lets late settlement clobber a newer run.
+
+## Auth
+
+1. Keep any app-side non-owner email send cap strictly below GoTrue's configured `auth.rate_limit.email_sent` with reserved owner headroom, and test owner delivery against that GoTrue cap after non-owner sends hit their limit.
+2. Enforce a per-IP (IPv6 `/64`) code-check limit across emails before reserving per-email maps, key IPv6 rate limits by `/64` in the edge proxy as well as the web app, and never refuse the configured owner email solely because a rate-limit map is full.
+3. State only the real auth lockout guarantees in documentation and name the emailed sign-in link as the fallback when distributed guessing invalidates 6-digit codes.
+4. Release every pre-reserved rate-limit and failure-counter slot in `catch` when `verifyOtp` or another upstream verification call throws.

@@ -24,6 +24,7 @@ export default async function CreditsPage() {
   const isAdmin = profile.role === "admin";
   const keys = resolveProviderKeys(worker?.engines);
   const kieMissing = keys ? !keys.kie : desktop && balance === null;
+  const openRouterMissing = keys ? !keys.openrouter : false;
   const online = workerIsOnline(worker?.last_seen ?? null);
   const locale = lang === "it" ? "it-IT" : "en-US";
   return (
@@ -97,6 +98,28 @@ export default async function CreditsPage() {
             </span>
           </p>
         </section>
+        {!desktop && isAdmin && openRouterMissing ? (
+          <section
+            id="openrouter"
+            aria-labelledby="openrouter-key-heading"
+            className="rounded-2xl bg-[var(--surface-1)] p-6 sm:col-span-2"
+          >
+            <h2
+              id="openrouter-key-heading"
+              className="text-[13px] text-[var(--fg-muted)]"
+            >
+              {st(lang, "keys.openrouter")}
+            </h2>
+            <div className="mt-3 space-y-2">
+              <p className="text-xl font-medium text-[var(--fg)]">
+                {st(lang, "credits.noOpenRouterTitle")}
+              </p>
+              <p className="text-sm leading-relaxed text-[var(--fg-muted)]">
+                {st(lang, "credits.noOpenRouterServerHint")}
+              </p>
+            </div>
+          </section>
+        ) : null}
       </div>
     </StudioPage>
   );

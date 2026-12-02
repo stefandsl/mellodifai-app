@@ -6,3 +6,5 @@ if ($Config.account) {
   Get-ChildItem Env: | Where-Object { $keep -notcontains $_.Name } | ForEach-Object { Remove-Item -LiteralPath ('Env:' + $_.Name) }
 }
 if ($Config.publicSiteFile) { $env:MDF_PUBLIC_SITE_FILE = $Config.publicSiteFile }
+if ($Config.trustedProxy) { $env:MELLODIFAI_TRUSTED_PROXY = $Config.trustedProxy }
+if ($Config.ownerEmail) { $env:MELLODIFAI_OWNER_EMAIL = $Config.ownerEmail }

@@ -17,7 +17,15 @@ export function stripFilePaths(text: string): string {
     .trim();
 }
 
-export function formatJobError(raw: string, lang: "it" | "en"): string {
+export type FormatJobErrorOptions = {
+  customEngineFolder?: boolean;
+};
+
+export function formatJobError(
+  raw: string,
+  lang: "it" | "en",
+  options?: FormatJobErrorOptions,
+): string {
   const text = raw.trim();
   if (!text) return "";
 
@@ -48,6 +56,11 @@ export function formatJobError(raw: string, lang: "it" | "en"): string {
       text,
     )
   ) {
+    if (options?.customEngineFolder === true) {
+      return lang === "it"
+        ? "Mancano alcuni file nella cartella del motore che hai scelto. Controlla la cartella in «Le tue chiavi» (o rimuovi la voce per usare il motore incluso), poi ferma e riapri MellodifAI."
+        : "Required files are missing in the custom engine folder you chose. Check the folder in 'Le tue chiavi' (or remove the setting to use the bundled engine), then stop and reopen MellodifAI.";
+    }
     return lang === "it"
       ? "Mancano alcuni file del motore delle canzoni su questo PC. Ferma e riapri MellodifAI; se il problema resta, esegui di nuovo il programma di installazione (i tuoi dati restano al sicuro)."
       : "Required song engine files are missing on this PC. Stop and reopen MellodifAI; if the problem persists, run the installer again (your data stays safe).";

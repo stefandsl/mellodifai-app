@@ -1,5 +1,6 @@
 "use client";
 import { t } from "@mellodifai/shared";
+import { useWorkerState } from "@/components/studio/worker-state";
 import { formatJobError } from "@/lib/job-error";
 import { useLocale } from "./locale-provider";
 
@@ -9,7 +10,8 @@ const SHORT_ERROR = 200;
 
 export function ErrorDetails({ text }: { text: string }) {
   const lang = useLocale();
-  const formatted = formatJobError(text, lang);
+  const { customEngineFolder } = useWorkerState();
+  const formatted = formatJobError(text, lang, { customEngineFolder });
   if (formatted.length <= SHORT_ERROR)
     return (
       <p role="alert" className="text-sm">
