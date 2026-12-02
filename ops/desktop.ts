@@ -37,6 +37,7 @@ import {
   freeBytes,
   isAppWindowProcess,
   isDesktopProcess,
+  LAUNCHER_READY_PIPE_ENV,
   launchDesktopSignIn,
   listeningPorts,
   listRestorableBackups,
@@ -48,6 +49,7 @@ import {
   runSpawnOptions,
   SIGN_IN_WAIT_MS,
   SITE_URL,
+  signalLauncherReady,
   signInBeacon,
   stopEverything,
   tsxLoaderUrl,
@@ -507,6 +509,9 @@ async function openBrowser() {
     ensureBrowserDir: (path) => mkdirSync(path, { recursive: true }),
     spawnBrowser: (command, args) => {
       spawn(command, args, { detached: true, stdio: "ignore" }).unref();
+    },
+    onBrowserOpened: () => {
+      signalLauncherReady(process.env[LAUNCHER_READY_PIPE_ENV], log);
     },
     log,
     waitMs: SIGN_IN_WAIT_MS,

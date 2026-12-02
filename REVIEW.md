@@ -15,6 +15,9 @@
 11. Show one localized space requirement on the directory page, including its reserve.
 12. Test a first boot that failed before creating data: it must start over by itself, and only a data folder with content may block a start.
 13. Keep the message of a NativeDiagnosticError intact at every boundary that reduces unsafe errors; test the reduction with both error kinds.
+14. Signal the GUI launcher to close its startup status window right after opening the app browser instead of waiting for post-launch sign-in checks, while keeping process-exit closure as fallback; test both the signal path and the exit/failure fallbacks.
+15. Never pass build, output, icon, or source paths through `cmd.exe` batch parsing when compiling Windows helpers; capture the MSVC environment separately and invoke `rc.exe` and `cl.exe` directly on staged ASCII filenames, and test paths containing non-ASCII characters, `%`, and `&`.
+16. Test workflow liveness checks by running the actual workflow step against both an exited process with fresh status output and a live poller, not by substring-matching a command name shared with later lines.
 
 ## General
 

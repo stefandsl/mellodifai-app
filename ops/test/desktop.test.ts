@@ -42,6 +42,8 @@ import {
   isAppWindowProcess,
   isBackupFolder,
   isDesktopProcess,
+  LAUNCHER_READY_PIPE_ENV,
+  LAUNCHER_READY_SIGNAL,
   launchDesktopSignIn,
   listeningPorts,
   listRestorableBackups,
@@ -54,6 +56,7 @@ import {
   SITE_URL,
   StopFailed,
   shippedEngineRoot,
+  signalLauncherReady,
   signInBeacon,
   signInLaunch,
   stopEverything,
@@ -782,15 +785,17 @@ describe("desktop worker environment", () => {
     expect(outside).toEqual([]);
   });
 
-  it("strips MELLODIFAI_TRUSTED_PROXY from desktop web env because desktop runs without a proxy", () => {
+  it("strips MELLODIFAI_TRUSTED_PROXY and MELLODIFAI_LAUNCHER_READY_PIPE from desktop web env", () => {
     const env = desktopBaseEnv(
       {
         PATH: "C:\\Windows",
         MELLODIFAI_TRUSTED_PROXY: "x-forwarded-for",
+        [LAUNCHER_READY_PIPE_ENV]: "\\\\.\\pipe\\mellodifai-ready-123",
       },
       "D:\\data",
     );
     expect(env.MELLODIFAI_TRUSTED_PROXY).toBeUndefined();
+    expect(env[LAUNCHER_READY_PIPE_ENV]).toBeUndefined();
   });
 });
 
@@ -1171,6 +1176,140 @@ describe("desktop web key flags and restore safety backup (T48)", () => {
     expect(spawned[0]?.args[0]).toBe(
       `--app=${desktopLoginErrorUrl(SITE_URL, "no-owner")}`,
     );
+  });
+
+  it("signals the launcher immediately after opening the browser, before waiting for the sign-in beacon", async () => {
+    const events: string[] = [];
+    let resolveBeacon: (loaded: boolean) => void = () => {};
+    const beaconLoaded = new Promise<boolean>((done) => {
+      resolveBeacon = done;
+    });
+    const removed: string[] = [];
+    const pagePath = "E:\\MellodifAI\\data\\run\\sign-in.html";
+
+    const launchPromise = launchDesktopSignIn({
+      siteUrl: SITE_URL,
+      browserDir: "E:\\MellodifAI\\data\\browser",
+      signInPagePath: pagePath,
+      edgeExe: "C:\\Edge\\msedge.exe",
+      ownerExists: true,
+      createLink: async () =>
+        "http://127.0.0.1:46300/auth/confirm?token_hash=ready-signal-test&type=magiclink",
+      startBeacon: async () => ({
+        url: "http://127.0.0.1:46301/beacon",
+        loaded: beaconLoaded,
+      }),
+      writePrivateFile: async () => {
+        events.push("write");
+      },
+      removeFile: (path) => {
+        removed.push(path);
+        events.push("remove");
+      },
+      ensureBrowserDir: () => {},
+      spawnBrowser: () => {
+        events.push("spawn");
+      },
+      onBrowserOpened: () => {
+        events.push("signal-ready");
+      },
+      log: () => {},
+    });
+
+    // Wait a few microtasks so writePrivateFile + spawnBrowser + onBrowserOpened run while beaconLoaded is still pending.
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+    expect(events).toEqual(["remove", "write", "spawn", "signal-ready"]);
+
+    resolveBeacon(true);
+    const result = await launchPromise;
+    expect(result).toEqual({ mode: "edge", signedIn: true, reason: null });
+    expect(events).toEqual([
+      "remove",
+      "write",
+      "spawn",
+      "signal-ready",
+      "remove",
+    ]);
+    expect(removed).toEqual([pagePath, pagePath]);
+
+    // Error-redirect branch (!link) also signals right after opening the browser.
+    let errorSignaled = false;
+    await launchDesktopSignIn({
+      siteUrl: SITE_URL,
+      browserDir: "E:\\MellodifAI\\data\\browser",
+      signInPagePath: pagePath,
+      edgeExe: "C:\\Edge\\msedge.exe",
+      ownerExists: false,
+      createLink: async () => "unused",
+      startBeacon: async () => ({
+        url: "http://127.0.0.1:46301/unused",
+        loaded: Promise.resolve(true),
+      }),
+      writePrivateFile: async () => {},
+      removeFile: () => {},
+      ensureBrowserDir: () => {},
+      spawnBrowser: () => {},
+      onBrowserOpened: () => {
+        errorSignaled = true;
+      },
+      log: () => {},
+    });
+    expect(errorSignaled).toBe(true);
+
+    // If spawnBrowser throws, onBrowserOpened is never called so launcher falls back to error exit.
+    let signaledAfterThrow = false;
+    await expect(
+      launchDesktopSignIn({
+        siteUrl: SITE_URL,
+        browserDir: "E:\\MellodifAI\\data\\browser",
+        signInPagePath: pagePath,
+        edgeExe: "C:\\Edge\\msedge.exe",
+        ownerExists: false,
+        createLink: async () => "unused",
+        startBeacon: async () => ({
+          url: "http://127.0.0.1:46301/unused",
+          loaded: Promise.resolve(true),
+        }),
+        writePrivateFile: async () => {},
+        removeFile: () => {},
+        ensureBrowserDir: () => {},
+        spawnBrowser: () => {
+          throw new Error("spawn failed");
+        },
+        onBrowserOpened: () => {
+          signaledAfterThrow = true;
+        },
+        log: () => {},
+      }),
+    ).rejects.toThrow("spawn failed");
+    expect(signaledAfterThrow).toBe(false);
+
+    // signalLauncherReady writes the ready line and never throws when the pipe is absent.
+    const dir = mkdtempSync(join(tmpdir(), "mdf-ready-pipe-"));
+    try {
+      const target = join(dir, "pipe-sim.txt");
+      writeFileSync(target, "", "utf8");
+      const logs: string[] = [];
+      expect(signalLauncherReady(target, (l) => logs.push(l))).toBe(true);
+      expect(readFileSync(target, "utf8")).toBe(LAUNCHER_READY_SIGNAL);
+      expect(logs).toEqual([]);
+      expect(signalLauncherReady(undefined, (l) => logs.push(l))).toBe(false);
+      expect(logs).toEqual([]);
+      expect(
+        signalLauncherReady(join(dir, "missing-pipe"), (l) => logs.push(l)),
+      ).toBe(false);
+      expect(logs.length).toBe(1);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+
+    // ops/desktop.ts wires openBrowser's onBrowserOpened to signalLauncherReady.
+    const desktopSrc = readFileSync(
+      new URL("../desktop.ts", import.meta.url),
+      "utf8",
+    );
+    expect(desktopSrc).toContain("onBrowserOpened:");
+    expect(desktopSrc).toContain("signalLauncherReady(");
   });
 
   it("lists complete before-restore backups in newest-first order and excludes incomplete folders (Finding 6)", () => {

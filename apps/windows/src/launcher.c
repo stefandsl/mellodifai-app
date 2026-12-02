@@ -20,12 +20,30 @@
 #define IDC_STATUS_ICON 100
 #define IDC_STATUS_TITLE 101
 #define IDC_STATUS_SUBTITLE 102
+#define READY_PIPE_ENV L"MELLODIFAI_LAUNCHER_READY_PIPE"
+#define READY_SIGNAL_LINE "ready"
 
 typedef enum {
   CMD_OTHER = 0,
   CMD_START_OR_OPEN = 1,
   CMD_STOP = 2
 } LauncherCommand;
+
+typedef enum {
+  READY_PIPE_NONE = 0,
+  READY_PIPE_CONNECTING = 1,
+  READY_PIPE_READING = 2
+} ReadyPipeState;
+
+typedef struct {
+  HANDLE pipe;
+  HANDLE event;
+  OVERLAPPED ov;
+  ReadyPipeState state;
+  char buf[64];
+  DWORD len;
+  char readChunk[64];
+} ReadyPipe;
 
 typedef struct {
   HWND hwnd;
@@ -341,16 +359,205 @@ static void update_status_window(
   pump_messages();
 }
 
-static void wait_for_process_with_ui(HANDLE hProcess, StatusWindow *st) {
-  if (!st->hwnd) {
-    WaitForSingleObject(hProcess, INFINITE);
-    return;
+static void destroy_status_window(StatusWindow *st);
+
+static BOOL ready_buffer_has_signal(const char *buf, DWORD len, BOOL eof) {
+  DWORD start = 0;
+  while (start < len) {
+    DWORD end = start;
+    while (end < len && buf[end] != '\n' && buf[end] != '\r') end++;
+    BOOL hasLineEnd = (end < len);
+    if (hasLineEnd || eof) {
+      DWORD lineLen = end - start;
+      if (lineLen == sizeof(READY_SIGNAL_LINE) - 1 &&
+          memcmp(buf + start, READY_SIGNAL_LINE, lineLen) == 0) {
+        return TRUE;
+      }
+    }
+    if (!hasLineEnd) break;
+    start = end + 1;
   }
+  return FALSE;
+}
+
+static void ready_pipe_close(ReadyPipe *rp) {
+  if (!rp) return;
+  if (rp->pipe != INVALID_HANDLE_VALUE) {
+    if (rp->state != READY_PIPE_NONE && CancelIoEx(rp->pipe, &rp->ov)) {
+      DWORD dummy = 0;
+      GetOverlappedResult(rp->pipe, &rp->ov, &dummy, TRUE);
+    }
+    CloseHandle(rp->pipe);
+    rp->pipe = INVALID_HANDLE_VALUE;
+  }
+  if (rp->event) {
+    CloseHandle(rp->event);
+    rp->event = NULL;
+  }
+  rp->state = READY_PIPE_NONE;
+}
+
+static BOOL ready_pipe_start_read(ReadyPipe *rp) {
   for (;;) {
-    DWORD wait = MsgWaitForMultipleObjects(1, &hProcess, FALSE, 250, QS_ALLINPUT);
+    if (rp->len >= sizeof(rp->buf) - 1) {
+      rp->state = READY_PIPE_NONE;
+      ready_pipe_close(rp);
+      return FALSE;
+    }
+    ResetEvent(rp->event);
+    ZeroMemory(&rp->ov, sizeof(rp->ov));
+    rp->ov.hEvent = rp->event;
+    DWORD nRead = 0;
+    BOOL ok = ReadFile(
+        rp->pipe,
+        rp->readChunk,
+        (DWORD)(sizeof(rp->buf) - 1 - rp->len),
+        &nRead,
+        &rp->ov);
+    if (ok) {
+      if (nRead == 0) {
+        BOOL signaled = ready_buffer_has_signal(rp->buf, rp->len, TRUE);
+        rp->state = READY_PIPE_NONE;
+        ready_pipe_close(rp);
+        return signaled;
+      }
+      memcpy(rp->buf + rp->len, rp->readChunk, nRead);
+      rp->len += nRead;
+      if (ready_buffer_has_signal(rp->buf, rp->len, FALSE)) {
+        rp->state = READY_PIPE_NONE;
+        ready_pipe_close(rp);
+        return TRUE;
+      }
+      continue;
+    }
+    DWORD err = GetLastError();
+    if (err == ERROR_IO_PENDING) {
+      rp->state = READY_PIPE_READING;
+      return FALSE;
+    }
+    BOOL signaled = ready_buffer_has_signal(rp->buf, rp->len, TRUE);
+    rp->state = READY_PIPE_NONE;
+    ready_pipe_close(rp);
+    return signaled;
+  }
+}
+
+static BOOL ready_pipe_init(ReadyPipe *rp, wchar_t *nameOut, size_t nameCap) {
+  ZeroMemory(rp, sizeof(*rp));
+  rp->pipe = INVALID_HANDLE_VALUE;
+  if (_snwprintf_s(
+          nameOut,
+          nameCap,
+          _TRUNCATE,
+          L"\\\\.\\pipe\\mellodifai-ready-%lu-%llu",
+          (unsigned long)GetCurrentProcessId(),
+          (unsigned long long)GetTickCount64()) <= 0) {
+    return FALSE;
+  }
+  rp->pipe = CreateNamedPipeW(
+      nameOut,
+      PIPE_ACCESS_INBOUND | FILE_FLAG_OVERLAPPED,
+      PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT |
+          PIPE_REJECT_REMOTE_CLIENTS,
+      1,
+      0,
+      256,
+      0,
+      NULL);
+  if (rp->pipe == INVALID_HANDLE_VALUE) return FALSE;
+
+  rp->event = CreateEventW(NULL, TRUE, FALSE, NULL);
+  if (!rp->event) {
+    CloseHandle(rp->pipe);
+    rp->pipe = INVALID_HANDLE_VALUE;
+    return FALSE;
+  }
+  rp->ov.hEvent = rp->event;
+  BOOL connected = ConnectNamedPipe(rp->pipe, &rp->ov);
+  if (connected) {
+    ready_pipe_start_read(rp);
+    return TRUE;
+  }
+  DWORD err = GetLastError();
+  if (err == ERROR_IO_PENDING) {
+    rp->state = READY_PIPE_CONNECTING;
+    return TRUE;
+  }
+  if (err == ERROR_PIPE_CONNECTED) {
+    ready_pipe_start_read(rp);
+    return TRUE;
+  }
+  ready_pipe_close(rp);
+  return FALSE;
+}
+
+static BOOL ready_pipe_on_event(ReadyPipe *rp) {
+  if (rp->state == READY_PIPE_CONNECTING) {
+    DWORD dummy = 0;
+    if (!GetOverlappedResult(rp->pipe, &rp->ov, &dummy, FALSE)) {
+      rp->state = READY_PIPE_NONE;
+      ready_pipe_close(rp);
+      return FALSE;
+    }
+    rp->state = READY_PIPE_NONE;
+    return ready_pipe_start_read(rp);
+  }
+  if (rp->state == READY_PIPE_READING) {
+    DWORD nRead = 0;
+    BOOL ok = GetOverlappedResult(rp->pipe, &rp->ov, &nRead, FALSE);
+    rp->state = READY_PIPE_NONE;
+    if (!ok) {
+      BOOL signaled = ready_buffer_has_signal(rp->buf, rp->len, TRUE);
+      ready_pipe_close(rp);
+      return signaled;
+    }
+    if (nRead > 0 && rp->len + nRead < sizeof(rp->buf)) {
+      memcpy(rp->buf + rp->len, rp->readChunk, nRead);
+      rp->len += nRead;
+    }
+    if (ready_buffer_has_signal(rp->buf, rp->len, FALSE)) {
+      ready_pipe_close(rp);
+      return TRUE;
+    }
+    if (nRead == 0) {
+      BOOL signaled = ready_buffer_has_signal(rp->buf, rp->len, TRUE);
+      ready_pipe_close(rp);
+      return signaled;
+    }
+    return ready_pipe_start_read(rp);
+  }
+  return FALSE;
+}
+
+static void wait_for_process_with_ui(
+    HANDLE hProcess,
+    StatusWindow *st,
+    ReadyPipe *rp) {
+  for (;;) {
+    if (!st->hwnd) {
+      ready_pipe_close(rp);
+      WaitForSingleObject(hProcess, INFINITE);
+      return;
+    }
+    HANDLE handles[2];
+    handles[0] = hProcess;
+    DWORD count = 1;
+    if (rp && rp->state != READY_PIPE_NONE && rp->event) {
+      handles[1] = rp->event;
+      count = 2;
+    }
+    DWORD wait =
+        MsgWaitForMultipleObjects(count, handles, FALSE, 250, QS_ALLINPUT);
     if (wait == WAIT_OBJECT_0 || wait == WAIT_FAILED) break;
+    if (count == 2 && wait == WAIT_OBJECT_0 + 1) {
+      if (ready_pipe_on_event(rp)) {
+        destroy_status_window(st);
+        continue;
+      }
+    }
     pump_messages();
   }
+  ready_pipe_close(rp);
 }
 
 static void show_stop_confirmation(StatusWindow *st) {
@@ -545,6 +752,17 @@ int WINAPI wWinMain(
   si.hStdOutput = hOut;
   si.hStdError = hErr;
 
+  ReadyPipe readyPipe;
+  ZeroMemory(&readyPipe, sizeof(readyPipe));
+  readyPipe.pipe = INVALID_HANDLE_VALUE;
+  wchar_t readyPipeName[128];
+  if (!silent && cmd == CMD_START_OR_OPEN &&
+      ready_pipe_init(&readyPipe, readyPipeName, _countof(readyPipeName))) {
+    SetEnvironmentVariableW(READY_PIPE_ENV, readyPipeName);
+  } else {
+    SetEnvironmentVariableW(READY_PIPE_ENV, NULL);
+  }
+
   PROCESS_INFORMATION pi;
   ZeroMemory(&pi, sizeof(pi));
 
@@ -566,6 +784,7 @@ int WINAPI wWinMain(
   if (hOut != INVALID_HANDLE_VALUE) CloseHandle(hOut);
 
   if (!started) {
+    ready_pipe_close(&readyPipe);
     DWORD winErr = GetLastError();
     char msg[256];
     int n = _snprintf_s(
@@ -598,7 +817,7 @@ int WINAPI wWinMain(
         L"Attendi qualche secondo...");
   }
 
-  wait_for_process_with_ui(pi.hProcess, &status);
+  wait_for_process_with_ui(pi.hProcess, &status, &readyPipe);
   DWORD exitCode = 1;
   GetExitCodeProcess(pi.hProcess, &exitCode);
   CloseHandle(pi.hProcess);
