@@ -5,9 +5,16 @@ import {
   sendSignupLink,
   verifyEmailCode,
 } from "@/lib/auth-email";
-import { redirectUrl } from "@/lib/redirect-url";
+import { isDesktopApp } from "@/lib/provider-keys";
+import { redirectUrl, safeNext } from "@/lib/redirect-url";
+import { isRemote } from "@/lib/remote";
 import { signupOpen } from "@/lib/signup-policy";
+import { DESKTOP_MAILPIT_PORT } from "../../../../ops/lib/auth-origins";
 import { getRequestLocale, serveStaticAsset } from "./serve-static-site";
+
+function desktopMailpitUrl(): string {
+  return `http://127.0.0.1:${DESKTOP_MAILPIT_PORT}`;
+}
 
 function signup(request: NextRequest) {
   return request.nextUrl.pathname === "/signup";
@@ -55,7 +62,56 @@ async function render(request: NextRequest, notice = "", email = "") {
       (_, prefix) =>
         `${prefix}?${escapeHtml(new URLSearchParams({ next }).toString())}"`,
     );
-  if (page === "login" && process.env.NODE_ENV === "development") {
+  if (page === "login" && isDesktopApp()) {
+    const dest = safeNext(next ?? "", isRemote(request.headers));
+    const desktopError = query.get("desktop_error");
+    html = html.replace(
+      /(<p[^>]*data-auth-subtitle="true"[^>]*>)[\s\S]*?(<\/p>)/u,
+      (_, open, close) =>
+        `${open}${escapeHtml(t(lang, "auth.desktopSubtitle"))}${close}`,
+    );
+    if (desktopError === "no-owner") {
+      const noOwnerBlock = [
+        '<section class="auth-desktop-fallback" data-auth-desktop="true" data-desktop-error="no-owner">',
+        `<p class="auth-desktop-title">${escapeHtml(t(lang, "auth.desktopNoOwnerTitle"))}</p>`,
+        `<p>${escapeHtml(t(lang, "auth.desktopNoOwnerHint"))}</p>`,
+        "</section>",
+      ].join("");
+      html = html.replace(
+        /<form[^>]*data-auth-form="true"[^>]*>[\s\S]*?<\/form>/u,
+        () => noOwnerBlock,
+      );
+    } else if (desktopError === "link-failed") {
+      const linkFailedBanner = [
+        '<section class="auth-desktop-fallback" data-auth-desktop="true" data-desktop-error="link-failed">',
+        `<p class="auth-desktop-title">${escapeHtml(t(lang, "auth.desktopLinkFailedTitle"))}</p>`,
+        `<p>${escapeHtml(t(lang, "auth.desktopLinkFailedHint"))}</p>`,
+        "</section>",
+      ].join("");
+      html = html.replace(
+        /(<form[^>]*data-auth-form="true"[^>]*>)([\s\S]*?)(<\/form>)/u,
+        (_, open, inner, close) =>
+          `${linkFailedBanner}${open}<input type="hidden" name="desktop_fallback" value="1" />${inner}${close}<p class="auth-desktop-inbox">${escapeHtml(t(lang, "auth.desktopLocalInbox"))} <a href="${desktopMailpitUrl()}" target="_blank" rel="noreferrer">Mailpit</a></p>`,
+      );
+    } else {
+      const desktopBlock = [
+        '<section class="auth-desktop-fallback" data-auth-desktop="true">',
+        `<p class="auth-desktop-title">${escapeHtml(t(lang, "auth.desktopAction"))}</p>`,
+        `<p>${escapeHtml(t(lang, "auth.desktopHint"))}</p>`,
+        `<a class="auth-desktop-retry" href="${escapeHtml(dest)}">${escapeHtml(t(lang, "auth.desktopRetry"))}</a>`,
+        "</section>",
+      ].join("");
+      html = html.replace(
+        /<form[^>]*data-auth-form="true"[^>]*>[\s\S]*?<\/form>/u,
+        () => desktopBlock,
+      );
+    }
+  }
+  if (
+    page === "login" &&
+    process.env.NODE_ENV === "development" &&
+    !isDesktopApp()
+  ) {
     const host = /^http:\/\/(127\.0\.0\.1|localhost):54321\/?$/u.exec(
       process.env.NEXT_PUBLIC_SUPABASE_URL ?? "",
     )?.[1];
@@ -108,6 +164,20 @@ export async function postAuthPage(request: NextRequest) {
   const intent = fields.get("intent");
   if (intent !== "verify" && intent !== "send")
     return new NextResponse(null, { status: 400 });
+  if (
+    !signup(request) &&
+    isDesktopApp() &&
+    request.nextUrl.searchParams.get("desktop_error") !== "link-failed" &&
+    fields.get("desktop_fallback") !== "1"
+  ) {
+    const notice = t(getRequestLocale(request), "auth.desktopHint");
+    if (request.headers.get("accept") === "application/json")
+      return NextResponse.json(
+        { notice },
+        { headers: { "Cache-Control": "no-store" } },
+      );
+    return render(request, notice, email);
+  }
   const result =
     intent === "verify"
       ? await verifyEmailCode(email, fields.get("code") ?? "", next)

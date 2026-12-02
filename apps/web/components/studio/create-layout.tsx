@@ -31,6 +31,7 @@ export function CreateLayout({
   }, [sheet]);
   return (
     <div className="flex h-full min-h-0">
+      <h1 className="sr-only">{st(lang, "nav.create")}</h1>
       <div className="hidden h-full w-[420px] shrink-0 border-r border-[var(--hairline)] min-[900px]:block xl:w-[var(--create-w)]">
         <CreatePanel recipe={recipe} />
       </div>

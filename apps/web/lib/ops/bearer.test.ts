@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { bearerCtx, runTokenOp, runTokenOperation } from "./bearer";
+import { songCreate } from "./defs/song-create";
 import { newPat } from "./tokens";
 
 const mocks = vi.hoisted(() => ({ sql: vi.fn(), callOps: vi.fn() }));
@@ -243,4 +244,46 @@ it("a database reservation refusal carries retry_after through HTTP", async () =
   expect(response.status).toBe(429);
   expect(await response.json()).toMatchObject({ error: { retry_after: 3480 } });
   expect(response.headers.get("Retry-After")).toBe("3480");
+});
+
+it("refuses song_create over /api/v1/songs and MCP when required provider keys are missing (Finding 4)", async () => {
+  vi.stubEnv("MDF_KEY_OPENROUTER", "0");
+  vi.stubEnv("MDF_KEY_KIE", "0");
+  const validSong = {
+    mode: "simple",
+    prompt: "Canzone pop estiva",
+    lyrics: "",
+    styles: "",
+    languages: ["it"],
+    vocalGender: "f",
+    settings: { engine: "kie" },
+  };
+
+  // REST /api/v1/songs path
+  const apiReq = request("/api/v1/songs", newPat().token);
+  const apiRes = await runTokenOp(songCreate, apiReq, validSong);
+  expect(apiRes.status).toBe(422);
+  const apiBody = (await apiRes.json()) as {
+    error: { code: string; message: string; details?: { missing?: string[] } };
+  };
+  expect(apiBody.error.code).toBe("validation");
+  expect(apiBody.error.message).toContain("OpenRouter");
+  expect(apiBody.error.message).toContain("kie");
+  expect(apiBody.error.details?.missing).toEqual(["openrouter", "kie"]);
+
+  // MCP song_create path
+  const mcpReq = request("/api/mcp", newPat().token);
+  const mcpCtx = await bearerCtx(mcpReq, ["pat", "oauth"]);
+  if (!mcpCtx) throw new Error("Expected MCP bearer context");
+  const mcpRes = await runTokenOperation(
+    songCreate,
+    { ...mcpCtx, idempotency_key: "mcp-no-keys-1" },
+    validSong,
+  );
+  expect(mcpRes).toMatchObject({
+    ok: false,
+    code: "validation",
+    details: { reason: "missing_keys", missing: ["openrouter", "kie"] },
+  });
+  expect(mocks.callOps).not.toHaveBeenCalled();
 });

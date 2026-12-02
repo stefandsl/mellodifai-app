@@ -37,6 +37,26 @@ export function groqAvailable(
   return Boolean(secrets.GROQ_API_KEY);
 }
 
+export type ProviderKeyAvailability = {
+  openrouter: boolean;
+  kie: boolean;
+};
+
+// Boolean presence only (never key values), published on workers.engines.keys.
+export function providerKeyAvailability(
+  secrets: Readonly<Record<string, string | undefined>>,
+  fake = false,
+): ProviderKeyAvailability {
+  if (fake) return { openrouter: true, kie: true };
+  return {
+    openrouter: Boolean(
+      secrets.LYRICS_OPENROUTER_KEY?.trim() ||
+        secrets.OPENROUTER_API_KEY?.trim(),
+    ),
+    kie: Boolean(secrets.KIE_API_KEY?.trim()),
+  };
+}
+
 export function callKey(
   kind: "kie" | "openrouter" | "groq",
   parts: {

@@ -1,0 +1,76 @@
+import { describe, expect, it } from "vitest";
+import { formatJobError, stripFilePaths } from "./job-error";
+
+const ENV_OR_UPPER_TOKEN = /[A-Z][A-Z0-9_]{3,}/u;
+const FILE_PATH =
+  /(?:[A-Za-z]:[\\/]|\\\\[^\s'"]+[\\/]|\/(?:Users|home|var|tmp|opt|etc|app|srv|mnt|usr|private|Volumes|root|data)\/)/u;
+
+function assertNoDeveloperInternals(message: string) {
+  expect(message).not.toMatch(ENV_OR_UPPER_TOKEN);
+  expect(message).not.toMatch(FILE_PATH);
+}
+
+describe("formatJobError", () => {
+  it("maps raw ENOENT and missing engine module errors to plain localized copy with no env vars or file paths (Finding 1)", () => {
+    const raw =
+      "ENOENT: no such file or directory, open 'E:\\MellodifAI-App\\data\\engine\\versions\\it\\lyrics.txt'";
+    const itMsg = formatJobError(raw, "it");
+    expect(itMsg).toContain("file del motore");
+    expect(itMsg).toContain("programma di installazione");
+    expect(itMsg).not.toContain("lyrics.txt");
+    assertNoDeveloperInternals(itMsg);
+
+    const enMsg = formatJobError(raw, "en");
+    expect(enMsg).toContain("engine files");
+    expect(enMsg).toContain("installer");
+    assertNoDeveloperInternals(enMsg);
+
+    const missingMod = formatJobError(
+      "Error: Cannot find module 'E:\\MellodifAI-App\\data\\engine\\tools\\kie.mjs'",
+      "it",
+    );
+    expect(missingMod).toContain("file del motore");
+    expect(missingMod).not.toContain("kie.mjs");
+    assertNoDeveloperInternals(missingMod);
+  });
+
+  it("maps missing_engine_files, API key errors, and cap_exceeded without leaking env vars or paths", () => {
+    const samples: Array<[string, "it" | "en", string]> = [
+      ["missing_engine_files", "it", "file del motore"],
+      ["missing_engine_files", "en", "engine files"],
+      ["OPENROUTER_API_KEY is not set", "it", "OpenRouter"],
+      ["OPENROUTER_API_KEY is not set", "en", "OpenRouter"],
+      ["KIE_API_KEY is not set on this worker", "it", "kie"],
+      ["KIE_API_KEY is not set on this worker", "en", "kie"],
+      ["GROQ_API_KEY is not set", "it", "Groq"],
+      ["GROQ_API_KEY is not set", "en", "Groq"],
+      ["cap_exceeded", "it", "Limite di spesa"],
+      ["cap_exceeded", "en", "Spending limit"],
+    ];
+    for (const [raw, lang, expected] of samples) {
+      const formatted = formatJobError(raw, lang);
+      expect(formatted).toContain(expected);
+      assertNoDeveloperInternals(formatted);
+    }
+  });
+
+  it("strips Windows paths, POSIX paths, and env variable names from unexpected errors", () => {
+    const win = stripFilePaths(
+      "Failed reading E:\\MellodifAI-App\\data\\tmp\\song.wav during render",
+    );
+    expect(win).not.toContain("E:\\");
+    expect(win).not.toContain("song.wav");
+
+    const posix = stripFilePaths(
+      "Cannot read /Users/alice/mellodifai/engine/versions/it/lyrics.txt right now",
+    );
+    expect(posix).not.toContain("/Users/");
+    expect(posix).not.toContain("lyrics.txt");
+
+    const envLeak = formatJobError(
+      "Unexpected error while checking MELLODIFAI_ENGINE_ROOT config",
+      "it",
+    );
+    assertNoDeveloperInternals(envLeak);
+  });
+});

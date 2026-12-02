@@ -561,3 +561,29 @@ it("refuses every op that moves a video toward YouTube while publishing is off",
     vi.unstubAllEnvs();
   }
 });
+
+it("refuses song_create in runOp before idem_begin when required keys are missing (Finding 4)", async () => {
+  const { runOp } = await import("./run");
+  const { songCreate } = await import("./defs/song-create");
+  vi.stubEnv("MDF_KEY_OPENROUTER", "0");
+  vi.stubEnv("MDF_KEY_KIE", "0");
+  try {
+    const blocked = await runOp(songCreate, keyedCtx, {
+      mode: "simple",
+      prompt: "Canzone pop estiva",
+      lyrics: "",
+      styles: "",
+      languages: ["it"],
+      vocalGender: "f",
+      settings: { engine: "kie" },
+    });
+    expect(blocked).toMatchObject({
+      ok: false,
+      code: "validation",
+      details: { reason: "missing_keys", missing: ["openrouter", "kie"] },
+    });
+    expect(mocks.callOps).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});

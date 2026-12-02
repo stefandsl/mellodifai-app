@@ -1,5 +1,6 @@
 import { StudioShell } from "@/components/studio/studio-shell";
 import { requireProfile } from "@/lib/auth";
+import { isDesktopApp, resolveProviderKeys } from "@/lib/provider-keys";
 import { loadPlaylists } from "@/lib/studio/playlists";
 
 export default async function PrivateLayout({
@@ -12,7 +13,7 @@ export default async function PrivateLayout({
     supabase
       .from("workers")
       .select("id,last_seen,kie_balance,engines")
-      .order("last_seen", { ascending: false })
+      .order("last_seen", { ascending: false, nullsFirst: false })
       .limit(1)
       .maybeSingle(),
     loadPlaylists(supabase),
@@ -25,6 +26,8 @@ export default async function PrivateLayout({
         lastSeen: worker?.last_seen ?? null,
         balance: worker?.kie_balance ?? null,
         engines: worker?.engines ?? {},
+        providerKeys: resolveProviderKeys(worker?.engines),
+        isDesktop: isDesktopApp(),
         renderedAt: Date.now(),
       }}
       isAdmin={profile.role === "admin"}

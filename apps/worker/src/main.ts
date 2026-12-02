@@ -18,6 +18,7 @@ import { fakeStages } from "./fake/index.js";
 import { fakeSongless } from "./fake/lyrics-assist.js";
 import { WorkerLoop } from "./loop.js";
 import { serviceLedger, validateEngineEntries } from "./providers/ledger.js";
+import { providerKeyAvailability } from "./providers/paid.js";
 import {
   type DispatchDb,
   dispatchTick,
@@ -242,11 +243,15 @@ async function main() {
             log: async (line) => report(line),
           }),
         );
+  const providerKeys = providerKeyAvailability(
+    secrets.values,
+    process.env.WORKER_FAKE === "1",
+  );
   const { comfy, stop: stopLocal } = await localEngines({
     on: localEnginesOn(),
     fake: process.env.WORKER_FAKE === "1",
     makeSupervisor: () => createComfySupervisor({ secrets, report }),
-    publish: (check) => publishEngines(db, workerId, check),
+    publish: (check) => publishEngines(db, workerId, check, providerKeys),
     report,
   });
   const publishing = publishingOn();

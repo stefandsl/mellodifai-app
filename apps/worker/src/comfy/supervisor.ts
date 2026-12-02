@@ -60,7 +60,7 @@ export class ComfySupervisor {
   private refuseForeign() {
     if (!this.ownsPidFile())
       throw new ComfyError(
-        `Il file PID di ComfyUI (${this.config.pidFile}) e' fuori dalla cartella di questo worker (${this.ownRoot}): non lo uso.`,
+        `Il file PID di ComfyUI (${this.config.pidFile}) è fuori dalla cartella di questo worker (${this.ownRoot}): non lo uso.`,
       );
   }
   get baseUrl(): string {

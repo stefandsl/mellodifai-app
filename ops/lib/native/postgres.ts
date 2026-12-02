@@ -62,7 +62,9 @@ export function firstBootState(layout: NativeLayout): "new" | "done" {
   const marks = witness(layout);
   const hasData =
     existsSync(layout.pgdata) && readdirSync(layout.pgdata).length > 0;
-  if (existsSync(marks.pending)) {
+  // A done marker means first boot finished once: the done checks below
+  // decide, and an empty folder is never started over.
+  if (existsSync(marks.pending) && !existsSync(marks.done)) {
     // Nothing was created (for example initdb could not load): start over.
     if (!hasData) {
       rmSync(marks.pending, { force: true });

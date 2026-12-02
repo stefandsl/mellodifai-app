@@ -1,4 +1,4 @@
-import { type OpsErrorCode, t } from "@mellodifai/shared";
+import { type OpsErrorCode, type SongEngine, t } from "@mellodifai/shared";
 import { headers } from "next/headers";
 import type { ZodType } from "zod";
 import type { ActionResult } from "./action-result";
@@ -6,7 +6,41 @@ import { getLocale } from "./locale";
 import { sessionCtx } from "./ops/context";
 import { runOp } from "./ops/run";
 import type { OpDef } from "./ops/types";
+import {
+  type KeyNoticeAudience,
+  missingKeysMessage,
+  type ProviderKey,
+} from "./provider-keys";
 import { isRemote } from "./remote";
+
+function missingKeysDetails(details: unknown): {
+  missing: ProviderKey[];
+  engine: SongEngine;
+  audience: KeyNoticeAudience;
+} | null {
+  if (!details || typeof details !== "object") return null;
+  const record = details as {
+    reason?: unknown;
+    missing?: unknown;
+    engine?: unknown;
+    audience?: unknown;
+  };
+  if (record.reason !== "missing_keys" || !Array.isArray(record.missing))
+    return null;
+  const missing = record.missing.filter(
+    (k): k is ProviderKey => k === "openrouter" || k === "kie",
+  );
+  if (missing.length === 0) return null;
+  const engine: SongEngine =
+    record.engine === "ace-step" || record.engine === "yue2"
+      ? record.engine
+      : "kie";
+  const audience: KeyNoticeAudience =
+    record.audience === "server-admin" || record.audience === "member"
+      ? record.audience
+      : "desktop-admin";
+  return { missing, engine, audience };
+}
 
 export function runAction<I, O>(
   def: OpDef<I, O>,
@@ -56,13 +90,27 @@ export async function remoteAction<I, O>(
       { ...ctx, idempotency_key: options?.idempotencyKey },
       input,
     );
-    if (!result.ok)
+    if (!result.ok) {
+      const missingKeys = missingKeysDetails(result.details);
+      if (missingKeys) {
+        return {
+          ok: false,
+          code: result.code,
+          error: missingKeysMessage(
+            await getLocale(),
+            missingKeys.missing,
+            missingKeys.engine,
+            missingKeys.audience,
+          ),
+        };
+      }
       return {
         ...(await opsFailure(result.code)),
         ...(result.idempotency_key
           ? { idempotencyKey: result.idempotency_key }
           : {}),
       };
+    }
     if ("committed" in result) return { ok: true, committed: true };
     const data = result.data;
     const id =

@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { existsSync, realpathSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { AUTH_ORIGINS } from "./auth-origins.js";
+import { AUTH_ORIGINS, DESKTOP_MAILPIT_PORT } from "./auth-origins.js";
 import { runtimeRoot } from "./runtime.js";
 
 export type StackEnv = "dev" | "e2e" | "ci" | "desktop" | "prod";
@@ -121,7 +121,6 @@ export const ENV_TABLE: Record<StackEnv, StackValues> = {
     jwtSecretFromEnv: false,
     sessions: {},
     fakeStack: false,
-    emailSentPerHour: 2,
   },
   e2e: {
     projectId: "mellodifai_e2e",
@@ -141,8 +140,6 @@ export const ENV_TABLE: Record<StackEnv, StackValues> = {
     jwtSecretFromEnv: false,
     sessions: {},
     fakeStack: true,
-    // Test mail only reaches the local catcher; repeated suites must not hit the limit.
-    emailSentPerHour: 100,
   },
   ci: {
     projectId: "mellodifai_ci",
@@ -162,7 +159,6 @@ export const ENV_TABLE: Record<StackEnv, StackValues> = {
     jwtSecretFromEnv: false,
     sessions: {},
     fakeStack: true,
-    emailSentPerHour: 100,
   },
   // The Windows desktop app (docs/windows-app.md), native runtime. MELLODIFAI_ROOT is its
   // install's data folder. Block 46300-46329: below the Windows dynamic range 49152-65535,
@@ -176,7 +172,7 @@ export const ENV_TABLE: Record<StackEnv, StackValues> = {
       api: 46321,
       db: 46322,
       studio: null,
-      inbucket: 46324,
+      inbucket: DESKTOP_MAILPIT_PORT,
       analytics: 46327,
     },
     listeners: { shadow: 46320, inspector: 46328, pooler: 46329 },
@@ -187,7 +183,6 @@ export const ENV_TABLE: Record<StackEnv, StackValues> = {
     jwtSecretFromEnv: false,
     sessions: {},
     fakeStack: false,
-    emailSentPerHour: 2,
   },
   prod: {
     projectId: "mellodifai",
@@ -207,7 +202,6 @@ export const ENV_TABLE: Record<StackEnv, StackValues> = {
     jwtSecretFromEnv: true,
     sessions: { timebox: "168h", inactivityTimeout: "24h" },
     fakeStack: false,
-    emailSentPerHour: 30,
   },
 };
 

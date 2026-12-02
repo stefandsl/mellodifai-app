@@ -2,6 +2,7 @@ import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import type { Lang, LocalSongEngine } from "@mellodifai/shared";
 import type { Db } from "../db.js";
+import type { ProviderKeyAvailability } from "../providers/paid.js";
 import {
   COMFY_CONFIG,
   type ComfyConfig,
@@ -19,6 +20,11 @@ export type EngineAvailability = {
   features: ("rewrite" | "cover")[];
   checkedAt: string;
 };
+
+export type WorkerEnginesPayload = Record<
+  string,
+  EngineAvailability | ProviderKeyAvailability
+>;
 
 async function size(path: string): Promise<number | null> {
   try {
@@ -86,6 +92,11 @@ export async function publishEngines(
   workerId: string,
   check: () => Promise<Record<string, EngineAvailability>> = () =>
     checkEngines(),
+  keys?: ProviderKeyAvailability,
 ): Promise<void> {
-  await db.upsertWorker({ id: workerId, engines: await check() });
+  const engines: WorkerEnginesPayload = {
+    ...(await check()),
+    ...(keys ? { keys } : {}),
+  };
+  await db.upsertWorker({ id: workerId, engines });
 }
