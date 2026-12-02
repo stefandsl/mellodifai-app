@@ -11,6 +11,7 @@ import {
   statSync,
 } from "node:fs";
 import { createServer } from "node:http";
+import { createRequire } from "node:module";
 import { connect } from "node:net";
 import { dirname, join, resolve, win32 } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -115,6 +116,19 @@ export function engineSettings(
   };
 }
 
+/** True when the owner selected a valid custom engine folder instead of the shipped engine. */
+export function usesCustomEngineFolder(
+  keys: Record<string, string>,
+  appDir: string,
+  productionRoots: readonly string[] = PRODUCTION_ENGINE_ROOTS,
+): boolean {
+  const settings = engineSettings(keys, appDir, productionRoots);
+  return (
+    folderKey(settings.MELLODIFAI_ENGINE_ROOT) !==
+    folderKey(shippedEngineRoot(appDir))
+  );
+}
+
 /**
  * What every process of the app starts from: the parent's variables without another stack's
  * keys, without RUNNER_TEMP (it would replace the runtime root) or WORKER_FAKE (fake engines),
@@ -138,7 +152,7 @@ export function desktopBaseEnv(
   const env: Record<string, string | undefined> = {};
   for (const [name, value] of Object.entries(parent))
     if (
-      !/^(SUPABASE_|NEXT_PUBLIC_|MDF_|TEST_|SITE_URL$|E2E_|RUNNER_TEMP$|WORKER_FAKE$)/i.test(
+      !/^(SUPABASE_|NEXT_PUBLIC_|MDF_|TEST_|SITE_URL$|E2E_|RUNNER_TEMP$|WORKER_FAKE$|MELLODIFAI_TRUSTED_PROXY$)/i.test(
         name,
       ) &&
       !names.has(name.toUpperCase())
@@ -171,6 +185,11 @@ export function workerSettings(
     WORKER_ENV_FILES: [paths.workerKeys, paths.workerEnv].join(";"),
     MELLODIFAI_FONTS: join(app, "fonts"),
     ...engine,
+    MDF_CUSTOM_ENGINE:
+      folderKey(engine.MELLODIFAI_ENGINE_ROOT) !==
+      folderKey(shippedEngineRoot(app))
+        ? "1"
+        : "0",
     // ComfyUI listens on one shared port and is production's: the desktop app has none.
     MELLODIFAI_LOCAL_ENGINES: "off",
     // The remake package reads its own variables; their defaults are production's folders.
@@ -306,19 +325,70 @@ export type DesktopBuildStep = {
   args: string[];
 };
 
+/** File URL of the tsx ESM loader resolved from a workspace package.json.
+ * Loading tsx in-process via `node --import` avoids the tsx CLI wrapper, which
+ * spawns a second node.exe that gets its own visible console window on Windows. */
+export function tsxLoaderUrl(packageJsonPath: string): string {
+  return pathToFileURL(createRequire(packageJsonPath).resolve("tsx")).href;
+}
+
+/** Arguments for the detached desktop worker process (no tsx CLI wrapper). */
+export function workerArgs(workerDir: string, tsxLoader: string): string[] {
+  return [
+    "--import",
+    tsxLoader,
+    join(workerDir, "src", "main.ts"),
+    "--stack=desktop",
+  ];
+}
+
+export function runSpawnOptions(cwd: string) {
+  return {
+    cwd,
+    windowsHide: true as const,
+  };
+}
+
+export function detachedSpawnOptions(
+  cwd: string,
+  env: NodeJS.ProcessEnv,
+  fd: number,
+) {
+  return {
+    cwd,
+    env,
+    detached: true as const,
+    windowsHide: true as const,
+    stdio: ["ignore", fd, fd] as ["ignore", number, number],
+  };
+}
+
+export function buildStepSpawnOptions(cwd: string, env: NodeJS.ProcessEnv) {
+  return {
+    cwd,
+    env,
+    windowsHide: true as const,
+    stdio: ["ignore", "pipe", "pipe"] as ["ignore", "pipe", "pipe"],
+  };
+}
+
 /**
  * The ordered Node commands desktop builds run in apps/web: recipe validation first (the same
  * script as apps/web/package.json's validate:recipes), then `next build`.
  */
 export function desktopBuildSteps(paths: {
-  tsx: string;
+  tsxLoader: string;
   webDir: string;
   next: string;
 }): DesktopBuildStep[] {
   return [
     {
       name: "validate-recipes",
-      args: [paths.tsx, join(paths.webDir, "scripts", "validate-recipes.ts")],
+      args: [
+        "--import",
+        paths.tsxLoader,
+        join(paths.webDir, "scripts", "validate-recipes.ts"),
+      ],
     },
     {
       name: "next-build",
@@ -737,7 +807,7 @@ export const MSG = {
   portBusy: (port: number) =>
     `La porta ${port} è usata da un altro programma. Chiudilo o riavvia il PC, poi riprova.`,
   components:
-    "Preparo i componenti del database (solo la prima volta, 10-30 minuti, serve Internet)...",
+    "Preparo i componenti del database (solo la prima volta, 5-35 minuti, serve Internet)...",
   alreadyStarting:
     "MellodifAI si sta già avviando (per esempio all'accesso a Windows): aspetto che finisca...",
   startBusy:

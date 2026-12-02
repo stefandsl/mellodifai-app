@@ -71,3 +71,79 @@ it("limits writes and reservations separately by key", () => {
     retryAfter: 3600,
   });
 });
+
+it("admits allowWhenFull entries at capacity and releases email code reservations cleanly", async () => {
+  vi.resetModules();
+  const {
+    RATE_LIMIT_MAX_KEYS,
+    checkEmailSendCooldown,
+    checkRateLimit,
+    recordEmailSendCooldown,
+    reserveEmailCodeAttempt,
+    reserveRateLimit,
+    resetEmailCodeFailures,
+    resetRateLimitsForTests,
+  } = await import("./rate-limit");
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-11-03T12:00:00Z"));
+  resetRateLimitsForTests();
+
+  for (let i = 0; i < RATE_LIMIT_MAX_KEYS; i++) {
+    expect(reserveRateLimit(`ip-${i}`, "signInCodeIp").ok).toBe(true);
+    expect(reserveEmailCodeAttempt(`user-${i}@example.test`).ok).toBe(true);
+    recordEmailSendCooldown(`ip-${i}|user-${i}@example.test`);
+  }
+
+  // Non-exempt keys are refused while maps are full.
+  expect(checkRateLimit("new-ip", "signInCodeIp").ok).toBe(false);
+  expect(reserveEmailCodeAttempt("other@example.test").ok).toBe(false);
+  expect(checkEmailSendCooldown("new-ip|other@example.test", 5).ok).toBe(false);
+
+  // Owner capacity bypass still succeeds on every map without evicting active keys.
+  expect(
+    checkRateLimit("owner-ip", "signInCodeIp", undefined, {
+      allowWhenFull: true,
+    }),
+  ).toEqual({ ok: true });
+  expect(
+    checkEmailSendCooldown("owner-ip|owner@example.test", 5, {
+      allowWhenFull: true,
+    }),
+  ).toEqual({ ok: true });
+
+  const first = reserveEmailCodeAttempt("owner@example.test", 2, {
+    allowWhenFull: true,
+  });
+  expect(first.ok).toBe(true);
+  if (first.ok) first.release();
+
+  // After release, both attempts remain available.
+  const second = reserveEmailCodeAttempt("owner@example.test", 2, {
+    allowWhenFull: true,
+  });
+  const third = reserveEmailCodeAttempt("owner@example.test", 2, {
+    allowWhenFull: true,
+  });
+  expect(second.ok).toBe(true);
+  expect(third.ok).toBe(true);
+  expect(
+    reserveEmailCodeAttempt("owner@example.test", 2, { allowWhenFull: true })
+      .ok,
+  ).toBe(false);
+
+  // Resetting replaces the entry so a stale release from an older reservation is a no-op.
+  resetEmailCodeFailures("owner@example.test");
+  const fresh = reserveEmailCodeAttempt("owner@example.test", 2, {
+    allowWhenFull: true,
+  });
+  expect(fresh.ok).toBe(true);
+  if (second.ok) second.release();
+  expect(
+    reserveEmailCodeAttempt("owner@example.test", 2, { allowWhenFull: true })
+      .ok,
+  ).toBe(true);
+  expect(
+    reserveEmailCodeAttempt("owner@example.test", 2, { allowWhenFull: true })
+      .ok,
+  ).toBe(false);
+});

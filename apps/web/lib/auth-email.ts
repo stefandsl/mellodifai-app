@@ -3,7 +3,15 @@ import { headers } from "next/headers";
 import { z } from "zod";
 import type { ActionResult } from "@/lib/action-result";
 import { getLocale } from "@/lib/locale";
-import { rateLimit } from "@/lib/rate-limit";
+import {
+  checkEmailSendCooldown,
+  checkRateLimit,
+  recordEmailSendCooldown,
+  recordRateLimit,
+  reserveEmailCodeAttempt,
+  reserveRateLimit,
+  resetEmailCodeFailures,
+} from "@/lib/rate-limit";
 import {
   emailRedirect,
   requestOrigin,
@@ -15,23 +23,92 @@ import { remoteAction } from "@/lib/run-action";
 import { signupOpen } from "@/lib/signup-policy";
 import { createClient } from "@/lib/supabase/server";
 import { emailSentLimitForSite } from "../../../ops/lib/auth-origins";
+import { normalizeRateLimitIp } from "../../../ops/lib/client-ip";
+
+const emailSchema = z.string().trim().toLowerCase().email().max(254);
 
 const input = z.object({
-  email: z.string().trim().toLowerCase().email().max(254),
+  email: emailSchema,
   next: z.string().max(2048),
 });
 
-function clientAddress(requestHeaders: Headers): string {
-  const cfIp = requestHeaders.get("cf-connecting-ip")?.trim();
-  if (cfIp) return cfIp.toLowerCase();
-  const realIp = requestHeaders.get("x-real-ip")?.trim();
-  if (realIp) return realIp.toLowerCase();
-  const forwarded = requestHeaders
-    .get("x-forwarded-for")
-    ?.split(",")[0]
-    ?.trim();
-  if (forwarded) return forwarded.toLowerCase();
+export type TrustedProxyMode =
+  | "none"
+  | "cloudflare"
+  | "x-real-ip"
+  | "x-forwarded-for";
+
+export function parseTrustedProxy(value: string | undefined): TrustedProxyMode {
+  const normalized = value?.trim().toLowerCase();
+  if (
+    normalized === "cloudflare" ||
+    normalized === "x-real-ip" ||
+    normalized === "x-forwarded-for"
+  )
+    return normalized;
+  return "none";
+}
+
+function rightmostForwardedAddress(headerValue: string | null): string | null {
+  if (!headerValue) return null;
+  const entries = headerValue
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean);
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const valid = normalizeRateLimitIp(entries[i]);
+    if (valid) return valid;
+  }
+  return null;
+}
+
+// Trust forwarding headers only when MELLODIFAI_TRUSTED_PROXY names the proxy in front.
+// Next.js App Router routes do not expose the raw TCP socket address, so without a
+// configured trusted proxy (loopback-only local dev, direct e2e, and Windows desktop)
+// all forwarding headers are ignored and requests share one "local" bucket.
+export function clientAddress(
+  requestHeaders: Headers,
+  env: Record<string, string | undefined> = process.env,
+): string {
+  const mode = parseTrustedProxy(env.MELLODIFAI_TRUSTED_PROXY);
+  if (mode === "cloudflare") {
+    const cfIp = normalizeRateLimitIp(requestHeaders.get("cf-connecting-ip"));
+    if (cfIp) return cfIp;
+  } else if (mode === "x-real-ip") {
+    const realIp = normalizeRateLimitIp(requestHeaders.get("x-real-ip"));
+    if (realIp) return realIp;
+  } else if (mode === "x-forwarded-for") {
+    const forwarded = rightmostForwardedAddress(
+      requestHeaders.get("x-forwarded-for"),
+    );
+    if (forwarded) return forwarded;
+  }
   return "local";
+}
+
+/**
+ * Non-owner install-wide hourly send cap kept strictly below GoTrue's
+ * auth.rate_limit.email_sent when an owner email is configured so non-owner
+ * traffic always leaves reserved GoTrue headroom for the owner.
+ */
+export function nonOwnerInstallSendCap(
+  siteLimit: number,
+  hasOwner: boolean,
+): number {
+  if (!hasOwner) return siteLimit;
+  const ownerHeadroom = Math.min(10, Math.max(1, Math.floor(siteLimit / 3)));
+  return Math.max(0, siteLimit - ownerHeadroom);
+}
+
+function configuredOwnerEmail(
+  env: Record<string, string | undefined> = process.env,
+): string | null {
+  const parsed = emailSchema.safeParse(env.MELLODIFAI_OWNER_EMAIL ?? "");
+  return parsed.success ? parsed.data : null;
+}
+
+function clientEmailKey(clientIp: string, email: string): string {
+  return `${clientIp}|${email}`;
 }
 
 export async function sendSignInLink(
@@ -63,7 +140,8 @@ async function requestLink(
     {
       unauthenticated: true,
       input,
-      rateLimit: ({ email }) => rateLimit(email, "signIn").ok,
+      // Checked inside run() in order so a blocked IP or cooldown never burns another bucket.
+      rateLimit: () => true,
       async run({ email, next }) {
         let emailRedirectTo: string;
         let siteUrl: string;
@@ -87,16 +165,24 @@ async function requestLink(
             error: t(await getLocale(), "error.validation"),
           };
         }
-        // Limit per client IP and per normalized email before Supabase so known and unknown
-        // emails always get the same answer and one visitor cannot lock out other clients.
-        // Keep the install-wide cap high enough that only a distributed attack reaches it.
+        // Limit per client IP (hourly), per client IP + normalized email (5 sends per
+        // 15 minutes and growing wait between codes), and install-wide below GoTrue's
+        // auth.rate_limit.email_sent before Supabase so known and unknown emails get
+        // the same answer and one visitor cannot keep another client refused for the
+        // same address.
         const siteLimit = emailSentLimitForSite(siteUrl);
-        const perEmailHourly = Math.min(8, siteLimit);
-        const installWideCap = Math.max(300, siteLimit * 10);
+        const freeBurst = Math.min(5, siteLimit);
+        const ownerEmail = configuredOwnerEmail();
+        const isOwnerEmail = email === ownerEmail;
+        const capacityOpts = { allowWhenFull: isOwnerEmail };
+        const nonOwnerCap = nonOwnerInstallSendCap(
+          siteLimit,
+          ownerEmail !== null,
+        );
+        const emailBucket = clientEmailKey(clientIp, email);
         if (
-          !rateLimit(clientIp, "signInIpHourly").ok ||
-          !rateLimit(email, "signInEmailHourly", perEmailHourly).ok ||
-          !rateLimit(siteUrl, "signInHourly", installWideCap).ok
+          !checkRateLimit(clientIp, "signInIpHourly", undefined, capacityOpts)
+            .ok
         ) {
           return {
             ok: false,
@@ -104,12 +190,40 @@ async function requestLink(
             error: t(await getLocale(), "auth.emailRateLimited"),
           };
         }
+        if (
+          !checkEmailSendCooldown(emailBucket, freeBurst, capacityOpts).ok ||
+          !checkRateLimit(emailBucket, "signIn", undefined, capacityOpts).ok
+        ) {
+          return {
+            ok: false,
+            code: "rate_limited",
+            error: t(await getLocale(), "auth.rateLimited"),
+          };
+        }
+        // Keep non-owner sends below GoTrue's install-wide email_sent limit so
+        // reserved headroom stays available for the configured owner. Drop
+        // non-owner sends silently with the same neutral { ok: true } response so
+        // the exemption cannot be probed as a response-based enumeration oracle.
+        const installCapAllowed =
+          isOwnerEmail ||
+          checkRateLimit(siteUrl, "signInHourly", nonOwnerCap).ok;
+        recordRateLimit(clientIp, "signInIpHourly");
+        recordEmailSendCooldown(emailBucket);
+        recordRateLimit(emailBucket, "signIn");
+        if (!installCapAllowed) {
+          return { ok: true };
+        }
+        recordRateLimit(siteUrl, "signInHourly");
         try {
           const db = await createClient();
-          await db.auth.signInWithOtp({
+          const sendResult = await db.auth.signInWithOtp({
             email,
             options: { shouldCreateUser, emailRedirectTo },
           });
+          // Only clear per-email code failures when GoTrue actually issued a fresh code.
+          if (!sendResult?.error) {
+            resetEmailCodeFailures(email);
+          }
         } catch {
           // Delivery, account refusals and upstream quotas must not reveal membership.
         }
@@ -130,11 +244,76 @@ export async function verifyEmailCode(
     {
       unauthenticated: true,
       input: input.extend({ code: z.string().regex(/^\d{6}$/u) }),
-      rateLimit: ({ email }) => rateLimit(email, "signInCode").ok,
+      // Count code attempts per client IP across emails, per client IP + email,
+      // and per email across all IPs inside run() before awaiting verifyOtp so
+      // parallel guesses cannot race the checks, one subnet cannot fill the maps,
+      // and throwing upstream calls release every reservation in catch.
+      rateLimit: () => true,
       async run({ email, code, next }) {
         let destination: string;
+        let ipCodeReservation: { release: () => void } | undefined;
+        let codeReservation: { release: () => void } | undefined;
+        let emailCodeReservation: { release: () => void } | undefined;
+        const releaseAll = () => {
+          emailCodeReservation?.release();
+          codeReservation?.release();
+          ipCodeReservation?.release();
+        };
         try {
           const requestHeaders = await headers();
+          const clientIp = clientAddress(requestHeaders);
+          const isOwnerEmail = email === configuredOwnerEmail();
+          const capacityOpts = { allowWhenFull: isOwnerEmail };
+          const codeBucket = clientEmailKey(clientIp, email);
+
+          // Enforce the per-IP (IPv6 /64) code-check cap across emails before
+          // reserving per-email or per-IP+email buckets.
+          const ipAttempt = reserveRateLimit(
+            clientIp,
+            "signInCodeIp",
+            undefined,
+            capacityOpts,
+          );
+          if (!ipAttempt.ok) {
+            return {
+              ok: false,
+              code: "rate_limited",
+              error: t(await getLocale(), "error.rate_limited"),
+            };
+          }
+          ipCodeReservation = ipAttempt;
+
+          const bucketAttempt = reserveRateLimit(
+            codeBucket,
+            "signInCode",
+            undefined,
+            capacityOpts,
+          );
+          if (!bucketAttempt.ok) {
+            releaseAll();
+            return {
+              ok: false,
+              code: "rate_limited",
+              error: t(await getLocale(), "error.rate_limited"),
+            };
+          }
+          codeReservation = bucketAttempt;
+
+          const emailAttempt = reserveEmailCodeAttempt(
+            email,
+            undefined,
+            capacityOpts,
+          );
+          if (!emailAttempt.ok) {
+            releaseAll();
+            return {
+              ok: false,
+              code: "unauthorized",
+              error: t(await getLocale(), "auth.invalidCode"),
+            };
+          }
+          emailCodeReservation = emailAttempt;
+
           destination = safeNext(next, isRemote(requestHeaders));
           const db = await createClient();
           const { error } = await db.auth.verifyOtp({
@@ -142,13 +321,18 @@ export async function verifyEmailCode(
             token: code,
             type: "email",
           });
-          if (error)
+          if (error) {
             return {
               ok: false,
               code: "unauthorized",
               error: t(await getLocale(), "auth.invalidCode"),
             };
+          }
+          ipCodeReservation.release();
+          codeReservation.release();
+          resetEmailCodeFailures(email);
         } catch {
+          releaseAll();
           return {
             ok: false,
             code: "internal",

@@ -2,7 +2,11 @@
 
 import { createContext, useContext, useEffect, useState } from "react";
 
-import { type ProviderKeyStatus, parseWorkerKeys } from "@/lib/provider-keys";
+import {
+  type ProviderKeyStatus,
+  parseWorkerCustomEngine,
+  parseWorkerKeys,
+} from "@/lib/provider-keys";
 import {
   type EngineMap,
   engineOf,
@@ -22,6 +26,8 @@ export type WorkerInfo = {
   engines: unknown;
   // Server-computed boolean provider key status (never key values).
   providerKeys?: ProviderKeyStatus | null;
+  // True when the owner selected a custom engine folder instead of the shipped engine.
+  customEngineFolder?: boolean;
   // True only on the Windows desktop install (MDF_DESKTOP=1).
   isDesktop?: boolean;
   // Server clock at render time: the first client render judges freshness with the same
@@ -36,6 +42,8 @@ export type WorkerState = {
   online: boolean;
   engines: EngineMap;
   providerKeys: ProviderKeyStatus | null;
+  // True when the owner selected a custom engine folder instead of the shipped engine.
+  customEngineFolder?: boolean;
   // Only the admin may use local engines (profiles.role = 'admin').
   isAdmin: boolean;
   // True only on the Windows desktop install (MDF_DESKTOP=1).
@@ -51,6 +59,7 @@ export const NO_WORKER: WorkerState = {
   online: false,
   engines: {},
   providerKeys: null,
+  customEngineFolder: false,
   isAdmin: false,
   isDesktop: false,
   now: 0,
@@ -86,6 +95,10 @@ export function useWorker(initial: WorkerInfo) {
           engines: data.engines,
           providerKeys:
             parseWorkerKeys(data.engines) ?? current.providerKeys ?? null,
+          customEngineFolder:
+            parseWorkerCustomEngine(data.engines) ??
+            current.customEngineFolder ??
+            false,
         }));
     };
     void refresh();
@@ -103,6 +116,10 @@ export function useWorker(initial: WorkerInfo) {
     engines: parseEngines(worker.engines),
     providerKeys:
       parseWorkerKeys(worker.engines) ?? worker.providerKeys ?? null,
+    customEngineFolder:
+      parseWorkerCustomEngine(worker.engines) ??
+      worker.customEngineFolder ??
+      false,
     isDesktop: worker.isDesktop ?? false,
     now,
   };

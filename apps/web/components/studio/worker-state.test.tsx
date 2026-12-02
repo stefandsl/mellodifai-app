@@ -35,6 +35,9 @@ function Status() {
       <p>{worker.online ? "online" : "offline"}</p>
       <p data-testid="worker-id">{worker.id ?? "none"}</p>
       <p data-testid="worker-keys">{JSON.stringify(worker.providerKeys)}</p>
+      <p data-testid="worker-custom-engine">
+        {String(worker.customEngineFolder)}
+      </p>
     </div>
   );
 }
@@ -101,4 +104,40 @@ it("prefers the newest non-null last_seen worker over a row with last_seen = nul
   expect(screen.getByTestId("worker-keys")).toHaveTextContent(
     '{"openrouter":false,"kie":false}',
   );
+});
+
+it("resets customEngineFolder to false when the refreshed worker row publishes customEngine: false", async () => {
+  const db = fakeDb({
+    workers: [
+      {
+        id: "desktop-worker",
+        last_seen: new Date().toISOString(),
+        kie_balance: null,
+        engines: { customEngine: false },
+      },
+    ],
+  });
+  mock.client = db.client;
+
+  render(
+    <WorkerProvider
+      isAdmin
+      initial={{
+        id: "desktop-worker",
+        lastSeen: new Date().toISOString(),
+        balance: null,
+        engines: { customEngine: true },
+        customEngineFolder: true,
+        renderedAt: Date.now(),
+      }}
+    >
+      <Status />
+    </WorkerProvider>,
+  );
+
+  await waitFor(() => {
+    expect(screen.getByTestId("worker-custom-engine")).toHaveTextContent(
+      "false",
+    );
+  });
 });

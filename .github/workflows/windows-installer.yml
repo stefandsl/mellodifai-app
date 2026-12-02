@@ -69,6 +69,19 @@ jobs:
           ) | Set-Content "$env:MDF_SMOKE\diskpart.txt"
           diskpart /s "$env:MDF_SMOKE\diskpart.txt"
           if (!(Test-Path V:\) -or (Get-Volume -DriveLetter V).FileSystemLabel -ne 'MDFSmoke') { throw 'Missing test volume' }
+      - name: Start continuous visible-window poller
+        timeout-minutes: 2
+        run: |
+          $target = 'V:\MellodifAI-App'
+          $stop = "$env:MDF_SMOKE\watch.stop"
+          $status = "$env:MDF_SMOKE\watch-status.json"
+          $hits = "$env:MDF_SMOKE\window-hits.jsonl"
+          Remove-Item $stop, $status, $hits -ErrorAction SilentlyContinue
+          Start-Process python -ArgumentList '-B','apps/windows/test/watch-windows.py','watch','--target',$target,'--out',$hits,'--stop-file',$stop,'--status-file',$status,'--interval-ms','500' -WindowStyle Hidden
+          $deadline = (Get-Date).AddSeconds(15)
+          while (!(Test-Path $status) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 200 }
+          if (!(Test-Path $status)) { throw 'Window poller did not start' }
+          Write-Host "Window poller started: $(Get-Content $status -Raw)"
       - name: Install and verify web health with low system disk space
         timeout-minutes: 28
         run: |
@@ -91,12 +104,64 @@ jobs:
           if (!$p.WaitForExit(1500000) -or $p.ExitCode -ne 0) { throw "Setup failed ($($p.ExitCode))" }
           $health = Invoke-RestMethod http://127.0.0.1:46300/api/health
           if ($health.web -ne 'ok' -or $health.db -ne 'ok') { throw 'Installed web or database unhealthy' }
+          $prefix = $target.TrimEnd('\') + '\'
+          $installed = @(Get-Process | Where-Object {
+            $_.Path -and $_.Path.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase)
+          })
+          if ($installed.Count -eq 0) { throw "Expected running MellodifAI processes under $prefix" }
+      - name: Verify installed shortcuts run with no visible console
+        timeout-minutes: 15
+        run: |
+          $target = 'V:\MellodifAI-App'
+          $expectedLauncher = "$target\MellodifAI.exe"
+          $appKey = Get-ItemProperty 'HKCU:\Software\MellodifAI'
+          $sm = [Environment]::GetFolderPath('Programs')
+          $startup = [Environment]::GetFolderPath('Startup')
+          $desktop = [Environment]::GetFolderPath('Desktop')
+          $links = @{
+            stop = "$sm\MellodifAI\Ferma MellodifAI.lnk"
+            autostart = Join-Path $startup $appKey.StartupLink
+            start = "$sm\MellodifAI\MellodifAI.lnk"
+            desktop = Join-Path $desktop $appKey.DesktopLink
+          }
+          $shell = New-Object -ComObject WScript.Shell
+          $resolved = @{}
+          foreach ($entry in $links.GetEnumerator()) {
+            if (!(Test-Path $entry.Value)) { throw "Missing shortcut $($entry.Key): $($entry.Value)" }
+            $lnk = $shell.CreateShortcut($entry.Value)
+            if ($lnk.TargetPath -ine $expectedLauncher) {
+              throw "Shortcut $($entry.Key) target must be $expectedLauncher, got '$($lnk.TargetPath)'"
+            }
+            $resolved[$entry.Key] = @{ Target = $lnk.TargetPath; Args = $lnk.Arguments }
+          }
+          function Invoke-Shortcut($name, $timeoutMs) {
+            $spec = $resolved[$name]
+            Write-Host "Running shortcut ${name}: $($spec.Target) $($spec.Args)"
+            $p = Start-Process $spec.Target -ArgumentList $spec.Args -PassThru
+            if (!$p.WaitForExit($timeoutMs) -or $p.ExitCode -ne 0) {
+              throw "Shortcut $name failed (exit $($p.ExitCode))"
+            }
+          }
+          Invoke-Shortcut 'stop' 180000
+          $stillUp = $false
+          try { Invoke-RestMethod http://127.0.0.1:46300/api/health -TimeoutSec 2 | Out-Null; $stillUp = $true } catch {}
+          if ($stillUp) { throw 'App still responded after stop shortcut' }
+          Invoke-Shortcut 'autostart' 300000
+          $health = Invoke-RestMethod http://127.0.0.1:46300/api/health
+          if ($health.web -ne 'ok' -or $health.db -ne 'ok') { throw 'App unhealthy after autostart shortcut' }
+          Invoke-Shortcut 'stop' 180000
+          Invoke-Shortcut 'start' 300000
+          $health = Invoke-RestMethod http://127.0.0.1:46300/api/health
+          if ($health.web -ne 'ok' -or $health.db -ne 'ok') { throw 'App unhealthy after Start-menu shortcut' }
+          Invoke-Shortcut 'desktop' 180000
+          $health = Invoke-RestMethod http://127.0.0.1:46300/api/health
+          if ($health.web -ne 'ok' -or $health.db -ne 'ok') { throw 'App unhealthy after Desktop shortcut' }
       - name: Verify the installed PE dependency closure
         timeout-minutes: 5
         run: |
           $target = 'V:\MellodifAI-App'
           $cache = "$target\data\cache\native"
-          $roots = @("$target\app","$target\node","$target\pnpm")
+          $roots = @("$target\MellodifAI.exe","$target\app","$target\node","$target\pnpm")
           foreach ($id in 'postgres','postgrest','go','auth','node','mailpit','storage','ffmpeg') {
             $roots += "$cache\$id"
           }
@@ -109,37 +174,118 @@ jobs:
           $free = (Get-Volume -DriveLetter V).SizeRemaining
           Write-Host "Free before silent update: $free bytes"
           if ($free -ge 9.8GB -or $free -lt 5GB) { throw 'Update space outside test range' }
+          # Simulate legacy node.exe Desktop and Startup shortcuts; the update must migrate both to MellodifAI.exe.
+          $appKey = Get-ItemProperty 'HKCU:\Software\MellodifAI'
+          $desktopLnk = Join-Path ([Environment]::GetFolderPath('Desktop')) $appKey.DesktopLink
+          $startupLnk = Join-Path ([Environment]::GetFolderPath('Startup')) $appKey.StartupLink
+          $shell = New-Object -ComObject WScript.Shell
+          foreach ($item in @(@($desktopLnk, 'start'), @($startupLnk, 'autostart'))) {
+            $lnk = $shell.CreateShortcut($item[0])
+            $lnk.TargetPath = "$target\node\node.exe"
+            $lnk.Arguments = "`"$target\app\apps\windows\src\run.mjs`" $($item[1])"
+            $lnk.Save()
+          }
           $exe = (Get-Item "$env:MDF_SMOKE/build/MellodifAI-Setup-*.exe").FullName
           $p = Start-Process $exe -PassThru -ArgumentList '/S',"/D=$target"
           if (!$p.WaitForExit(1500000) -or $p.ExitCode -ne 0) { throw 'Silent update failed' }
+          foreach ($path in @($desktopLnk, $startupLnk)) {
+            $lnk = $shell.CreateShortcut($path)
+            if ($lnk.TargetPath -ine "$target\MellodifAI.exe") {
+              throw "Update left legacy shortcut target at $($path): '$($lnk.TargetPath)'"
+            }
+          }
           $health = Invoke-RestMethod http://127.0.0.1:46300/api/health
           if ($health.web -ne 'ok' -or $health.db -ne 'ok') { throw 'Updated installation unhealthy' }
+          $prefix = $target.TrimEnd('\') + '\'
+          $installed = @(Get-Process | Where-Object {
+            $_.Path -and $_.Path.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase)
+          })
+          if ($installed.Count -eq 0) { throw "Expected running MellodifAI processes under $prefix after update" }
       - name: Uninstall and verify data removal
-        if: always()
         timeout-minutes: 9
         run: |
           $target = 'V:\MellodifAI-App'
           $exe = "$target/Disinstalla MellodifAI.exe"
-          if (Test-Path $exe) {
-            $p = Start-Process $exe -PassThru -ArgumentList '/S','/REMOVEDATA',"_?=$target"
-            if (!$p.WaitForExit(450000) -or $p.ExitCode -ne 0 -or (Test-Path "$target/data")) {
-              throw 'Silent uninstall failed to remove data'
-            }
+          if (!(Test-Path $exe)) { throw "Uninstaller missing: $exe" }
+          $p = Start-Process $exe -PassThru -ArgumentList '/S','/REMOVEDATA',"_?=$target"
+          if (!$p.WaitForExit(450000) -or $p.ExitCode -ne 0 -or (Test-Path "$target/data")) {
+            throw 'Silent uninstall failed to remove data'
           }
+      - name: Stop window poller and assert no visible consoles appeared
+        timeout-minutes: 2
+        run: |
+          $stop = "$env:MDF_SMOKE\watch.stop"
+          $status = "$env:MDF_SMOKE\watch-status.json"
+          $hits = "$env:MDF_SMOKE\window-hits.jsonl"
+          if (!(Test-Path $status)) { throw 'Window poller status missing' }
+          $pollerPid = [int](Get-Content $status -Raw | ConvertFrom-Json).pid
+          if (!(Get-Process -Id $pollerPid -ErrorAction SilentlyContinue)) {
+            throw "Window poller (PID $pollerPid) was not running before stop was requested"
+          }
+          $stopRequestedAt = [DateTimeOffset]::UtcNow.ToString('o')
+          Set-Content $stop '1'
+          $deadline = (Get-Date).AddSeconds(15)
+          while ((Get-Process -Id $pollerPid -ErrorAction SilentlyContinue) -and (Get-Date) -lt $deadline) {
+            Start-Sleep -Milliseconds 200
+          }
+          if (Get-Process -Id $pollerPid -ErrorAction SilentlyContinue) {
+            Stop-Process -Id $pollerPid -Force -ErrorAction SilentlyContinue
+            throw "Window poller (PID $pollerPid) did not exit after stop file was written"
+          }
+          python -B apps/windows/test/watch-windows.py assert-clean --out $hits --status-file $status --min-polls 20 --max-stale-seconds 5 --stop-requested-at $stopRequestedAt --require-clean-stop
+          if ($LASTEXITCODE -ne 0) { throw 'Visible console window detected or poller check failed during install/shortcuts/update/uninstall' }
+      - name: Prove the window check fails on a visible console
+        timeout-minutes: 2
+        run: |
+          $negTarget = "$env:MDF_SMOKE\neg-target"
+          $negNodeDir = Join-Path $negTarget 'node'
+          New-Item -ItemType Directory -Force $negNodeDir | Out-Null
+          Copy-Item (Get-Command node).Source (Join-Path $negNodeDir 'node.exe') -Force
+          $stop = "$env:MDF_SMOKE\watch-neg.stop"
+          $status = "$env:MDF_SMOKE\watch-neg-status.json"
+          $hits = "$env:MDF_SMOKE\window-neg-hits.jsonl"
+          Remove-Item $stop, $status, $hits -ErrorAction SilentlyContinue
+          $poller = Start-Process python -ArgumentList '-B','apps/windows/test/watch-windows.py','watch','--target',$negTarget,'--out',$hits,'--stop-file',$stop,'--status-file',$status,'--interval-ms','200' -PassThru -WindowStyle Hidden
+          $deadline = (Get-Date).AddSeconds(10)
+          while (!(Test-Path $status) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 100 }
+          $visibleNode = Start-Process (Join-Path $negNodeDir 'node.exe') -ArgumentList '-e','setTimeout(()=>{},30000)' -PassThru
+          try {
+            Start-Sleep -Seconds 2
+          } finally {
+            Stop-Process -Id $visibleNode.Id -Force -ErrorAction SilentlyContinue
+          }
+          if ($poller.HasExited) { throw 'Negative-control poller exited before stop was requested' }
+          $stopRequestedAt = [DateTimeOffset]::UtcNow.ToString('o')
+          Set-Content $stop '1'
+          $poller.WaitForExit(10000) | Out-Null
+          python -B apps/windows/test/watch-windows.py assert-detected --out $hits --status-file $status --max-stale-seconds 5 --stop-requested-at $stopRequestedAt --require-clean-stop
+          if ($LASTEXITCODE -ne 0) { throw 'Negative control failed: poller missed a visible node.exe console' }
+          python -B apps/windows/test/watch-windows.py assert-clean --out $hits --status-file $status
+          $assertCleanExit = $LASTEXITCODE
+          if ($assertCleanExit -eq 0) { throw 'Negative control failed: assert-clean passed despite a visible console' }
+          $global:LASTEXITCODE = 0
+          Write-Host "Negative control verified: assert-clean rejected the visible console (exit $assertCleanExit)"
+          Remove-Item -Recurse -Force $negTarget -ErrorAction SilentlyContinue
       - name: Verify the failed preparation page
         timeout-minutes: 12
         run: |
           $exe = (Get-Item "$env:MDF_SMOKE/build/MellodifAI-Setup-*.exe").FullName
           python apps/windows/test/failed-setup.py $exe "$env:MDF_SMOKE/failed"
-      - name: Remove the failed test installation
+      - name: Clean up smoke installations
         if: always()
         timeout-minutes: 9
         run: |
-          $target = "$env:MDF_SMOKE\failed"
-          $exe = "$target/Disinstalla MellodifAI.exe"
-          if (Test-Path $exe) {
-            $p = Start-Process $exe -PassThru -ArgumentList '/S','/REMOVEDATA',"_?=$target"
-            if (!$p.WaitForExit(450000) -or $p.ExitCode -ne 0 -or (Test-Path "$target/data")) {
-              throw 'Silent uninstall failed to remove data'
+          Set-Content "$env:MDF_SMOKE\watch.stop" '1' -ErrorAction SilentlyContinue
+          Set-Content "$env:MDF_SMOKE\watch-neg.stop" '1' -ErrorAction SilentlyContinue
+          foreach ($target in @('V:\MellodifAI-App', "$env:MDF_SMOKE\failed")) {
+            $exe = "$target/Disinstalla MellodifAI.exe"
+            if ((Test-Path $exe) -and (Test-Path "$target/app")) {
+              $p = Start-Process $exe -PassThru -ArgumentList '/S','/REMOVEDATA',"_?=$target"
+              if (!$p.WaitForExit(450000) -or $p.ExitCode -ne 0 -or (Test-Path "$target/data")) {
+                throw "Silent uninstall failed to remove data at $target"
+              }
+            }
+            if (Test-Path $target) {
+              Remove-Item -Recurse -Force $target -ErrorAction SilentlyContinue
             }
           }

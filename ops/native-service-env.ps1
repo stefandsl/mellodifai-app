@@ -8,3 +8,5 @@ if ($Config.account) {
   }
 }
 if ($Config.publicSiteFile) { $env:MDF_PUBLIC_SITE_FILE = $Config.publicSiteFile }
+if ($Config.trustedProxy) { $env:MELLODIFAI_TRUSTED_PROXY = $Config.trustedProxy }
+if ($Config.ownerEmail) { $env:MELLODIFAI_OWNER_EMAIL = $Config.ownerEmail }

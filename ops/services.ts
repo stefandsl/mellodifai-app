@@ -8,7 +8,7 @@ import {
 } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { isDeepStrictEqual } from "node:util";
+import { isDeepStrictEqual, parseEnv } from "node:util";
 import { parse } from "yaml";
 import { composeEnvironment } from "./lib/compose.js";
 import { ENV_TABLE, runtimePath, stackDir } from "./lib/envs.js";
@@ -25,6 +25,7 @@ import {
   expectedPortOwners,
   icaclsProbe,
   installCommands,
+  PRODUCTION_WEB_TRUSTED_PROXY,
   planStart,
   SERVICE_ORDER,
   type Service,
@@ -118,6 +119,21 @@ async function removeStateFile(path: string): Promise<void> {
         throw error;
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
+  }
+}
+
+function configuredOwnerEmail(root: string): string | undefined {
+  const fromEnv = process.env.MELLODIFAI_OWNER_EMAIL?.trim();
+  if (fromEnv) return fromEnv;
+  const opsEnv = join(root, "config/ops.env");
+  if (!existsSync(opsEnv)) return undefined;
+  try {
+    const fromFile = parseEnv(
+      readFileSync(opsEnv, "utf8"),
+    ).MELLODIFAI_OWNER_EMAIL?.trim();
+    return fromFile || undefined;
+  } catch {
+    return undefined;
   }
 }
 
@@ -281,7 +297,15 @@ export async function managedService(
   }
   const temp = runtimePath(join(root, "tmp"));
   mkdirSync(temp, { recursive: true });
-  await launchHostedService({ root, service, cmd, args, cwd, stateFile });
+  await launchHostedService({
+    root,
+    service,
+    cmd,
+    args,
+    cwd,
+    stateFile,
+    ownerEmail: service === "web" ? configuredOwnerEmail(root) : undefined,
+  });
 }
 
 export const SERVICE_ACCOUNTS: Partial<Record<Service, string>> = {
@@ -300,6 +324,7 @@ export async function launchHostedService(opts: {
   stateFile: string;
   // Restart backoff unit for tests; the host defaults to one second.
   backoffMs?: number;
+  ownerEmail?: string | undefined;
 }) {
   const { root, service, cmd, args, cwd, stateFile } = opts;
   const logs = runtimePath(join(root, "logs"));
@@ -318,6 +343,13 @@ export async function launchHostedService(opts: {
       publicSiteFile:
         service === "web" || service === "edge"
           ? join(root, "deploy/public-site.flag")
+          : undefined,
+      trustedProxy:
+        service === "web" ? PRODUCTION_WEB_TRUSTED_PROXY : undefined,
+      ownerEmail:
+        service === "web"
+          ? (opts.ownerEmail ?? process.env.MELLODIFAI_OWNER_EMAIL?.trim()) ||
+            undefined
           : undefined,
       command: cmd,
       arguments: args.map(quote).join(" "),

@@ -264,6 +264,10 @@ const it = {
     "Apri «Le tue chiavi» dal menu Start di Windows, inserisci la tua chiave kie, poi ferma e riapri MellodifAI.",
   "credits.noKeyServerHint":
     "Configura la chiave kie sul worker e riavvialo per usare Suno e vedere il saldo.",
+  "credits.noOpenRouterTitle": "Aggiungi la chiave OpenRouter",
+  "credits.noOpenRouterServerHint":
+    "Configura la chiave OpenRouter sul worker del server e riavvialo per creare le bozze dei testi.",
+  "credits.openRouterLink": "Chiave OpenRouter",
   "credits.noKeyMember":
     "Il saldo kie non è al momento configurato su questa installazione.",
   "credits.addKeyShort": "Aggiungi chiave kie",
@@ -1422,6 +1426,10 @@ const en: Record<StudioKey, string> = {
     "Open 'Le tue chiavi' from the Windows Start menu, add your kie key, then stop and reopen MellodifAI.",
   "credits.noKeyServerHint":
     "Configure the kie key on the worker and restart it to use Suno and see the balance.",
+  "credits.noOpenRouterTitle": "Add the OpenRouter key",
+  "credits.noOpenRouterServerHint":
+    "Configure the OpenRouter key on the server worker and restart it to generate lyric drafts.",
+  "credits.openRouterLink": "OpenRouter key",
   "credits.noKeyMember":
     "The kie balance is not configured on this installation yet.",
   "credits.addKeyShort": "Add kie key",
