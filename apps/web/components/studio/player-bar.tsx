@@ -212,6 +212,7 @@ export function PlayerBar() {
   const privateMedia = path?.startsWith("/media/");
   const resume = useRef<{ url: string; at: number } | null>(null);
   const recoverAudio = useRef<(() => boolean) | null>(null);
+  const ignoredSinkError = useRef<MediaError | null>(null);
   const source = privateMedia
     ? signed && signed.path === path
       ? signed.url
@@ -393,7 +394,13 @@ export function PlayerBar() {
           }}
           // A file that cannot load would otherwise leave the bar "playing" at 0:00.
           onError={({ currentTarget }) => {
-            if (isMediaSinkFallbackError(currentTarget)) return;
+            if (
+              isMediaSinkFallbackError(currentTarget) &&
+              ignoredSinkError.current !== currentTarget.error
+            ) {
+              ignoredSinkError.current = currentTarget.error;
+              return;
+            }
             if (recoverAudio.current?.()) return;
             p.set({ playing: false });
             toast.error(st(lang, "player.loadFailed"), { id: "player-load" });

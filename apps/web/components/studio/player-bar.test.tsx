@@ -133,12 +133,13 @@ it("stops and reports an error when audio.play() rejects, but ignores AbortError
   expect(mock.toast.error).not.toHaveBeenCalled();
 });
 
-it("ignores Firefox's non-fatal OnMediaSinkAudioError while playback continues", () => {
+it("ignores Firefox's non-fatal OnMediaSinkAudioError once while playback continues", () => {
   const audio = bar();
+  const sinkError = { code: 3, message: "OnMediaSinkAudioError" };
   Object.defineProperty(audio, "paused", { configurable: true, value: false });
   Object.defineProperty(audio, "error", {
     configurable: true,
-    value: { code: 3, message: "OnMediaSinkAudioError" },
+    value: sinkError,
   });
   act(() => {
     fireEvent.error(audio);
@@ -146,10 +147,7 @@ it("ignores Firefox's non-fatal OnMediaSinkAudioError while playback continues",
   expect(usePlayer.getState().playing).toBe(true);
   expect(mock.toast.error).not.toHaveBeenCalled();
 
-  Object.defineProperty(audio, "error", {
-    configurable: true,
-    value: { code: 3, message: "NS_ERROR_DOM_MEDIA_DECODE_ERR" },
-  });
+  // A subsequent error event (for example a later playback failure) is not suppressed.
   act(() => {
     fireEvent.error(audio);
   });
