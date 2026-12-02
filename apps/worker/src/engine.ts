@@ -163,6 +163,7 @@ export class Engine {
         }),
       ),
     ];
+    let paidChild = false;
     if (providers.length) {
       const freeOperation =
         options.freeCall === "kie:balance-refresh"
@@ -177,7 +178,7 @@ export class Engine {
         ["credit", "job", "wait", "lyrics-ts"].includes(freeOperation ?? "") &&
         args[1] === freeOperation;
       if (!free) {
-        preflightPaidJob();
+        paidChild = true;
         let authorized = false;
         try {
           if (
@@ -221,6 +222,7 @@ export class Engine {
     ])
       await rm(file, { force: true });
     signal?.throwIfAborted();
+    if (paidChild) preflightPaidJob();
     const child = (this.dependencies.spawn ?? spawnTool)(command, staged, {
       shell: false,
       windowsHide: true,

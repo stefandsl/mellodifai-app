@@ -47,7 +47,10 @@ it("reports every missing desktop tool at startup and blocks spending if a tool 
   const reason = "missing_media_tool:ffprobe, chrome-headless-shell";
   expect(() => desktopMediaPreflight()).toThrow(reason);
   const open = vi.fn();
-  const provider = vi.fn();
+  const provider = vi.fn(async () => ({
+    result: "sent",
+    items: { credit: 1 },
+  }));
   await expect(
     paidCall({ open } as unknown as Ledger, "test", { credits: 1 }, provider),
   ).rejects.toThrow(reason);
@@ -58,7 +61,10 @@ it("reports every missing desktop tool at startup and blocks spending if a tool 
 it("refuses a real song job before the paid callback when its later audio tool is absent", async () => {
   isolatedDesktop();
   vi.stubEnv("MDF_FFMPEG", join(process.execPath, "missing.exe"));
-  const provider = vi.fn();
+  const provider = vi.fn(async () => ({
+    result: "sent",
+    items: { credit: 1 },
+  }));
   const ledger = { open: vi.fn(), settle: vi.fn() } as unknown as Ledger;
   await expect(
     withJobTools("draft_lyrics", { video: "off" }, () =>
@@ -78,10 +84,30 @@ it("settles a reservation at zero if a tool disappears while the entry is openin
     }),
     settle: vi.fn(),
   };
-  const submit = vi.fn();
+  const submit = vi.fn(async () => ({ result: "sent", items: { credit: 2 } }));
   await expect(
     paidCall(ledger as unknown as Ledger, "test", { credit: 2 }, submit),
   ).rejects.toThrow("missing_media_tool:ffprobe");
   expect(ledger.settle).toHaveBeenCalledWith("entry", { credit: 0 }, 0);
   expect(submit).not.toHaveBeenCalled();
+});
+
+it("checks again immediately before launching a paid subprocess", async () => {
+  isolatedDesktop();
+  const spawn = vi.fn();
+  const engine = new Engine({
+    spawn,
+    log: async () => {},
+    validateEntries: async () => {
+      vi.stubEnv("MDF_FFPROBE", join(process.execPath, "gone"));
+      return true;
+    },
+  });
+  await expect(
+    engine.run("node", ["script.mjs"], {
+      secretEnv: ["KIE_API_KEY"],
+      entryIds: ["entry"],
+    }),
+  ).rejects.toThrow("missing_media_tool:ffprobe");
+  expect(spawn).not.toHaveBeenCalled();
 });

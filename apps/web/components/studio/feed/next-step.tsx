@@ -244,6 +244,7 @@ function TakesDialog({
   const playing = usePlayer((s) => s.playing);
   const play = usePlayer((s) => s.play);
   const toggle = usePlayer((s) => s.toggle);
+  const lyricReason = useDesktopFeatureReason("timing", lang);
   const videoOff = clip.settings.video === "off";
   const visualizer = clip.settings.video === "visualizer";
   type Action = "audio" | "video" | "visualizer";
@@ -279,12 +280,13 @@ function TakesDialog({
       router.refresh();
     });
   // The form's video choice decides which action is the primary one.
-  const first: Action = videoOff
-    ? "audio"
-    : visualizer
-      ? "visualizer"
-      : "video";
-  const second: Action = videoOff ? "video" : "audio";
+  const first: Action =
+    videoOff || (lyricReason && !visualizer)
+      ? "audio"
+      : visualizer
+        ? "visualizer"
+        : "video";
+  const second: Action = first === "audio" ? "video" : "audio";
   const label = (action: Action) =>
     st(
       lang,
@@ -404,6 +406,9 @@ function TakesDialog({
             );
           })}
         </div>
+        {lyricReason && second === "video" ? (
+          <p role="status">{lyricReason}</p>
+        ) : null}
         {videoOff ? (
           <p className="mt-4 text-[13px] text-[var(--fg-muted)]">
             {st(lang, "next.videoOff")}
@@ -412,7 +417,9 @@ function TakesDialog({
         <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <button
             type="button"
-            disabled={!chosen || pending}
+            disabled={
+              !chosen || pending || (second === "video" && Boolean(lyricReason))
+            }
             onClick={() => run(second)}
             className={cn(
               PILL,

@@ -23,6 +23,7 @@ it("checks measured space on the selected volume before copying", () => {
   expect(budget.installedKiB).toBe(
     Math.ceil(5154428352 / 1024) + Math.ceil(491079087 / 1024),
   );
+  expect(budget.mediaPreparationKiB).toBe(Math.ceil(491079087 / 1024));
   expect(budget.preparationKiB).toBeLessThan(budget.installedKiB);
   expect(nsi).toMatch(/^\s*AddSize \$\{ADDITIONAL_KIB\}/m);
   expect(nsi).not.toMatch(/disco diverso da C:|disco di sistema/);

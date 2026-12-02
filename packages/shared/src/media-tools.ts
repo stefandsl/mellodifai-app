@@ -1,5 +1,5 @@
 import { accessSync, constants, statSync } from "node:fs";
-import { delimiter, isAbsolute, join } from "node:path";
+import { basename, delimiter, extname, isAbsolute, join } from "node:path";
 
 const variables: Record<string, string> = {
   ffmpeg: "MDF_FFMPEG",
@@ -14,11 +14,18 @@ export function mediaTool(
 ): string {
   if (command === "node") return process.execPath;
   const variable = variables[command];
-  if (isAbsolute(command)) return command;
-  const configured = variable ? env[variable] : undefined;
-  const filename = command + (process.platform === "win32" ? ".exe" : "");
+  const configured = isAbsolute(command)
+    ? command
+    : variable
+      ? env[variable]
+      : undefined;
+  const extension =
+    process.platform === "win32" && !extname(command) ? ".exe" : "";
+  const filename = command + extension;
   const candidates = configured
-    ? [configured]
+    ? isAbsolute(command) && extension
+      ? [configured, configured + extension]
+      : [configured]
     : variable && env.MDF_DESKTOP === "1"
       ? []
       : (env.PATH ?? env.Path ?? "")
@@ -34,7 +41,7 @@ export function mediaTool(
       /* Continue searching the configured PATH. */
     }
   }
-  throw new Error("missing_media_tool:" + command);
+  throw new Error("missing_media_tool:" + basename(command));
 }
 
 export function desktopMediaPreflight(

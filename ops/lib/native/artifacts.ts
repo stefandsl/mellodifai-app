@@ -404,7 +404,11 @@ export function requireArtifact(
   const found = marker(dir);
   if (
     !found ||
-    ![artifact.entry[platform], ...(expected.required ?? [])].every(
+    ![
+      artifact.entry[platform],
+      ...expected.notices,
+      ...(expected.required ?? []),
+    ].every(
       (file) =>
         file && statSync(join(dir, file), { throwIfNoEntry: false })?.isFile(),
     ) ||

@@ -19,9 +19,11 @@ const { data, error } = await db.auth.admin.generateLink({
   email: "tester@example.com",
 });
 assert.ifError(error);
+const title = "Installed media smoke";
 const browser = await chromium.launch({ channel: "msedge" });
 try {
   const page = await browser.newPage({ locale: "it-IT" });
+  page.setDefaultTimeout(30_000);
   await page.goto(
     origin +
       "/auth/confirm?type=magiclink&token_hash=" +
@@ -59,7 +61,6 @@ try {
       Math.round(4000 * Math.sin((2 * Math.PI * 440 * i) / 8000)),
       44 + i * 2,
     );
-  const title = "Installed media smoke";
   await dialog
     .locator('input[type="file"]')
     .setInputFiles({ name: "short.wav", mimeType: "audio/wav", buffer: wave });
@@ -91,6 +92,7 @@ try {
     .getByRole("button", { name: "Renderizza video (MP4)" })
     .click();
   let mp4;
+  let failure;
   await expect
     .poll(
       async () => {
@@ -102,11 +104,22 @@ try {
           .maybeSingle();
         assert.ifError(error);
         mp4 = data?.path;
-        return Boolean(mp4 && data.preview_path);
+        if (mp4 && data.preview_path) return true;
+        const { data: job, error: jobError } = await db
+          .from("jobs")
+          .select("status,error")
+          .eq("version_id", id)
+          .eq("stage", "visualizer")
+          .maybeSingle();
+        assert.ifError(jobError);
+        if (job?.status !== "failed") return false;
+        failure = job.error || "Visualizer job failed";
+        return true;
       },
       { timeout: 180000, message: "Visualizer must deliver the MP4" },
     )
     .toBe(true);
+  assert(!failure, failure);
   const info = JSON.parse(
     execFileSync(
       probe,
@@ -121,6 +134,32 @@ try {
     ),
   );
   assert(info.streams.some((s) => s.codec_type === "audio"));
+} catch (error) {
+  const { data } = await db
+    .from("projects")
+    .select("versions(status,jobs(id,stage,status,error))")
+    .eq("topic", title);
+  console.error("Installed media job diagnostics", JSON.stringify(data));
+  for (const project of data ?? []) {
+    for (const version of project.versions) {
+      for (const job of version.jobs) {
+        const { data: events } = await db
+          .from("job_events")
+          .select("message")
+          .eq("job_id", job.id)
+          .order("created_at", { ascending: false })
+          .limit(30);
+        console.error(
+          job.stage,
+          events
+            ?.reverse()
+            .map(({ message }) => message)
+            .join("\n"),
+        );
+      }
+    }
+  }
+  throw error;
 } finally {
   await browser.close();
 }

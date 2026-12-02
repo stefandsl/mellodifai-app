@@ -6,8 +6,7 @@ import {
   stat,
   writeFile,
 } from "node:fs/promises";
-import { basename, dirname, extname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { basename, dirname, extname, join } from "node:path";
 import {
   ANALYSIS_RATE,
   analyseSong,
@@ -21,15 +20,14 @@ import {
 } from "@mellodifai/shared";
 import type { Render, Take } from "../db.js";
 import type { StageContext, StageHandler } from "../loop.js";
-import { workerPaths } from "../paths.js";
+import { VISUALIZER_PACKAGE, workerPaths } from "../paths.js";
 import { takeAudio } from "./take-audio.js";
 import { posterOf, upload } from "./utils.js";
 
 // The Video Studio's render (ace-ui-replica-prompt.md item G): the chosen take, drawn by the
 // Remotion composition in packages/visualizer with the parameters stored on the render row.
 // Local and free: no kie credits, no GPU model, only Chrome drawing frames.
-const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..");
-export const VISUALIZER_PACKAGE = join(REPO, "packages", "visualizer");
+export { VISUALIZER_PACKAGE };
 // The bucket holds 1 GB in all: the delivered video is kept under this size.
 export const DELIVERY_LIMIT = 45 * 1024 * 1024;
 
