@@ -51,7 +51,11 @@ Sign-in runs on the server with layered edge, send, and verification limits:
 - Across all IPv6 `/64`s in a single `/48`, the web app allows 256 send attempts
   and 256 failed or pending code checks per rolling hour. Send attempts count
   even when the install-wide quota silently drops delivery. These limits bound
-  the entries one network can occupy in the 10,000-key maps.
+  the entries one network can occupy in the 10,000-key maps. At the per-`/64`
+  limits, 13 subnets can exhaust code checks and 18 can exhaust sends. Once
+  either cap is reached, the app refuses that operation for everyone sharing
+  the `/48`, including the owner. Use the latest emailed sign-in link.
+  If it is unavailable, the owner can generate one locally with `ops/sign-in-link.ts`.
 - Six-digit code verification: attempts are reserved before calling `verifyOtp`
   so concurrent guesses cannot bypass the limits, and every reservation is
   released if `verifyOtp` succeeds or throws. Each client IP (IPv6 by `/64`) is

@@ -912,6 +912,38 @@ it("allows a 21st successful code check from one IP", async () => {
   expect(mock.verify).toHaveBeenCalledTimes(21);
 });
 
+it("admits 257 successful code checks from distinct /64s in one /48", async () => {
+  vi.stubEnv("MELLODIFAI_TRUSTED_PROXY", "x-real-ip");
+  for (let subnet = 0; subnet < 257; subnet++) {
+    mock.headers.set("x-real-ip", `2001:db8:1:${subnet.toString(16)}::1`);
+    expect(await verifyEmailCode(email, "123456", "/library")).toEqual({
+      ok: true,
+      destination: "/library",
+    });
+  }
+  expect(mock.verify).toHaveBeenCalledTimes(257);
+});
+
+it("admits a sibling /64 after repeated per-IP refusals in one /48", async () => {
+  vi.stubEnv("MELLODIFAI_TRUSTED_PROXY", "x-real-ip");
+  mock.headers.set("x-real-ip", "2001:db8:1:1::1");
+  mock.verify.mockResolvedValue({ error: { message: "invalid" } });
+  for (let i = 0; i < 257; i++) {
+    expect(
+      await verifyEmailCode(`member-${i}@example.test`, "000000", "/library"),
+    ).toMatchObject({ code: i < 20 ? "unauthorized" : "rate_limited" });
+  }
+  expect(mock.verify).toHaveBeenCalledTimes(20);
+
+  mock.headers.set("x-real-ip", "2001:db8:1:2::1");
+  mock.verify.mockResolvedValue({ error: null });
+  expect(await verifyEmailCode(email, "123456", "/library")).toEqual({
+    ok: true,
+    destination: "/library",
+  });
+  expect(mock.verify).toHaveBeenCalledTimes(21);
+});
+
 it.each(["send", "verify"] as const)(
   "bounds %s entries across distinct /64s in one /48 for an hour",
   async (action) => {
