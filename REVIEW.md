@@ -36,3 +36,6 @@
 7. Click a document link during a pending project status refresh in Firefox and WebKit and verify the destination survives cancellation.
 8. Trigger an audio error before the renewal timer fires and verify the private track resumes at its previous position.
 9. Check notification visibility while each karaoke theme is open.
+10. Clear or key a settled job suppression flag outside modal-only effects so a job row reused after the dialog was closed is watched when reopened.
+11. Bound and prune session-scoped suppression maps when fresh data arrives so jobs whose dialogs are never reopened cannot grow the store without limit.
+12. Release single-flight refresh locks on timeout and navigation so an abandoned Server Action never blocks later refreshes or lets late settlement clobber a newer run.

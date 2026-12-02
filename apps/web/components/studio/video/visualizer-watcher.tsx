@@ -17,6 +17,7 @@ type JobRow = {
   id: string;
   status: string;
   error: string | null;
+  created_at?: string | null;
   started_at: string | null;
   render_id: string | null;
 };
@@ -67,7 +68,9 @@ export function VisualizerWatcher() {
       try {
         const { data } = await supabase
           .from("jobs")
-          .select("id,status,error,started_at,render_id:payload->>render_id")
+          .select(
+            "id,status,error,created_at,started_at,render_id:payload->>render_id",
+          )
           .in(
             "id",
             watched.map((item) => item.jobId),
@@ -119,7 +122,10 @@ export function VisualizerWatcher() {
             });
             continue;
           }
-          useVideoStudio.getState().unwatch(item.jobId);
+          useVideoStudio.getState().unwatch(item.jobId, {
+            requestedAt: row.created_at ?? null,
+            startedAt: row.started_at ?? null,
+          });
           needsRefresh = true;
           if (row.status === "done") {
             const { data: render } = await supabase

@@ -135,4 +135,39 @@ describe("VisualizerWatcher", () => {
 
     unmount();
   });
+
+  it("records the finished attempt timestamps when unwatching a terminal job", async () => {
+    mock.jobsIn.mockResolvedValueOnce({
+      data: [
+        {
+          id: "job-1",
+          status: "failed",
+          error: "boom",
+          created_at: "2026-12-02T10:00:00Z",
+          started_at: "2026-12-02T10:00:05Z",
+          render_id: "r-1",
+        },
+      ],
+    });
+
+    const { unmount } = render(
+      <LocaleProvider value="it">
+        <VisualizerWatcher />
+      </LocaleProvider>,
+    );
+
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(useVideoStudio.getState().watched).toEqual([]);
+    expect(useVideoStudio.getState().settled["job-1"]).toEqual({
+      requestedAt: "2026-12-02T10:00:00Z",
+      startedAt: "2026-12-02T10:00:05Z",
+    });
+    expect(mock.refreshStudio).toHaveBeenCalledTimes(1);
+
+    unmount();
+  });
 });

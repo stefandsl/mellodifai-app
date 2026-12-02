@@ -6,6 +6,7 @@ import { DetailsPanel } from "./details-panel";
 import { ImportDialog } from "./import/import-dialog";
 import { PlayerBar } from "./player-bar";
 import { PlaylistsProvider, type PlaylistsState } from "./playlists-context";
+import { RefreshNavigationGuard } from "./refresh-navigation-guard";
 import { MobileTopBar, StudioSidebar } from "./sidebar";
 import { VideoStudio } from "./video/video-studio";
 import { VisualizerWatcher } from "./video/visualizer-watcher";
@@ -47,6 +48,7 @@ export function StudioShell({
           </div>
           <VideoStudio />
           <VisualizerWatcher />
+          <RefreshNavigationGuard />
           <ImportDialog />
         </PlaylistsProvider>
       </WorkerProvider>
