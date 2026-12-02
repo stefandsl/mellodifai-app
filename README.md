@@ -140,8 +140,10 @@ creates a confirmed auth user. `ops/set-owner.ts` uses `MELLODIFAI_OWNER_EMAIL`
 from the environment or `<runtime root>/config/ops.env` to select the owner.
 
 The web app uses `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`
-for browser reads, and server-only `SUPABASE_INTERNAL_URL`, `SITE_URL` and
-`MDF_WEB_DATABASE_URL`. Production `SITE_URL` is `https://app.mellodifai.com`.
+for browser reads, and server-only `SUPABASE_INTERNAL_URL`, `SITE_URL`,
+`MDF_WEB_DATABASE_URL`, and optional `MELLODIFAI_TRUSTED_PROXY` (`cloudflare`,
+`x-real-ip`, or `x-forwarded-for`; unset ignores forwarding headers and uses the
+socket address). Production `SITE_URL` is `https://app.mellodifai.com`.
 Only configured stack origins are trusted sign-in targets. No service-role key
 belongs in Next. See [the web README](apps/web/README.md) for sign-in settings.
 

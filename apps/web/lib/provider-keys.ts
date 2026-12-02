@@ -36,6 +36,25 @@ export function parseWorkerKeys(raw: unknown): ProviderKeyStatus | null {
   return { openrouter, kie };
 }
 
+// Reads whether the worker runs from a custom engine folder chosen by the owner.
+export function parseWorkerCustomEngine(raw: unknown): boolean | null {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw))
+    return null;
+  const flag = (raw as Record<string, unknown>).customEngine;
+  return typeof flag === "boolean" ? flag : null;
+}
+
+export function resolveCustomEngineFolder(
+  workerEngines: unknown,
+  env: Record<string, string | undefined> = typeof process !== "undefined"
+    ? process.env
+    : {},
+): boolean {
+  const reported = parseWorkerCustomEngine(workerEngines);
+  if (reported !== null) return reported;
+  return env.MDF_CUSTOM_ENGINE === "1";
+}
+
 export function isDesktopApp(
   env: Record<string, string | undefined> = typeof process !== "undefined"
     ? process.env

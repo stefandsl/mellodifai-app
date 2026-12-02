@@ -3,7 +3,8 @@ This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-
 ## Getting Started
 
 Web environment variables: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
-and server-only `SUPABASE_INTERNAL_URL`, `SITE_URL`, `MDF_WEB_DATABASE_URL`.
+and server-only `SUPABASE_INTERNAL_URL`, `SITE_URL`, `MDF_WEB_DATABASE_URL`,
+and optional `MELLODIFAI_TRUSTED_PROXY`.
 `SITE_URL` is `http://127.0.0.1:3001` for dev, `http://127.0.0.1:3210` for e2e/CI,
 and `https://app.mellodifai.com` for production. Local email callbacks must match
 that stack's `additional_redirect_urls`; remote callbacks always use `SITE_URL`.
@@ -11,7 +12,15 @@ Dev accepts localhost and 127.0.0.1 on 3001. Production also accepts those local
 hosts on 3000. The accepted e2e override uses `E2E_PORT=3219` with API 45621.
 Render/start the stack to activate `supabase/templates/magic_link.html`.
 
-Sign-in runs on the server, with five email sends per address per fifteen minutes.
+`MELLODIFAI_TRUSTED_PROXY` controls which forwarding header is trusted for client
+rate limiting on sign-in requests. Accepted values: `cloudflare` (trusts
+`cf-connecting-ip`), `x-real-ip` (trusts `x-real-ip`), or `x-forwarded-for`
+(trusts the rightmost IP in `x-forwarded-for`). When unset or set to any other
+value, all forwarding headers are ignored and the socket address is used instead.
+
+Sign-in runs on the server, with per-client IP hourly limiting, a five-send burst
+per fifteen minutes, and a growing cooldown between codes per email address (from
+30 seconds up to 5 minutes, never a one-hour per-email lockout).
 The response is neutral whether the address is allowlisted or delivery fails.
 Six-digit code verification has a separate five-attempt, fifteen-minute window.
 These limits are per Next process, matching the single-server M1 topology.

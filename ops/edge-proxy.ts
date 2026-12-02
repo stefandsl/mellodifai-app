@@ -139,7 +139,7 @@ export function createEdgeProxy(opts: {
       }
       pruneAt = now + 60_000;
     }
-    const cfIp = req.headers["cf-connecting-ip"];
+    const cfIp = opts.mode === "prod" ? req.headers["cf-connecting-ip"] : null;
     const ip =
       typeof cfIp === "string" && isIP(cfIp)
         ? cfIp
@@ -178,8 +178,10 @@ export function createEdgeProxy(opts: {
     headers["x-forwarded-proto"] = opts.mode === "prod" ? "https" : "http";
     headers["x-forwarded-for"] = ip;
     delete headers.forwarded;
+    delete headers["x-real-ip"];
     delete headers["x-mdf-remote"];
     if (opts.mode === "prod") headers["x-mdf-remote"] = "1";
+    else delete headers["cf-connecting-ip"];
     const outgoing = request(
       upstream ?? next,
       {

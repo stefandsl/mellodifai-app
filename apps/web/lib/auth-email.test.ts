@@ -17,6 +17,7 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 import {
+  clientAddress,
   sendSignInLink,
   sendSignupLink,
   verifyEmailCode,
@@ -76,9 +77,9 @@ it("returns the same answer for allowlisted, refused and upstream-limited emails
   expect(await sendSignInLink(email, "/create")).toEqual({ ok: true });
 });
 
-it("gives the same rate-limited answer to known and unknown emails once the per-email hourly cap is reached (Finding 2)", async () => {
+it("gives the same rate-limited answer to known and unknown emails during per-email cooldown without locking out for an hour (T53 item 2)", async () => {
   vi.useFakeTimers();
-  // dev/desktop per-email hourly limit is 2 (matching GoTrue auth.rate_limit.email_sent).
+  // dev/desktop free burst is 2 (matching GoTrue auth.rate_limit.email_sent).
   for (let i = 0; i < 2; i++) {
     expect(await sendSignInLink("known@example.test", "/create")).toEqual({
       ok: true,
@@ -90,7 +91,7 @@ it("gives the same rate-limited answer to known and unknown emails once the per-
   expect(mock.send).toHaveBeenCalledTimes(4);
 
   // Even if GoTrue would return 429 for a known account and 422 otp_disabled for an unknown one,
-  // the app-side per-email limiter runs before Supabase and returns the exact same message to both.
+  // the app-side per-email cooldown runs before Supabase and returns the exact same message to both.
   mock.send.mockResolvedValueOnce({
     error: { status: 429, code: "over_email_send_rate_limit" },
   });
@@ -104,26 +105,155 @@ it("gives the same rate-limited answer to known and unknown emails once the per-
   expect(known).toMatchObject({ ok: false, code: "rate_limited" });
   if (!known.ok) {
     expect(known.error).toContain("troppi codici");
-    expect(known.error).toContain("un'ora");
+    expect(known.error).not.toContain("un'ora");
   }
   expect(mock.send).toHaveBeenCalledTimes(4);
 
-  vi.advanceTimersByTime(60 * 60_000);
+  // After the initial 30-second cooldown (never a 1-hour lockout), the owner can request again.
+  vi.advanceTimersByTime(29_000);
+  expect(await sendSignInLink("known@example.test", "/create")).toMatchObject({
+    ok: false,
+    code: "rate_limited",
+  });
+  vi.advanceTimersByTime(1_000);
   expect(await sendSignInLink("known@example.test", "/create")).toEqual({
     ok: true,
   });
 });
 
-it("limits one IP sending 30 random emails without blocking another IP signing in (Finding 2)", async () => {
+it("applies a growing wait between codes per email and never locks the real owner out for an hour (T53 item 2)", async () => {
+  vi.useFakeTimers();
   vi.stubEnv("SITE_URL", "https://app.mellodifai.com");
+  vi.stubEnv("MELLODIFAI_TRUSTED_PROXY", "cloudflare");
+  const owner = "owner@example.test";
+  let ipIndex = 1;
+  const fromNextIp = () => {
+    mock.headers = new Headers({
+      origin: "https://app.mellodifai.com",
+      host: "app.mellodifai.com",
+      "cf-connecting-ip": `198.51.100.${ipIndex++}`,
+    });
+  };
+
+  // Attacker spends the initial 5-send burst from rotating IPs.
+  for (let i = 0; i < 5; i++) {
+    fromNextIp();
+    expect(await sendSignInLink(owner, "/create")).toEqual({ ok: true });
+  }
+  // Wait out the 15-minute burst window, then send code #6 (passes 30s cooldown too).
+  vi.advanceTimersByTime(15 * 60_000);
+  fromNextIp();
+  expect(await sendSignInLink(owner, "/create")).toEqual({ ok: true });
+
+  // Subsequent waits grow: 60s -> 120s -> 240s -> 300s (capped at 5 minutes, never 1 hour).
+  // Even after 8+ requests in the same hour, the real owner always gets a code after the short wait.
+  for (const expectedWaitSec of [60, 120, 240, 300, 300]) {
+    fromNextIp();
+    expect(await sendSignInLink(owner, "/create")).toMatchObject({
+      ok: false,
+      code: "rate_limited",
+    });
+    // Rejected attempts during cooldown must not reset or extend the wait.
+    vi.advanceTimersByTime((expectedWaitSec - 1) * 1000);
+    fromNextIp();
+    expect(await sendSignInLink(owner, "/create")).toMatchObject({
+      ok: false,
+      code: "rate_limited",
+    });
+    vi.advanceTimersByTime(1000);
+    fromNextIp();
+    expect(await sendSignInLink(owner, "/create")).toEqual({ ok: true });
+  }
+  expect(mock.send).toHaveBeenCalledTimes(11);
+});
+
+it("resolves clientAddress from forwarding headers only when MELLODIFAI_TRUSTED_PROXY is configured (T53 item 1)", () => {
+  const forged = new Headers({
+    "cf-connecting-ip": "198.51.100.1",
+    "x-real-ip": "198.51.100.2",
+    "x-forwarded-for": "198.51.100.3, 198.51.100.4",
+  });
+
+  // Unset or unrecognized proxy config: ignore all forwarding headers and use socket address.
+  expect(clientAddress(forged, "::ffff:203.0.113.9", {})).toBe("203.0.113.9");
+  expect(
+    clientAddress(forged, "203.0.113.9", { MELLODIFAI_TRUSTED_PROXY: "bogus" }),
+  ).toBe("203.0.113.9");
+  expect(clientAddress(forged, undefined, {})).toBe("local");
+
+  // Configured trusted proxy trusts only its matching header and falls back to socket address.
+  expect(
+    clientAddress(forged, "127.0.0.1", {
+      MELLODIFAI_TRUSTED_PROXY: "cloudflare",
+    }),
+  ).toBe("198.51.100.1");
+  expect(
+    clientAddress(new Headers({ "x-real-ip": "198.51.100.2" }), "127.0.0.1", {
+      MELLODIFAI_TRUSTED_PROXY: "cloudflare",
+    }),
+  ).toBe("127.0.0.1");
+  expect(
+    clientAddress(forged, "127.0.0.1", {
+      MELLODIFAI_TRUSTED_PROXY: "x-real-ip",
+    }),
+  ).toBe("198.51.100.2");
+  expect(
+    clientAddress(forged, "127.0.0.1", {
+      MELLODIFAI_TRUSTED_PROXY: "x-forwarded-for",
+    }),
+  ).toBe("198.51.100.4");
+});
+
+it("ignores forged forwarding headers without trusted proxy config so one socket cannot exhaust the install cap (T53 item 1)", async () => {
+  vi.stubEnv("SITE_URL", "https://app.mellodifai.com");
+  vi.stubEnv("MELLODIFAI_TRUSTED_PROXY", "");
+  let blocked = 0;
+  for (let i = 0; i < 300; i++) {
+    mock.headers = new Headers({
+      origin: "https://app.mellodifai.com",
+      host: "app.mellodifai.com",
+      "cf-connecting-ip": `198.51.100.${(i % 250) + 1}`,
+      "x-real-ip": `198.51.101.${(i % 250) + 1}`,
+      "x-forwarded-for": `198.51.102.${(i % 250) + 1}`,
+    });
+    const res = await sendSignInLink(`attacker-${i}@example.test`, "/create", {
+      socketAddress: "198.51.100.10",
+    });
+    if (!res.ok) blocked += 1;
+  }
+  // All 300 requests key on socket address 198.51.100.10 and stop at 15/hour.
+  expect(blocked).toBe(285);
+  expect(mock.send).toHaveBeenCalledTimes(15);
+
+  // Another real client on a different socket address can still sign in.
   mock.headers = new Headers({
     origin: "https://app.mellodifai.com",
     host: "app.mellodifai.com",
-    "cf-connecting-ip": "198.51.100.10",
   });
+  expect(
+    await sendSignInLink("real-user@example.test", "/create", {
+      socketAddress: "203.0.113.20",
+    }),
+  ).toEqual({ ok: true });
+  expect(mock.send).toHaveBeenCalledTimes(16);
+});
+
+it("limits one IP sending 30 random emails without blocking another IP when trusted proxy is configured (T53 item 1)", async () => {
+  vi.stubEnv("SITE_URL", "https://app.mellodifai.com");
+  vi.stubEnv("MELLODIFAI_TRUSTED_PROXY", "cloudflare");
   let blockedFromAttacker = 0;
   for (let i = 0; i < 30; i++) {
-    const res = await sendSignInLink(`random-${i}@example.test`, "/create");
+    mock.headers = new Headers({
+      origin: "https://app.mellodifai.com",
+      host: "app.mellodifai.com",
+      "cf-connecting-ip": "198.51.100.10",
+      // Rotating forged non-trusted headers must not bypass the cloudflare IP bucket.
+      "x-real-ip": `198.51.101.${i + 1}`,
+      "x-forwarded-for": `198.51.102.${i + 1}`,
+    });
+    const res = await sendSignInLink(`random-${i}@example.test`, "/create", {
+      socketAddress: "127.0.0.1",
+    });
     if (!res.ok) blockedFromAttacker += 1;
   }
   // Attacker IP is capped after 15 requests/hour before reaching Supabase.
@@ -136,9 +266,11 @@ it("limits one IP sending 30 random emails without blocking another IP signing i
     host: "app.mellodifai.com",
     "cf-connecting-ip": "203.0.113.20",
   });
-  expect(await sendSignInLink("real-user@example.test", "/create")).toEqual({
-    ok: true,
-  });
+  expect(
+    await sendSignInLink("real-user@example.test", "/create", {
+      socketAddress: "127.0.0.1",
+    }),
+  ).toEqual({ ok: true });
   expect(mock.send).toHaveBeenCalledTimes(16);
 });
 

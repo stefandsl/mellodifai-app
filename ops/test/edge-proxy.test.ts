@@ -521,3 +521,39 @@ it("keeps visitor studio links on the public login at the production edge", asyn
     vi.unstubAllEnvs();
   }
 });
+
+it("strips forged x-real-ip in prod and ignores forged cf-connecting-ip in local mode (T53 item 1)", async () => {
+  const prodRes = await send("/login", {
+    "cf-connecting-ip": "198.51.100.7",
+    "x-real-ip": "203.0.113.99",
+  });
+  expect(prodRes.status).toBe(200);
+  const prodHeaders = JSON.parse(prodRes.body).headers as Record<
+    string,
+    string | undefined
+  >;
+  expect(prodHeaders["x-real-ip"]).toBeUndefined();
+  expect(prodHeaders["x-forwarded-for"]).toBe("198.51.100.7");
+
+  const local = await ready(
+    createEdgeProxy({ listen: 0, next, auth, mode: "local" }),
+  );
+  const localRes = await send(
+    "/login",
+    {
+      "cf-connecting-ip": "198.51.100.7",
+      "x-real-ip": "203.0.113.99",
+    },
+    "GET",
+    "",
+    local,
+  );
+  expect(localRes.status).toBe(200);
+  const localHeaders = JSON.parse(localRes.body).headers as Record<
+    string,
+    string | undefined
+  >;
+  expect(localHeaders["x-real-ip"]).toBeUndefined();
+  expect(localHeaders["cf-connecting-ip"]).toBeUndefined();
+  expect(localHeaders["x-forwarded-for"]).toBe("127.0.0.1");
+});

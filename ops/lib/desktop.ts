@@ -115,6 +115,19 @@ export function engineSettings(
   };
 }
 
+/** True when the owner selected a valid custom engine folder instead of the shipped engine. */
+export function usesCustomEngineFolder(
+  keys: Record<string, string>,
+  appDir: string,
+  productionRoots: readonly string[] = PRODUCTION_ENGINE_ROOTS,
+): boolean {
+  const settings = engineSettings(keys, appDir, productionRoots);
+  return (
+    folderKey(settings.MELLODIFAI_ENGINE_ROOT) !==
+    folderKey(shippedEngineRoot(appDir))
+  );
+}
+
 /**
  * What every process of the app starts from: the parent's variables without another stack's
  * keys, without RUNNER_TEMP (it would replace the runtime root) or WORKER_FAKE (fake engines),
@@ -171,6 +184,11 @@ export function workerSettings(
     WORKER_ENV_FILES: [paths.workerKeys, paths.workerEnv].join(";"),
     MELLODIFAI_FONTS: join(app, "fonts"),
     ...engine,
+    MDF_CUSTOM_ENGINE:
+      folderKey(engine.MELLODIFAI_ENGINE_ROOT) !==
+      folderKey(shippedEngineRoot(app))
+        ? "1"
+        : "0",
     // ComfyUI listens on one shared port and is production's: the desktop app has none.
     MELLODIFAI_LOCAL_ENGINES: "off",
     // The remake package reads its own variables; their defaults are production's folders.

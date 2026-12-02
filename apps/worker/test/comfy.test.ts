@@ -149,6 +149,14 @@ describe("engine availability from files", () => {
       kie: true,
     });
   });
+
+  it("publishes customEngine only when the worker runs on a custom engine folder (T53 item 4)", async () => {
+    const db = new InMemoryDb();
+    await publishEngines(db, "worker-1", async () => ({}), undefined, true);
+    expect(db.workers).toEqual([
+      { id: "worker-1", engines: { customEngine: true } },
+    ]);
+  });
 });
 
 describe("ComfySupervisor", () => {

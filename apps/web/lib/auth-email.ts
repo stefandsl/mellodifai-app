@@ -1,9 +1,16 @@
+import { isIP } from "node:net";
 import { t } from "@mellodifai/shared";
 import { headers } from "next/headers";
 import { z } from "zod";
 import type { ActionResult } from "@/lib/action-result";
 import { getLocale } from "@/lib/locale";
-import { rateLimit } from "@/lib/rate-limit";
+import {
+  checkEmailSendCooldown,
+  checkRateLimit,
+  rateLimit,
+  recordEmailSendCooldown,
+  recordRateLimit,
+} from "@/lib/rate-limit";
 import {
   emailRedirect,
   requestOrigin,
@@ -21,29 +28,84 @@ const input = z.object({
   next: z.string().max(2048),
 });
 
-function clientAddress(requestHeaders: Headers): string {
-  const cfIp = requestHeaders.get("cf-connecting-ip")?.trim();
-  if (cfIp) return cfIp.toLowerCase();
-  const realIp = requestHeaders.get("x-real-ip")?.trim();
-  if (realIp) return realIp.toLowerCase();
-  const forwarded = requestHeaders
-    .get("x-forwarded-for")
-    ?.split(",")[0]
-    ?.trim();
-  if (forwarded) return forwarded.toLowerCase();
-  return "local";
+export type TrustedProxyMode =
+  | "none"
+  | "cloudflare"
+  | "x-real-ip"
+  | "x-forwarded-for";
+
+export type AuthEmailRequestOptions = {
+  socketAddress?: string | null;
+};
+
+export function parseTrustedProxy(value: string | undefined): TrustedProxyMode {
+  const normalized = value?.trim().toLowerCase();
+  if (
+    normalized === "cloudflare" ||
+    normalized === "x-real-ip" ||
+    normalized === "x-forwarded-for"
+  )
+    return normalized;
+  return "none";
+}
+
+function normalizeAddress(value: string | null | undefined): string | null {
+  const trimmed = value?.trim();
+  if (!trimmed) return null;
+  const unmapped = trimmed.toLowerCase().startsWith("::ffff:")
+    ? trimmed.slice(7)
+    : trimmed;
+  return isIP(unmapped) ? unmapped.toLowerCase() : null;
+}
+
+function rightmostForwardedAddress(headerValue: string | null): string | null {
+  if (!headerValue) return null;
+  const entries = headerValue
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean);
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const valid = normalizeAddress(entries[i]);
+    if (valid) return valid;
+  }
+  return null;
+}
+
+// Trust forwarding headers only when MELLODIFAI_TRUSTED_PROXY names the proxy in front.
+// Without a configured trusted proxy, ignore all forwarding headers and key on the socket address.
+export function clientAddress(
+  requestHeaders: Headers,
+  socketAddress?: string | null,
+  env: Record<string, string | undefined> = process.env,
+): string {
+  const mode = parseTrustedProxy(env.MELLODIFAI_TRUSTED_PROXY);
+  if (mode === "cloudflare") {
+    const cfIp = normalizeAddress(requestHeaders.get("cf-connecting-ip"));
+    if (cfIp) return cfIp;
+  } else if (mode === "x-real-ip") {
+    const realIp = normalizeAddress(requestHeaders.get("x-real-ip"));
+    if (realIp) return realIp;
+  } else if (mode === "x-forwarded-for") {
+    const forwarded = rightmostForwardedAddress(
+      requestHeaders.get("x-forwarded-for"),
+    );
+    if (forwarded) return forwarded;
+  }
+  return normalizeAddress(socketAddress) ?? "local";
 }
 
 export async function sendSignInLink(
   email: string,
   next: string,
+  options?: AuthEmailRequestOptions,
 ): Promise<ActionResult> {
-  return requestLink(email, next, false);
+  return requestLink(email, next, false, options);
 }
 
 export async function sendSignupLink(
   email: string,
   next: string,
+  options?: AuthEmailRequestOptions,
 ): Promise<ActionResult> {
   if (!signupOpen())
     return {
@@ -51,19 +113,21 @@ export async function sendSignupLink(
       code: "forbidden_scope",
       error: t(await getLocale(), "auth.notAllowed"),
     };
-  return requestLink(email, next, true);
+  return requestLink(email, next, true, options);
 }
 
 async function requestLink(
   email: string,
   next: string,
   shouldCreateUser: boolean,
+  options?: AuthEmailRequestOptions,
 ): Promise<ActionResult> {
   return remoteAction(
     {
       unauthenticated: true,
       input,
-      rateLimit: ({ email }) => rateLimit(email, "signIn").ok,
+      // Checked inside run() in order so a blocked IP or cooldown never burns another bucket.
+      rateLimit: () => true,
       async run({ email, next }) {
         let emailRedirectTo: string;
         let siteUrl: string;
@@ -72,7 +136,7 @@ async function requestLink(
           const requestHeaders = await headers();
           const env = signInEnvironment();
           siteUrl = env.siteUrl;
-          clientIp = clientAddress(requestHeaders);
+          clientIp = clientAddress(requestHeaders, options?.socketAddress);
           emailRedirectTo = emailRedirect(
             requestHeaders.get("origin") ??
               requestOrigin(requestHeaders, env.siteUrl),
@@ -87,23 +151,40 @@ async function requestLink(
             error: t(await getLocale(), "error.validation"),
           };
         }
-        // Limit per client IP and per normalized email before Supabase so known and unknown
+        // Limit per client IP, per normalized email (growing wait between codes, never a
+        // 1-hour per-email lockout), and install-wide before Supabase so known and unknown
         // emails always get the same answer and one visitor cannot lock out other clients.
-        // Keep the install-wide cap high enough that only a distributed attack reaches it.
         const siteLimit = emailSentLimitForSite(siteUrl);
-        const perEmailHourly = Math.min(8, siteLimit);
+        const freeBurst = Math.min(5, siteLimit);
         const installWideCap = Math.max(300, siteLimit * 10);
-        if (
-          !rateLimit(clientIp, "signInIpHourly").ok ||
-          !rateLimit(email, "signInEmailHourly", perEmailHourly).ok ||
-          !rateLimit(siteUrl, "signInHourly", installWideCap).ok
-        ) {
+        if (!checkRateLimit(clientIp, "signInIpHourly").ok) {
           return {
             ok: false,
             code: "rate_limited",
             error: t(await getLocale(), "auth.emailRateLimited"),
           };
         }
+        if (
+          !checkEmailSendCooldown(email, freeBurst).ok ||
+          !checkRateLimit(email, "signIn").ok
+        ) {
+          return {
+            ok: false,
+            code: "rate_limited",
+            error: t(await getLocale(), "auth.rateLimited"),
+          };
+        }
+        if (!checkRateLimit(siteUrl, "signInHourly", installWideCap).ok) {
+          return {
+            ok: false,
+            code: "rate_limited",
+            error: t(await getLocale(), "auth.emailRateLimited"),
+          };
+        }
+        recordRateLimit(clientIp, "signInIpHourly");
+        recordEmailSendCooldown(email);
+        recordRateLimit(email, "signIn");
+        recordRateLimit(siteUrl, "signInHourly");
         try {
           const db = await createClient();
           await db.auth.signInWithOtp({
