@@ -22,6 +22,7 @@
 18. Create the launcher ready pipe with `FILE_FLAG_FIRST_PIPE_INSTANCE`, a cryptographically random suffix, and a protected current-user DACL; test that a pre-created pipe is refused and that process-exit fallback still closes the status window.
 19. Test production launcher-signal wiring by running the real `ops/desktop.ts` `openBrowser` function against the real `MellodifAI.exe` launcher rather than substring-matching source text, so filtering the environment through `desktopBaseEnv` fails the test.
 20. Keep a single production `signalLauncherReady` implementation in `ops/lib/desktop.ts` and exercise it directly in the GUI launcher E2E test instead of maintaining an unused copy in `apps/windows/src/run.mjs`.
+21. Verify a pipe or object DACL by resolving its ACEs to binary SIDs (exactly one allow ACE, `EqualSid` with the token user), in the launcher after creation and in tests, never by matching SDDL text, because Windows writes well-known accounts as aliases such as `LA` for the built-in Administrator.
 
 ## General
 

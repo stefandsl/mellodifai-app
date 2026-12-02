@@ -6,8 +6,8 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+#include <aclapi.h>
 #include <bcrypt.h>
-#include <sddl.h>
 #include <shellapi.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -446,42 +446,89 @@ static BOOL ready_pipe_start_read(ReadyPipe *rp) {
   }
 }
 
-static BOOL create_current_user_sd(PSECURITY_DESCRIPTOR *sdOut) {
-  *sdOut = NULL;
+// Returns the current token user (free with free()), or NULL.
+static TOKEN_USER *current_token_user(void) {
   HANDLE hToken = NULL;
   if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &hToken)) {
-    return FALSE;
+    return NULL;
   }
   DWORD needed = 0;
   GetTokenInformation(hToken, TokenUser, NULL, 0, &needed);
   if (GetLastError() != ERROR_INSUFFICIENT_BUFFER || needed == 0) {
     CloseHandle(hToken);
-    return FALSE;
+    return NULL;
   }
   TOKEN_USER *user = (TOKEN_USER *)malloc(needed);
   if (!user) {
     CloseHandle(hToken);
-    return FALSE;
+    return NULL;
   }
   BOOL ok = GetTokenInformation(hToken, TokenUser, user, needed, &needed);
   CloseHandle(hToken);
-  if (!ok) {
+  if (!ok || !IsValidSid(user->User.Sid)) {
     free(user);
+    return NULL;
+  }
+  return user;
+}
+
+// Protected DACL with exactly one allow ACE (GENERIC_ALL) for the given SID,
+// built from the binary SID so no SDDL text or alias is involved.
+// Free *aclOut with free() once the security descriptor is no longer used.
+static BOOL create_single_user_sd(
+    PSID sid, SECURITY_DESCRIPTOR *sd, PACL *aclOut) {
+  *aclOut = NULL;
+  DWORD aclSize = (DWORD)sizeof(ACL) + (DWORD)sizeof(ACCESS_ALLOWED_ACE) -
+                  (DWORD)sizeof(DWORD) + GetLengthSid(sid);
+  aclSize = (aclSize + 3) & ~3u;
+  PACL acl = (PACL)malloc(aclSize);
+  if (!acl) return FALSE;
+  if (!InitializeAcl(acl, aclSize, ACL_REVISION) ||
+      !AddAccessAllowedAce(acl, ACL_REVISION, GENERIC_ALL, sid) ||
+      !InitializeSecurityDescriptor(sd, SECURITY_DESCRIPTOR_REVISION) ||
+      !SetSecurityDescriptorDacl(sd, TRUE, acl, FALSE) ||
+      !SetSecurityDescriptorControl(
+          sd, SE_DACL_PROTECTED, SE_DACL_PROTECTED)) {
+    free(acl);
     return FALSE;
   }
-  LPWSTR sidStr = NULL;
-  ok = ConvertSidToStringSidW(user->User.Sid, &sidStr);
-  free(user);
-  if (!ok || !sidStr) return FALSE;
+  *aclOut = acl;
+  return TRUE;
+}
 
-  wchar_t sddl[512];
-  int written = _snwprintf_s(
-      sddl, _countof(sddl), _TRUNCATE, L"D:P(A;;GA;;;%ls)", sidStr);
-  LocalFree(sidStr);
-  if (written <= 0) return FALSE;
-
-  return ConvertStringSecurityDescriptorToSecurityDescriptorW(
-      sddl, SDDL_REVISION_1, sdOut, NULL);
+// Reads the DACL back from the kernel object and requires that it is present,
+// protected, and holds exactly one ACE: an allow ACE for the given SID.
+static BOOL handle_dacl_is_single_user(HANDLE h, PSID sid) {
+  PACL dacl = NULL;
+  PSECURITY_DESCRIPTOR sd = NULL;
+  if (GetSecurityInfo(
+          h,
+          SE_KERNEL_OBJECT,
+          DACL_SECURITY_INFORMATION,
+          NULL,
+          NULL,
+          &dacl,
+          NULL,
+          &sd) != ERROR_SUCCESS) {
+    return FALSE;
+  }
+  BOOL ok = FALSE;
+  SECURITY_DESCRIPTOR_CONTROL control = 0;
+  DWORD revision = 0;
+  ACL_SIZE_INFORMATION info;
+  void *ace = NULL;
+  if (dacl && GetSecurityDescriptorControl(sd, &control, &revision) &&
+      (control & SE_DACL_PROTECTED) &&
+      GetAclInformation(dacl, &info, sizeof(info), AclSizeInformation) &&
+      info.AceCount == 1 && GetAce(dacl, 0, &ace)) {
+    ACE_HEADER *hdr = (ACE_HEADER *)ace;
+    if (hdr->AceType == ACCESS_ALLOWED_ACE_TYPE) {
+      ACCESS_ALLOWED_ACE *allow = (ACCESS_ALLOWED_ACE *)ace;
+      ok = EqualSid((PSID)&allow->SidStart, sid);
+    }
+  }
+  LocalFree(sd);
+  return ok;
 }
 
 static BOOL ready_pipe_format_name(wchar_t *nameOut, size_t nameCap) {
@@ -511,14 +558,18 @@ static BOOL ready_pipe_init(ReadyPipe *rp, wchar_t *nameOut, size_t nameCap) {
   if (!ready_pipe_format_name(nameOut, nameCap)) {
     return FALSE;
   }
-  PSECURITY_DESCRIPTOR sd = NULL;
-  if (!create_current_user_sd(&sd)) {
+  TOKEN_USER *user = current_token_user();
+  if (!user) return FALSE;
+  SECURITY_DESCRIPTOR sd;
+  PACL acl = NULL;
+  if (!create_single_user_sd(user->User.Sid, &sd, &acl)) {
+    free(user);
     return FALSE;
   }
   SECURITY_ATTRIBUTES sa;
   ZeroMemory(&sa, sizeof(sa));
   sa.nLength = sizeof(sa);
-  sa.lpSecurityDescriptor = sd;
+  sa.lpSecurityDescriptor = &sd;
   sa.bInheritHandle = FALSE;
 
   rp->pipe = CreateNamedPipeW(
@@ -532,8 +583,19 @@ static BOOL ready_pipe_init(ReadyPipe *rp, wchar_t *nameOut, size_t nameCap) {
       256,
       0,
       &sa);
-  LocalFree(sd);
-  if (rp->pipe == INVALID_HANDLE_VALUE) return FALSE;
+  free(acl);
+  if (rp->pipe == INVALID_HANDLE_VALUE) {
+    free(user);
+    return FALSE;
+  }
+  // Never hand out a pipe whose DACL lets anyone but the current user in.
+  BOOL daclOk = handle_dacl_is_single_user(rp->pipe, user->User.Sid);
+  free(user);
+  if (!daclOk) {
+    CloseHandle(rp->pipe);
+    rp->pipe = INVALID_HANDLE_VALUE;
+    return FALSE;
+  }
 
   rp->event = CreateEventW(NULL, TRUE, FALSE, NULL);
   if (!rp->event) {
