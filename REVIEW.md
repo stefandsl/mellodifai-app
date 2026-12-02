@@ -50,3 +50,7 @@
 2. Enforce a per-IP (IPv6 `/64`) code-check limit across emails before reserving per-email maps, key IPv6 rate limits by `/64` in the edge proxy as well as the web app, and never refuse the configured owner email solely because a rate-limit map is full.
 3. State only the real auth lockout guarantees in documentation and name the emailed sign-in link as the fallback when distributed guessing invalidates 6-digit codes.
 4. Release every pre-reserved rate-limit and failure-counter slot in `catch` when `verifyOtp` or another upstream verification call throws.
+5. Charge owner-address and other sends to separate hourly budgets whose sum fits GoTrue. Check both flood orders and count upstream calls.
+6. Describe quota guarantees by recipient address. Identify who can exhaust each budget and document recovery with the latest emailed link or the local link generator.
+7. Test successful verification past the per-IP failure threshold with distinct emails from one IP.
+8. Bound the number of active sign-in map entries one IPv6 /48 can create by rotating /64s. Exercise sends, checks, an unrelated /48 and window expiry.

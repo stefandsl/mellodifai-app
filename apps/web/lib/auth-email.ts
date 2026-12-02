@@ -6,6 +6,7 @@ import { getLocale } from "@/lib/locale";
 import {
   checkEmailSendCooldown,
   checkRateLimit,
+  rateLimit,
   recordEmailSendCooldown,
   recordRateLimit,
   reserveEmailCodeAttempt,
@@ -107,6 +108,13 @@ function configuredOwnerEmail(
   return parsed.success ? parsed.data : null;
 }
 
+// clientAddress returns canonical IPv6 keys with four explicit hextets.
+function ipv6Network(clientIp: string): string | null {
+  return clientIp.endsWith("::/64")
+    ? `${clientIp.split(":", 3).join(":")}::/48`
+    : null;
+}
+
 function clientEmailKey(clientIp: string, email: string): string {
   return `${clientIp}|${email}`;
 }
@@ -180,7 +188,15 @@ async function requestLink(
           ownerEmail !== null,
         );
         const emailBucket = clientEmailKey(clientIp, email);
+        const network = ipv6Network(clientIp);
         if (
+          (network &&
+            !checkRateLimit(
+              network,
+              "signInNetworkHourly",
+              undefined,
+              capacityOpts,
+            ).ok) ||
           !checkRateLimit(clientIp, "signInIpHourly", undefined, capacityOpts)
             .ok
         ) {
@@ -200,20 +216,16 @@ async function requestLink(
             error: t(await getLocale(), "auth.rateLimited"),
           };
         }
-        // Keep non-owner sends below GoTrue's install-wide email_sent limit so
-        // reserved headroom stays available for the configured owner. Drop
-        // non-owner sends silently with the same neutral { ok: true } response so
-        // the exemption cannot be probed as a response-based enumeration oracle.
-        const installCapAllowed =
-          isOwnerEmail ||
-          checkRateLimit(siteUrl, "signInHourly", nonOwnerCap).ok;
+        if (network) recordRateLimit(network, "signInNetworkHourly");
         recordRateLimit(clientIp, "signInIpHourly");
         recordEmailSendCooldown(emailBucket);
         recordRateLimit(emailBucket, "signIn");
-        if (!installCapAllowed) {
+        // Anyone can request either address class. Charge its share before awaiting GoTrue.
+        const installKey = isOwnerEmail ? `${siteUrl}|owner` : siteUrl;
+        const installCap = isOwnerEmail ? siteLimit - nonOwnerCap : nonOwnerCap;
+        if (!rateLimit(installKey, "signInHourly", installCap).ok) {
           return { ok: true };
         }
-        recordRateLimit(siteUrl, "signInHourly");
         try {
           const db = await createClient();
           const sendResult = await db.auth.signInWithOtp({
@@ -251,6 +263,7 @@ export async function verifyEmailCode(
       rateLimit: () => true,
       async run({ email, code, next }) {
         let destination: string;
+        let networkReservation: { release: () => void } | undefined;
         let ipCodeReservation: { release: () => void } | undefined;
         let codeReservation: { release: () => void } | undefined;
         let emailCodeReservation: { release: () => void } | undefined;
@@ -258,6 +271,7 @@ export async function verifyEmailCode(
           emailCodeReservation?.release();
           codeReservation?.release();
           ipCodeReservation?.release();
+          networkReservation?.release();
         };
         try {
           const requestHeaders = await headers();
@@ -268,6 +282,23 @@ export async function verifyEmailCode(
 
           // Enforce the per-IP (IPv6 /64) code-check cap across emails before
           // reserving per-email or per-IP+email buckets.
+          const network = ipv6Network(clientIp);
+          if (network) {
+            const attempt = reserveRateLimit(
+              network,
+              "signInCodeNetwork",
+              undefined,
+              capacityOpts,
+            );
+            if (!attempt.ok) {
+              return {
+                ok: false,
+                code: "rate_limited",
+                error: t(await getLocale(), "error.rate_limited"),
+              };
+            }
+            networkReservation = attempt;
+          }
           const ipAttempt = reserveRateLimit(
             clientIp,
             "signInCodeIp",
@@ -275,6 +306,7 @@ export async function verifyEmailCode(
             capacityOpts,
           );
           if (!ipAttempt.ok) {
+            releaseAll();
             return {
               ok: false,
               code: "rate_limited",
@@ -328,6 +360,7 @@ export async function verifyEmailCode(
               error: t(await getLocale(), "auth.invalidCode"),
             };
           }
+          networkReservation?.release();
           ipCodeReservation.release();
           codeReservation.release();
           resetEmailCodeFailures(email);
