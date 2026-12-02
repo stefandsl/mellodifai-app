@@ -1,5 +1,6 @@
 "use client";
 
+import { desktopFeatureReason } from "@mellodifai/shared";
 import { createContext, useContext, useEffect, useState } from "react";
 
 import {
@@ -165,4 +166,11 @@ export const WorkerStateProvider = WorkerContext.Provider;
 
 export function useWorkerState(): WorkerState {
   return useContext(WorkerContext);
+}
+
+export function useDesktopFeatureReason(stage: string, lang: "en" | "it") {
+  const worker = useWorkerState();
+  return worker.isDesktop && !worker.customEngineFolder
+    ? desktopFeatureReason(stage, lang)
+    : null;
 }

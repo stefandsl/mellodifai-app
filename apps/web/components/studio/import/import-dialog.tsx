@@ -240,42 +240,51 @@ export function ImportDialog() {
   const picker = useRef<HTMLInputElement>(null);
   const linkId = useId();
 
+  const generation = useRef(0);
+  const [validating, setValidating] = useState(0);
   const add = async (files: FileList | File[]) => {
-    for (const file of Array.from(files)) {
-      const problem = audioProblem(file);
-      if (problem) {
-        toast.error(
-          stf(lang, problem === "tooBig" ? "imp.tooBig" : "imp.wrongType", {
+    const current = generation.current;
+    setValidating((count) => count + 1);
+    try {
+      for (const file of Array.from(files)) {
+        const problem = audioProblem(file);
+        if (problem) {
+          toast.error(
+            stf(lang, problem === "tooBig" ? "imp.tooBig" : "imp.wrongType", {
+              name: file.name,
+              mb: String(AUDIO_LIMIT_MB),
+            }),
+          );
+          continue;
+        }
+        const seconds = await audioSeconds(file);
+        if (generation.current !== current) return;
+        if (seconds === null || seconds <= 0) {
+          toast.error(stf(lang, "imp.wrongType", { name: file.name }));
+          continue;
+        }
+        const key = crypto.randomUUID();
+        setItems((old) => [
+          ...old,
+          {
+            key,
             name: file.name,
-            mb: String(AUDIO_LIMIT_MB),
-          }),
-        );
-        continue;
+            file,
+            path: null,
+            url: URL.createObjectURL(file),
+            seconds,
+            title: titleFromFile(file.name),
+            style: "",
+            lyrics: "",
+            lang: lang === "en" ? "en" : "it",
+            licence: "own",
+            author: null,
+            link: null,
+          },
+        ]);
       }
-      const seconds = await audioSeconds(file);
-      if (seconds === null) {
-        toast.error(stf(lang, "imp.wrongType", { name: file.name }));
-        continue;
-      }
-      const key = crypto.randomUUID();
-      setItems((old) => [
-        ...old,
-        {
-          key,
-          name: file.name,
-          file,
-          path: null,
-          url: URL.createObjectURL(file),
-          seconds,
-          title: titleFromFile(file.name),
-          style: "",
-          lyrics: "",
-          lang: lang === "en" ? "en" : "it",
-          licence: "own",
-          author: null,
-          link: null,
-        },
-      ]);
+    } finally {
+      setValidating((count) => count - 1);
     }
   };
 
@@ -328,6 +337,7 @@ export function ImportDialog() {
 
   const close = () => {
     if (busy) return;
+    generation.current++;
     for (const item of items)
       if (item.file && item.url) URL.revokeObjectURL(item.url);
     setItems([]);
@@ -525,7 +535,7 @@ export function ImportDialog() {
           </button>
           <button
             type="button"
-            disabled={busy || items.length === 0}
+            disabled={busy || validating > 0 || items.length === 0}
             onClick={() => void submit()}
             className={cn(PILL, "bg-cta text-white hover:brightness-110")}
           >

@@ -29,7 +29,10 @@ import {
 } from "@/app/actions/checkpoints";
 import { keepAudioWithVisualizer } from "@/app/actions/visualizer";
 import { useLocale } from "@/components/locale-provider";
-import { useSongEngine } from "@/components/studio/worker-state";
+import {
+  useDesktopFeatureReason,
+  useSongEngine,
+} from "@/components/studio/worker-state";
 import {
   Dialog,
   DialogContent,
@@ -441,6 +444,8 @@ function MakeVideoButton({ clip }: { clip: Clip }) {
   const lang = useLocale();
   const router = useRouter();
   const [pending, start] = useTransition();
+  const reason = useDesktopFeatureReason("timing", lang);
+  if (reason) return <p role="status">{reason}</p>;
   return (
     <button
       type="button"

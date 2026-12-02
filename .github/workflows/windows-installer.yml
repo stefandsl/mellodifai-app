@@ -102,7 +102,14 @@ jobs:
           $exe = (Get-Item "$env:MDF_SMOKE/build/MellodifAI-Setup-*.exe").FullName
           $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot;$env:SystemRoot\System32\WindowsPowerShell\v1.0"
           $p = Start-Process $exe -PassThru -ArgumentList '/S','/EMAIL=tester@example.com',"/D=$target"
-          if (!$p.WaitForExit(1500000) -or $p.ExitCode -ne 0) { throw "Setup failed ($($p.ExitCode))" }
+          if (!$p.WaitForExit(1500000) -or $p.ExitCode -ne 0) {
+            $report = Join-Path $target 'data/install-result.txt'
+            if (Test-Path $report) { Get-Content -Encoding Unicode $report }
+            Get-ChildItem "$target/data/logs" -Filter '*.log' -ErrorAction SilentlyContinue |
+              Where-Object Name -Match '^(build|desktop)-' |
+              ForEach-Object { Get-Content $_.FullName -Tail 35 }
+            throw "Setup failed ($($p.ExitCode))"
+          }
           $health = Invoke-RestMethod http://127.0.0.1:46300/api/health
           if ($health.web -ne 'ok' -or $health.db -ne 'ok') { throw 'Installed web or database unhealthy' }
           $prefix = $target.TrimEnd('\') + '\'

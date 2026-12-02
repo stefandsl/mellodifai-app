@@ -36,6 +36,7 @@ import {
   summarizeAnalysis,
 } from "@mellodifai/shared";
 import type { Remake } from "../db.js";
+import { preflightPaidJob } from "../job-tools.js";
 import type { StageContext, StageHandler, StageRegistry } from "../loop.js";
 import { remakeProviderClient } from "../providers/openrouter.js";
 
@@ -49,6 +50,7 @@ export type RemakeEngine = {
     url: string,
     options: {
       env: Env;
+      beforeTranscription: () => void;
       outRoot: string;
       signal: AbortSignal;
       log: (line: string) => void;
@@ -269,6 +271,7 @@ export function remakeStages(
     } else {
       await context.progress(2, "ingest.metadata");
       const manifest = await engine.ingest(remake.url, {
+        beforeTranscription: preflightPaidJob,
         env: envOf(context),
         outRoot: root,
         signal: context.signal,

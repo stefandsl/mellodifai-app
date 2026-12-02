@@ -93,6 +93,7 @@ export type IngestOptions = {
   sourceLang?: string;
   engineRoot?: string;
   python?: string;
+  beforeTranscription?: () => void;
   sceneThreshold?: number;
   force?: boolean;
   env: Env;
@@ -245,6 +246,7 @@ export async function ingest(
       const key = options.env.get("GROQ_API_KEY");
       if (!key)
         throw new Error("no captions and GROQ_API_KEY is not set for Whisper");
+      options.beforeTranscription?.();
       await runChecked(
         runner,
         options.python ?? PYTHON,
