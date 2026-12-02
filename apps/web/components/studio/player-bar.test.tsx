@@ -133,6 +133,33 @@ it("stops and reports an error when audio.play() rejects, but ignores AbortError
   expect(mock.toast.error).not.toHaveBeenCalled();
 });
 
+it("ignores Firefox's non-fatal OnMediaSinkAudioError while playback continues", () => {
+  const audio = bar();
+  Object.defineProperty(audio, "paused", { configurable: true, value: false });
+  Object.defineProperty(audio, "error", {
+    configurable: true,
+    value: { code: 3, message: "OnMediaSinkAudioError" },
+  });
+  act(() => {
+    fireEvent.error(audio);
+  });
+  expect(usePlayer.getState().playing).toBe(true);
+  expect(mock.toast.error).not.toHaveBeenCalled();
+
+  Object.defineProperty(audio, "error", {
+    configurable: true,
+    value: { code: 3, message: "NS_ERROR_DOM_MEDIA_DECODE_ERR" },
+  });
+  act(() => {
+    fireEvent.error(audio);
+  });
+  expect(usePlayer.getState().playing).toBe(false);
+  expect(mock.toast.error).toHaveBeenCalledWith(
+    "Questo audio non si carica. Ricarica la pagina e riprova.",
+    { id: "player-load" },
+  );
+});
+
 it.each(["timer", "audio error"])(
   "renews private audio on %s and keeps its playback position",
   async (trigger) => {

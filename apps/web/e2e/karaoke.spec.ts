@@ -78,64 +78,6 @@ const test = base.extend<{ song: KaraokeSong }>({
           url: baseURL,
         })),
       );
-      await page.addInitScript(() => {
-        const log: unknown[] = [];
-        (window as unknown as { __audioDiag: unknown[] }).__audioDiag = log;
-        const origPlay = HTMLMediaElement.prototype.play;
-        HTMLMediaElement.prototype.play = function (this: HTMLAudioElement) {
-          log.push({
-            ev: "play-call",
-            t: Math.round(performance.now()),
-            ct: this.currentTime,
-            rs: this.readyState,
-            src: this.src.slice(-24),
-          });
-          const promise = origPlay.call(this);
-          promise.then(
-            () =>
-              log.push({
-                ev: "play-ok",
-                t: Math.round(performance.now()),
-                ct: this.currentTime,
-              }),
-            (err: unknown) =>
-              log.push({
-                ev: "play-err",
-                t: Math.round(performance.now()),
-                name: (err as Error)?.name,
-                msg: (err as Error)?.message,
-              }),
-          );
-          return promise;
-        };
-        for (const ev of [
-          "loadedmetadata",
-          "playing",
-          "pause",
-          "ended",
-          "error",
-        ]) {
-          document.addEventListener(
-            ev,
-            (event) => {
-              const el = event.target;
-              if (el instanceof HTMLAudioElement) {
-                log.push({
-                  ev,
-                  t: Math.round(performance.now()),
-                  ct: Math.round(el.currentTime * 1000) / 1000,
-                  paused: el.paused,
-                  ended: el.ended,
-                  errCode: el.error?.code ?? null,
-                  errMsg: el.error?.message ?? null,
-                  src: el.src.slice(-24),
-                });
-              }
-            },
-            true,
-          );
-        }
-      });
       const project = await db
         .from("projects")
         .insert({ owner_id: owner, topic: title })
@@ -233,41 +175,7 @@ async function openPausedKaraoke(page: Page, title: string) {
   await page.getByRole("button", { name: "Testo" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByText(title, { exact: false })).toBeVisible();
-  const pause = dialog.getByRole("button", { name: "Pausa", exact: true });
-  try {
-    await pause.click({ timeout: 10_000 });
-  } catch (error) {
-    const diag = await page.evaluate(() => {
-      const el = document.querySelector("audio");
-      const buttons = Array.from(
-        document.querySelectorAll('[role="dialog"] button'),
-      ).map((b) => ({
-        label: b.getAttribute("aria-label"),
-        text: b.textContent?.trim(),
-        disabled: (b as HTMLButtonElement).disabled,
-      }));
-      const toasts = Array.from(
-        document.querySelectorAll("[data-sonner-toast]"),
-      ).map((t) => t.textContent?.trim());
-      return {
-        paused: el?.paused,
-        ended: el?.ended,
-        currentTime: el?.currentTime,
-        duration: el?.duration,
-        readyState: el?.readyState,
-        networkState: el?.networkState,
-        error: el?.error?.code ?? null,
-        errorMessage: el?.error?.message ?? null,
-        audioDiag:
-          (window as unknown as { __audioDiag?: unknown[] }).__audioDiag ?? [],
-        buttons,
-        toasts,
-      };
-    });
-    throw new Error(
-      `Failed to click Pausa in karaoke dialog (${JSON.stringify(diag)}): ${error instanceof Error ? error.message : String(error)}`,
-    );
-  }
+  await dialog.getByRole("button", { name: "Pausa", exact: true }).click();
   await expect(
     dialog.getByRole("button", { name: "Riproduci", exact: true }),
   ).toBeVisible();

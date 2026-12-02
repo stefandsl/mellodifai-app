@@ -34,12 +34,24 @@ import { DownloadButton, RepeatButton, SpeedMenu } from "./player-controls";
 import { ReactionButtons } from "./reaction-buttons";
 import { IconButton, Tip } from "./ui";
 
+const MEDIA_ERR_DECODE = 3;
+
 function isAbortError(error: unknown): boolean {
   return (
     typeof error === "object" &&
     error !== null &&
     "name" in error &&
     error.name === "AbortError"
+  );
+}
+
+// Firefox emits OnMediaSinkAudioError (code 3) when the host has no audio
+// output device while continuing silent playback on its fallback clock.
+function isMediaSinkFallbackError(el: HTMLAudioElement): boolean {
+  return (
+    el.error?.code === MEDIA_ERR_DECODE &&
+    el.error.message.includes("OnMediaSinkAudioError") &&
+    !el.paused
   );
 }
 
@@ -380,7 +392,8 @@ export function PlayerBar() {
             p.ended();
           }}
           // A file that cannot load would otherwise leave the bar "playing" at 0:00.
-          onError={() => {
+          onError={({ currentTarget }) => {
+            if (isMediaSinkFallbackError(currentTarget)) return;
             if (recoverAudio.current?.()) return;
             p.set({ playing: false });
             toast.error(st(lang, "player.loadFailed"), { id: "player-load" });
