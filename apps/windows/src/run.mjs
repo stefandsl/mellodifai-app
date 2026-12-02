@@ -5,42 +5,16 @@ import { spawn } from "node:child_process";
 import {
   appendFileSync,
   closeSync,
-  constants,
   existsSync,
   mkdirSync,
   openSync,
   rmSync,
   writeFileSync,
-  writeSync,
 } from "node:fs";
 import { createRequire } from "node:module";
 import { basename, dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
-
-export const LAUNCHER_READY_PIPE_ENV = "MELLODIFAI_LAUNCHER_READY_PIPE";
-export const LAUNCHER_READY_SIGNAL = "ready\n";
-
-/** Tells the GUI launcher (MellodifAI.exe) that the app window has opened so it can close
- * its startup status card immediately instead of waiting for post-launch sign-in cleanup. */
-export function signalLauncherReady(env = process.env) {
-  const pipePath = env?.[LAUNCHER_READY_PIPE_ENV]?.trim();
-  if (!pipePath) return false;
-  let fd;
-  try {
-    fd = openSync(pipePath, constants.O_WRONLY);
-    writeSync(fd, LAUNCHER_READY_SIGNAL);
-    return true;
-  } catch {
-    return false;
-  } finally {
-    if (fd !== undefined) {
-      try {
-        closeSync(fd);
-      } catch {}
-    }
-  }
-}
 
 export function layout(here) {
   const app = resolve(here, "..", "..", "..");

@@ -479,42 +479,68 @@ function edgeExe(): string | null {
 
 const SIGN_IN_PAGE = join(P.run, "sign-in.html");
 
-async function openBrowser() {
-  say(MSG.opening);
+export async function openBrowser(
+  deps: {
+    siteUrl?: string;
+    browserDir?: string;
+    signInPagePath?: string;
+    edgeExe?: string | null;
+    ownerExists?: boolean;
+    createLink?: () => Promise<string>;
+    startBeacon?: (
+      timeoutMs: number,
+    ) => Promise<{ url: string; loaded: Promise<boolean> }>;
+    writePrivateFile?: (path: string, content: string) => Promise<void>;
+    removeFile?: (path: string) => void;
+    ensureBrowserDir?: (path: string) => void;
+    spawnBrowser?: (command: string, args: string[]) => void;
+    log?: (line: string) => void;
+    waitMs?: number;
+  } = {},
+) {
+  if (deps.log) deps.log(MSG.opening);
+  else say(MSG.opening);
+  const writeLog = deps.log ?? log;
   await launchDesktopSignIn({
-    siteUrl: SITE_URL,
-    browserDir: P.browser,
-    signInPagePath: SIGN_IN_PAGE,
-    edgeExe: edgeExe(),
-    ownerExists: existsSync(P.owner),
-    createLink: async () => {
-      const { email } = JSON.parse(readFileSync(P.owner, "utf8")) as {
-        email: string;
-      };
-      const secrets = await loadStackSecrets("desktop");
-      const admin = createClient(API_URL, secrets.service, {
-        auth: { persistSession: false, autoRefreshToken: false },
-      }).auth.admin;
-      try {
-        return await signInLink(admin, email, SITE_URL);
-      } catch {
-        // If the owner account was not seeded yet (e.g. direct `open`), ensure it once and retry.
-        await ensureOwner();
-        return await signInLink(admin, email, SITE_URL);
-      }
-    },
-    startBeacon: (timeoutMs) => signInBeacon(timeoutMs),
-    writePrivateFile: (path, content) => writePrivate(path, content),
-    removeFile: (path) => rmSync(path, { force: true }),
-    ensureBrowserDir: (path) => mkdirSync(path, { recursive: true }),
-    spawnBrowser: (command, args) => {
-      spawn(command, args, { detached: true, stdio: "ignore" }).unref();
-    },
+    siteUrl: deps.siteUrl ?? SITE_URL,
+    browserDir: deps.browserDir ?? P.browser,
+    signInPagePath: deps.signInPagePath ?? SIGN_IN_PAGE,
+    edgeExe: deps.edgeExe !== undefined ? deps.edgeExe : edgeExe(),
+    ownerExists: deps.ownerExists ?? existsSync(P.owner),
+    createLink:
+      deps.createLink ??
+      (async () => {
+        const { email } = JSON.parse(readFileSync(P.owner, "utf8")) as {
+          email: string;
+        };
+        const secrets = await loadStackSecrets("desktop");
+        const admin = createClient(API_URL, secrets.service, {
+          auth: { persistSession: false, autoRefreshToken: false },
+        }).auth.admin;
+        try {
+          return await signInLink(admin, email, SITE_URL);
+        } catch {
+          // If the owner account was not seeded yet (e.g. direct `open`), ensure it once and retry.
+          await ensureOwner();
+          return await signInLink(admin, email, SITE_URL);
+        }
+      }),
+    startBeacon: deps.startBeacon ?? ((timeoutMs) => signInBeacon(timeoutMs)),
+    writePrivateFile:
+      deps.writePrivateFile ?? ((path, content) => writePrivate(path, content)),
+    removeFile: deps.removeFile ?? ((path) => rmSync(path, { force: true })),
+    ensureBrowserDir:
+      deps.ensureBrowserDir ?? ((path) => mkdirSync(path, { recursive: true })),
+    spawnBrowser:
+      deps.spawnBrowser ??
+      ((command, args) => {
+        spawn(command, args, { detached: true, stdio: "ignore" }).unref();
+      }),
     onBrowserOpened: () => {
-      signalLauncherReady(process.env[LAUNCHER_READY_PIPE_ENV], log);
+      signalLauncherReady(process.env[LAUNCHER_READY_PIPE_ENV], writeLog);
     },
-    log,
-    waitMs: SIGN_IN_WAIT_MS,
+    log: writeLog,
+    waitMs: deps.waitMs ?? SIGN_IN_WAIT_MS,
   });
 }
 

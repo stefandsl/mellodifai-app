@@ -221,6 +221,8 @@ export function buildLauncher(
       "user32.lib",
       "gdi32.lib",
       "shell32.lib",
+      "advapi32.lib",
+      "bcrypt.lib",
     );
     const built = spawnSync("cl.exe", clArgs, {
       cwd: work,

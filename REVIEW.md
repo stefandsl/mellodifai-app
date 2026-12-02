@@ -18,6 +18,10 @@
 14. Signal the GUI launcher to close its startup status window right after opening the app browser instead of waiting for post-launch sign-in checks, while keeping process-exit closure as fallback; test both the signal path and the exit/failure fallbacks.
 15. Never pass build, output, icon, or source paths through `cmd.exe` batch parsing when compiling Windows helpers; capture the MSVC environment separately and invoke `rc.exe` and `cl.exe` directly on staged ASCII filenames, and test paths containing non-ASCII characters, `%`, and `&`.
 16. Test workflow liveness checks by running the actual workflow step against both an exited process with fresh status output and a live poller, not by substring-matching a command name shared with later lines.
+17. Save `GetLastError()` immediately after `CreateProcessW` before closing handles or canceling overlapped pipe I/O, and verify the logged Windows error code when `node.exe` is missing on an interactive launch.
+18. Create the launcher ready pipe with `FILE_FLAG_FIRST_PIPE_INSTANCE`, a cryptographically random suffix, and a protected current-user DACL; test that a pre-created pipe is refused and that process-exit fallback still closes the status window.
+19. Test production launcher-signal wiring by running the real `ops/desktop.ts` `openBrowser` function against the real `MellodifAI.exe` launcher rather than substring-matching source text, so filtering the environment through `desktopBaseEnv` fails the test.
+20. Keep a single production `signalLauncherReady` implementation in `ops/lib/desktop.ts` and exercise it directly in the GUI launcher E2E test instead of maintaining an unused copy in `apps/windows/src/run.mjs`.
 
 ## General
 

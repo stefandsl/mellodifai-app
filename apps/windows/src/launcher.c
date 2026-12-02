@@ -2,8 +2,12 @@
 // Starts the bundled node.exe + run.mjs with CREATE_NO_WINDOW so Windows never creates
 // or flashes a console window, shows an Italian status window for interactive actions,
 // rotates launcher.log, keeps exit codes, and shows errors in Italian.
+#ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
+#endif
 #include <windows.h>
+#include <bcrypt.h>
+#include <sddl.h>
 #include <shellapi.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -442,28 +446,93 @@ static BOOL ready_pipe_start_read(ReadyPipe *rp) {
   }
 }
 
+static BOOL create_current_user_sd(PSECURITY_DESCRIPTOR *sdOut) {
+  *sdOut = NULL;
+  HANDLE hToken = NULL;
+  if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &hToken)) {
+    return FALSE;
+  }
+  DWORD needed = 0;
+  GetTokenInformation(hToken, TokenUser, NULL, 0, &needed);
+  if (GetLastError() != ERROR_INSUFFICIENT_BUFFER || needed == 0) {
+    CloseHandle(hToken);
+    return FALSE;
+  }
+  TOKEN_USER *user = (TOKEN_USER *)malloc(needed);
+  if (!user) {
+    CloseHandle(hToken);
+    return FALSE;
+  }
+  BOOL ok = GetTokenInformation(hToken, TokenUser, user, needed, &needed);
+  CloseHandle(hToken);
+  if (!ok) {
+    free(user);
+    return FALSE;
+  }
+  LPWSTR sidStr = NULL;
+  ok = ConvertSidToStringSidW(user->User.Sid, &sidStr);
+  free(user);
+  if (!ok || !sidStr) return FALSE;
+
+  wchar_t sddl[512];
+  int written = _snwprintf_s(
+      sddl, _countof(sddl), _TRUNCATE, L"D:P(A;;GA;;;%ls)", sidStr);
+  LocalFree(sidStr);
+  if (written <= 0) return FALSE;
+
+  return ConvertStringSecurityDescriptorToSecurityDescriptorW(
+      sddl, SDDL_REVISION_1, sdOut, NULL);
+}
+
+static BOOL ready_pipe_format_name(wchar_t *nameOut, size_t nameCap) {
+  unsigned char rnd[16];
+  if (!BCRYPT_SUCCESS(BCryptGenRandom(
+          NULL, rnd, (ULONG)sizeof(rnd), BCRYPT_USE_SYSTEM_PREFERRED_RNG))) {
+    return FALSE;
+  }
+  static const wchar_t hexDigits[] = L"0123456789abcdef";
+  wchar_t suffix[sizeof(rnd) * 2 + 1];
+  for (size_t i = 0; i < sizeof(rnd); i++) {
+    suffix[i * 2] = hexDigits[(rnd[i] >> 4) & 0x0f];
+    suffix[i * 2 + 1] = hexDigits[rnd[i] & 0x0f];
+  }
+  suffix[sizeof(rnd) * 2] = L'\0';
+  return _snwprintf_s(
+             nameOut,
+             nameCap,
+             _TRUNCATE,
+             L"\\\\.\\pipe\\mellodifai-ready-%ls",
+             suffix) > 0;
+}
+
 static BOOL ready_pipe_init(ReadyPipe *rp, wchar_t *nameOut, size_t nameCap) {
   ZeroMemory(rp, sizeof(*rp));
   rp->pipe = INVALID_HANDLE_VALUE;
-  if (_snwprintf_s(
-          nameOut,
-          nameCap,
-          _TRUNCATE,
-          L"\\\\.\\pipe\\mellodifai-ready-%lu-%llu",
-          (unsigned long)GetCurrentProcessId(),
-          (unsigned long long)GetTickCount64()) <= 0) {
+  if (!ready_pipe_format_name(nameOut, nameCap)) {
     return FALSE;
   }
+  PSECURITY_DESCRIPTOR sd = NULL;
+  if (!create_current_user_sd(&sd)) {
+    return FALSE;
+  }
+  SECURITY_ATTRIBUTES sa;
+  ZeroMemory(&sa, sizeof(sa));
+  sa.nLength = sizeof(sa);
+  sa.lpSecurityDescriptor = sd;
+  sa.bInheritHandle = FALSE;
+
   rp->pipe = CreateNamedPipeW(
       nameOut,
-      PIPE_ACCESS_INBOUND | FILE_FLAG_OVERLAPPED,
+      PIPE_ACCESS_INBOUND | FILE_FLAG_OVERLAPPED |
+          FILE_FLAG_FIRST_PIPE_INSTANCE,
       PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT |
           PIPE_REJECT_REMOTE_CLIENTS,
       1,
       0,
       256,
       0,
-      NULL);
+      &sa);
+  LocalFree(sd);
   if (rp->pipe == INVALID_HANDLE_VALUE) return FALSE;
 
   rp->event = CreateEventW(NULL, TRUE, FALSE, NULL);
@@ -777,6 +846,7 @@ int WINAPI wWinMain(
       installDir,
       &si,
       &pi);
+  DWORD createErr = started ? 0 : GetLastError();
 
   free(cmdLine);
   if (hIn != INVALID_HANDLE_VALUE) CloseHandle(hIn);
@@ -785,14 +855,13 @@ int WINAPI wWinMain(
 
   if (!started) {
     ready_pipe_close(&readyPipe);
-    DWORD winErr = GetLastError();
     char msg[256];
     int n = _snprintf_s(
         msg,
         sizeof(msg),
         _TRUNCATE,
         "CreateProcessW failed (%lu)\r\n",
-        (unsigned long)winErr);
+        (unsigned long)createErr);
     if (n > 0) append_bytes(logPath, msg, (DWORD)n);
     DeleteFileW(errPath);
     show_error(
