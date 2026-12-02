@@ -85,7 +85,7 @@ it("redacts a supervised service's output before it reaches its log", async () =
       command: process.execPath,
       args: [
         "-e",
-        `console.log('ready'); console.log('Bearer ${JWT}'); console.error(process.env.MDF_HOP_SECRET); console.log('smtp ready ' + process.env.GOTRUE_SMTP_PASS); setTimeout(() => {}, 60000);`,
+        `console.log('ready'); console.log('Bearer ${JWT}'); console.error(process.env.MDF_HOP_SECRET); console.log('smtp ready ' + process.env.GOTRUE_SMTP_PASS); `,
       ],
       env: {
         ...process.env,
@@ -99,21 +99,9 @@ it("redacts a supervised service's output before it reaches its log", async () =
     file,
   );
   const running = await service.start();
-  try {
-    await vi.waitFor(
-      () => expect(readFileSync(file, "utf8")).toContain("ready\n"),
-      { timeout: 10_000 },
-    );
-    await vi.waitFor(
-      () =>
-        expect(readFileSync(file, "utf8").split("\n").length).toBeGreaterThan(
-          4,
-        ),
-      { timeout: 10_000 },
-    );
-  } finally {
-    await running.stop();
-  }
+  await running.exited;
+  expect(readFileSync(file, "utf8")).toContain("ready\n");
+  expect(readFileSync(file, "utf8").split("\n").length).toBeGreaterThan(4);
   noLeak(readFileSync(file, "utf8"));
 }, 30_000);
 

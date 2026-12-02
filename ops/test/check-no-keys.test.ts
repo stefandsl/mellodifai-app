@@ -1,4 +1,12 @@
-import { link, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import {
+  copyFile,
+  link,
+  mkdir,
+  mkdtemp,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { findKeyMaterial } from "../check-no-keys.js";
@@ -93,14 +101,23 @@ it("scans <runtime root>/stacks when given as a root (round-5 Major 1)", async (
 });
 
 async function cli(args: string[], runtime = root) {
-  return realRunner(
-    process.execPath,
-    ["--import", "tsx", "check-no-keys.ts", ...args],
-    {
-      cwd: join(import.meta.dirname, ".."),
-      env: { MELLODIFAI_ROOT: runtime },
-    },
-  );
+  // For default discovery run the real entry from a small checkout. The
+  // production pre-commit hook already scans the complete working tree.
+  let entry = "check-no-keys.ts";
+  if (!args.length) {
+    const repo = join(root, "repo");
+    const ops = join(repo, "ops");
+    await mkdir(join(ops, "lib"), { recursive: true });
+    await writeFile(join(repo, "package.json"), '{"type":"module"}');
+    for (const file of ["check-no-keys.ts", "lib/runtime.ts"]) {
+      await copyFile(join(import.meta.dirname, "..", file), join(ops, file));
+    }
+    entry = join(ops, entry);
+  }
+  return realRunner(process.execPath, ["--import", "tsx", entry, ...args], {
+    cwd: join(import.meta.dirname, ".."),
+    env: { MELLODIFAI_ROOT: runtime },
+  });
 }
 
 it("CLI lists paths without contents and accepts repeated roots", async () => {
@@ -123,9 +140,11 @@ it("CLI lists paths without contents and accepts repeated roots", async () => {
 
 it("CLI defaults to the repo and runtime stacks, and allows absent stacks", async () => {
   expect((await cli([])).code).toBe(0);
+  const repoKey = await fixture("repo/private-jwks.json");
   const path = await fixture("stacks/dev/signing_keys.json");
   const result = await cli([]);
   expect(result.code).toBe(1);
+  expect(result.stderr).toContain(repoKey);
   expect(result.stderr).toContain(path);
 });
 

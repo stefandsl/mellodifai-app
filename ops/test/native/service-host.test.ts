@@ -7,24 +7,19 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { afterEach, expect, it, vi } from "vitest";
-import { waitFor } from "../../lib/native/processes.js";
-import { launchHostedService, managedService } from "../../services.js";
+import { fileURLToPath } from "node:url";
+import { expect, it } from "vitest";
+import { realRunner } from "../../lib/run.js";
 import { testTempBase } from "../temp-base.js";
 
-afterEach(() => vi.unstubAllEnvs());
 it.skipIf(process.platform !== "win32")(
   "restarts a crashing hosted process five times and then stops",
   async () => {
     const root = mkdtempSync(join(testTempBase(), "native-host-test-"));
-    vi.stubEnv("MELLODIFAI_ROOT", root);
-    vi.stubEnv("MELLODIFAI_RUNTIME", "native");
     const witness = join(root, "attempts.txt");
     const entry = join(root, "crash.cjs");
     const stateFile = join(root, "logs/worker.pid.json");
     mkdirSync(join(root, "logs"));
-    mkdirSync(join(root, "config"));
-    writeFileSync(join(root, "config/worker.env"), "WORKER_FAKE=1\n");
     // The child crashes 100 ms after start, sooner than a WMI query answers under load: the
     // host must read what it needs before the child runs, or it dies with its child.
     writeFileSync(
@@ -32,20 +27,37 @@ it.skipIf(process.platform !== "win32")(
       `require('node:fs').appendFileSync(${JSON.stringify(witness)}, Date.now() + '\\n'); setTimeout(() => process.exit(7), ${lifeMs});`,
     );
     try {
-      await launchHostedService({
-        root,
-        service: "worker",
-        cmd: process.execPath,
-        args: [entry],
-        cwd: root,
-        stateFile,
-        backoffMs,
-      });
-      const state = readFileSync(stateFile, "utf8").replace(/^\uFEFF/, "");
-      const host = JSON.parse(state).supervisorPid as number;
-      // Wait for the host itself to end, so a crashed host fails at once instead of after a
-      // guessed budget. The budget only guards against a hung host.
-      expect(await waitFor(async () => !alive(host), 120_000, 200)).toBe(true);
+      const manifest = join(root, "worker.launch.json");
+      writeFileSync(
+        manifest,
+        JSON.stringify({
+          root,
+          command: process.execPath,
+          arguments: '"crash.cjs"',
+          cwd: root,
+          state: stateFile,
+          stdout: join(root, "logs/worker.log"),
+          stderr: join(root, "logs/worker.error.log"),
+          backoffMs,
+        }),
+      );
+      const result = await realRunner(
+        "powershell.exe",
+        [
+          "-NoProfile",
+          "-NonInteractive",
+          "-ExecutionPolicy",
+          "Bypass",
+          "-File",
+          fileURLToPath(
+            new URL("../../native-service-host.ps1", import.meta.url),
+          ),
+          "-Manifest",
+          manifest,
+        ],
+        { cwd: root, env: { TEMP: root, TMP: root } },
+      );
+      expect(result.code, result.stderr).toBe(1);
       const starts = existsSync(witness)
         ? readFileSync(witness, "utf8").trim().split("\n").map(Number)
         : [];
@@ -58,15 +70,7 @@ it.skipIf(process.platform !== "win32")(
           (starts[restart + 1] ?? 0) - (starts[restart] ?? 0),
         ).toBeGreaterThanOrEqual(lifeMs + backoffMs * 2 ** restart);
     } finally {
-      await managedService("stop", "worker", root);
-      // Windows frees the folder handle of a process that just ended a moment later: rmdir
-      // fails with EBUSY until then, so retry it.
-      rmSync(root, {
-        recursive: true,
-        force: true,
-        maxRetries: 20,
-        retryDelay: 100,
-      });
+      rmSync(root, { recursive: true, force: true });
     }
   },
   180_000,
@@ -74,12 +78,3 @@ it.skipIf(process.platform !== "win32")(
 
 const lifeMs = 100;
 const backoffMs = 500;
-
-function alive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}

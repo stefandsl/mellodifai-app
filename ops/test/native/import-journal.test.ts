@@ -17,6 +17,12 @@ const seeds: Record<string, number> = {
   "public.stack_settings": 1,
   "storage.buckets": 2,
 };
+// These synthetic fixtures exercise publication and rollback. The Windows ACL
+// itself is exercised against real files in rotate.test.ts and native/logs.test.ts.
+vi.mock("../../lib/windows-acl.js", () => ({
+  secureWindowsOwnerOnly: vi.fn(),
+}));
+
 let tables = seeds;
 const dump = () =>
   Object.entries(tables)

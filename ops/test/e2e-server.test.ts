@@ -11,6 +11,7 @@ import {
 import { join, resolve } from "node:path";
 import { expect, it } from "vitest";
 import { prepareE2EServer } from "../e2e-server.js";
+import { createGitHistory } from "./git-history.js";
 
 const REPO_ROOT = resolve(import.meta.dirname, "../..");
 
@@ -67,34 +68,7 @@ it("writes content/changelog/tags.json from live git tags when copying a git rep
       join(source, "apps/web/scripts/site-study/changelog-data.mjs"),
     );
 
-    const git = (args: string[], env?: Record<string, string>) =>
-      execFileSync("git", args, {
-        cwd: source,
-        encoding: "utf8",
-        env: env ? { ...process.env, ...env } : process.env,
-        stdio: ["ignore", "pipe", "pipe"],
-      });
-
-    git(["init", "-b", "main"]);
-    git(["config", "user.email", "test@mellodifai.local"]);
-    git(["config", "user.name", "Test"]);
-    writeFileSync(join(source, "README.md"), "one\n", "utf8");
-    git(["add", "."]);
-    git(["commit", "-m", "first"], {
-      GIT_AUTHOR_DATE: "2026-11-10T10:00:00Z",
-      GIT_COMMITTER_DATE: "2026-11-10T10:00:00Z",
-    });
-    git(["tag", "v1.0.0"]);
-
-    writeFileSync(join(source, "README.md"), "two\n", "utf8");
-    git(["add", "README.md"]);
-    git(["commit", "-m", "second"], {
-      GIT_AUTHOR_DATE: "2026-11-26T10:00:00Z",
-      GIT_COMMITTER_DATE: "2026-11-26T10:00:00Z",
-    });
-    git(["tag", "-a", "v2.0.0-new", "-m", "New release"], {
-      GIT_COMMITTER_DATE: "2026-11-26T10:00:00Z",
-    });
+    createGitHistory(source, "v1.0.0", "v2.0.0-new");
 
     const target = prepareE2EServer(source, join(fixture, "runtime"));
     expect(existsSync(join(target, ".git"))).toBe(false);
@@ -109,7 +83,12 @@ it("writes content/changelog/tags.json from live git tags when copying a git rep
     const cliOut = execFileSync(
       process.execPath,
       [join(target, "apps/web/scripts/site-study/changelog-data.mjs")],
-      { cwd: target, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+      {
+        cwd: target,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+        windowsHide: true,
+      },
     );
     const entries = JSON.parse(cliOut) as Array<{ tag: string }>;
     expect(entries.map((e) => e.tag)).toEqual(["v2.0.0-new", "v1.0.0"]);

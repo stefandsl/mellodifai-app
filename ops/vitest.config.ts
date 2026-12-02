@@ -7,6 +7,9 @@ export default defineConfig({
     "cache/ops-vitest",
   ),
   test: {
+    // On Windows, reuse worker threads with a fresh VM per file. Starting a Node
+    // process per file competes with the native processes these tests exercise.
+    pool: process.platform === "win32" ? "vmThreads" : "forks",
     include: ["test/**/*.test.ts"],
     exclude: [...configDefaults.exclude, "**/*.integration.test.ts"],
     // Many tests spawn PowerShell, PostgreSQL tools or file locks; on a busy PC (other agents

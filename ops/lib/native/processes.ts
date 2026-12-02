@@ -120,6 +120,7 @@ export function writeState(
   const temp = `${path}.${randomUUID()}.tmp`;
   writeFileSync(temp, JSON.stringify(state, null, 2));
   try {
+    const deadline = performance.now() + 1000;
     for (let attempt = 0; ; attempt++) {
       try {
         renameSync(temp, path);
@@ -134,14 +135,20 @@ export function writeState(
         if (
           process.platform !== "win32" ||
           !["EPERM", "EACCES", "EBUSY"].includes(code ?? "") ||
-          attempt >= 20
+          attempt >= 20 ||
+          performance.now() >= deadline
         )
           throw error;
         if (!attempt)
           log(
             `state: Windows sharing conflict (${code}); retrying publication for at most 1000ms`,
           );
-        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+        Atomics.wait(
+          new Int32Array(new SharedArrayBuffer(4)),
+          0,
+          0,
+          Math.min(50, deadline - performance.now()),
+        );
       }
     }
   } finally {
@@ -458,7 +465,12 @@ export function childService(
         child.once("error", () => reject(observed.failure("could not spawn")));
       });
       const pid = child.pid as number;
-      const identity = await identify(pid).catch(() => null);
+      // An already exited child has no live identity to capture. Its exit
+      // also releases startup immediately if the process table query is slow.
+      const identity = await Promise.race([
+        identify(pid).catch(() => null),
+        exited.then(() => null),
+      ]);
       return {
         pid,
         ...observed,

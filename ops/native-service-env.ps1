@@ -3,6 +3,8 @@ param([Parameter(Mandatory=$true)]$Config)
 # Keep the owner's provider and database environment out of account processes.
 if ($Config.account) {
   $keep = @('SystemRoot','WINDIR','PATH','PATHEXT','COMSPEC','COMPUTERNAME','TEMP','TMP','TMPDIR','MELLODIFAI_ROOT','HOST','npm_config_cache','npm_config_store_dir')
-  Get-ChildItem Env: | Where-Object { $keep -notcontains $_.Name } | ForEach-Object { Remove-Item -LiteralPath ('Env:' + $_.Name) }
+  foreach ($name in [Environment]::GetEnvironmentVariables().Keys) {
+    if ($keep -notcontains $name) { [Environment]::SetEnvironmentVariable($name, $null) }
+  }
 }
 if ($Config.publicSiteFile) { $env:MDF_PUBLIC_SITE_FILE = $Config.publicSiteFile }

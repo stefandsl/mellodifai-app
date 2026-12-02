@@ -3,7 +3,8 @@ param(
   [string]$Root = 'E:/mellodifai',
   [string]$Pnpm = 'pnpm.cmd',
   [int]$Attempts = 60,
-  [int]$RetrySeconds = 10
+  [int]$RetrySeconds = 10,
+  [string]$MutexName = 'Local\MellodifAI-production-logon'
 )
 $ErrorActionPreference = 'Stop'
 $runtime = $env:MELLODIFAI_RUNTIME
@@ -64,7 +65,7 @@ $log = Join-Path $Root 'logs/logon.log'
 $smtpNotice = 'SMTP disabled: create secrets/smtp.env under MELLODIFAI_ROOT (default E:/mellodifai) with MDF_SMTP_PASS and owner-only ACL.'
 $smtpNoticeLogged = $false
 function Write-Log([string]$message) { Add-Content -LiteralPath $log -Value ((Get-Date).ToUniversalTime().ToString('o') + ' ' + $message) }
-$mutex = New-Object Threading.Mutex($false, 'Local\MellodifAI-production-logon')
+$mutex = New-Object Threading.Mutex($false, $MutexName)
 $locked = $false
 try {
   try { $locked = $mutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $locked = $true }

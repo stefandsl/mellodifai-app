@@ -21,6 +21,10 @@ import type { Runner } from "../lib/run.js";
 import { loadStackSecrets } from "../lib/stack-secrets.js";
 import { rotateSupabaseKeys } from "../rotate-supabase-keys.js";
 
+// These synthetic fixtures exercise publication and rollback. The Windows ACL
+// itself is exercised against real files in rotate.test.ts and native/logs.test.ts.
+vi.mock("../lib/windows-acl.js", () => ({ secureWindowsOwnerOnly: vi.fn() }));
+
 let root = "";
 afterEach(() => {
   vi.unstubAllEnvs();

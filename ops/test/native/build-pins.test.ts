@@ -12,7 +12,7 @@ import {
   recipeIds,
   unpinnedPackages,
 } from "../../lib/native/build.js";
-import { applyPatch } from "../../lib/native/patch.js";
+import { applyPatch, parsePatch } from "../../lib/native/patch.js";
 import { extractZip } from "../../lib/native/zip.js";
 
 const tempBase = process.env.RUNNER_TEMP ?? "E:/mellodifai/tmp";
@@ -124,21 +124,41 @@ it.runIf(haveSources)(
   "applies every patch to the pinned sources and finds pg-boss the only undigested dependency",
   () => {
     const manifest = loadManifest();
-    const extract = (id: "auth" | "storage") => {
+    const extract = (
+      id: "auth" | "storage",
+      patches: string[],
+      extra: string[] = [],
+    ) => {
       const dir = mkdtempSync(join(tempBase, `pins-${id}-`));
       dirs.push(dir);
       const download = manifest.artifacts[id]?.downloads.source;
       if (!download) throw new Error(`No ${id} download`);
-      extractZip(real(download.file), dir, download);
+      const texts = patches.map((name) =>
+        readFileSync(join(nativeAssets, id, name), "utf8"),
+      );
+      // Include creation targets too: a patch must still fail if upstream added that file.
+      const targets = texts.flatMap((text) =>
+        parsePatch(text).map(({ path }) => path),
+      );
+      extractZip(real(download.file), dir, {
+        ...download,
+        include: [...extra, ...targets],
+      });
+      for (const text of texts) applyPatch(dir, text);
       return dir;
     };
-    const auth = extract("auth");
-    for (const patch of ["listener-portable.patch", "hop-guard.patch"])
-      applyPatch(auth, readFileSync(join(nativeAssets, "auth", patch), "utf8"));
+    const auth = extract("auth", [
+      "listener-portable.patch",
+      "hop-guard.patch",
+    ]);
     expect(readFileSync(join(auth, "internal/api/api.go"), "utf8")).toContain(
       "api.handler = hopGuard(corsHandler.Handler(r))",
     );
-    const storage = extract("storage");
+    const storage = extract(
+      "storage",
+      ["hop-guard.patch"],
+      ["package.json", "package-lock.json"],
+    );
     expect(
       unpinnedPackages(
         readFileSync(join(storage, "package-lock.json"), "utf8"),
@@ -150,10 +170,6 @@ it.runIf(haveSources)(
         lockfile: readFileSync(join(storage, "package-lock.json"), "utf8"),
       },
       archive,
-    );
-    applyPatch(
-      storage,
-      readFileSync(join(nativeAssets, "storage/hop-guard.patch"), "utf8"),
     );
     expect(readFileSync(join(storage, "src/app.ts"), "utf8")).toContain(
       "serverFactory: hopGuardServerFactory",

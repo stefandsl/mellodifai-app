@@ -1,4 +1,5 @@
 import { beforeEach as beforeDockerCase, vi as legacyRuntime } from "vitest";
+import { createGitHistory } from "./git-history.js";
 
 beforeDockerCase(() => legacyRuntime.stubEnv("MELLODIFAI_RUNTIME", "docker"));
 
@@ -461,47 +462,17 @@ it.each([false, true])(
   },
 );
 
-async function gitRepo() {
-  const repo = temp();
-  const git = async (...args: string[]) => {
-    const r = await realRunner("git", args, { cwd: repo });
-    if (r.code) throw new Error("test git failed");
-    return r.stdout.trim();
-  };
-  await git("init", "-b", "main");
-  await git(
-    "-c",
-    "user.name=Test",
-    "-c",
-    "user.email=test@example.invalid",
-    "commit",
-    "--allow-empty",
-    "-m",
-    "old",
-  );
-  await git("tag", "old");
-  return { repo, git };
-}
 it("refuses every target while the m1-floor tag does not exist", async () => {
-  const { repo } = await gitRepo();
+  const repo = temp();
+  createGitHistory(repo, "old");
   for (const target of ["main", "old"])
     await expect(
       assertAtOrAfterFloor(repo, target, realRunner),
     ).rejects.toThrow("m1-floor");
 }, 20_000);
 it("refuses a tag that does not contain m1-floor", async () => {
-  const { repo, git } = await gitRepo();
-  await git(
-    "-c",
-    "user.name=Test",
-    "-c",
-    "user.email=test@example.invalid",
-    "commit",
-    "--allow-empty",
-    "-m",
-    "floor",
-  );
-  await git("tag", "m1-floor");
+  const repo = temp();
+  createGitHistory(repo, "old", "m1-floor");
   await expect(assertAtOrAfterFloor(repo, "old", realRunner)).rejects.toThrow(
     "m1-floor",
   );
