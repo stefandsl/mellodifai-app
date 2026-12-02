@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import {
@@ -6,9 +7,10 @@ import {
   readdir,
   readFile,
   rm,
+  symlink,
   writeFile,
 } from "node:fs/promises";
-import { join } from "node:path";
+import { delimiter, dirname, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runtimeRoot } from "@mellodifai/remake";
 import { LyricPackSchema, type Stage } from "@mellodifai/shared";
@@ -32,7 +34,7 @@ vi.mock("node:fs/promises", async (importOriginal) => {
   return {
     ...fs,
     readFile: (...args: Parameters<typeof fs.readFile>) =>
-      String(args[0]).includes("suno-remake")
+      String(args[0]).startsWith(join(ENGINE_ROOT, "versions") + sep)
         ? Promise.resolve(
             String(args[0]).endsWith("lyrics.txt")
               ? Array.from({ length: 80 }, () => "reference pack fixture").join(
@@ -1823,8 +1825,71 @@ async function setup() {
   return { ctx, calls, output, db, groqLedger, kieLedger };
 }
 
+// These ledger tests mock engine execution. Point the real preflight at the shipped Kie script.
+const shippedEngine = fileURLToPath(new URL("../engine/", import.meta.url));
+
+// The producing-chain test models the optional external engine. Build its own module table
+// and scripts; no dependency probe should read an installation belonging to the developer.
+async function installTimingFixture(root: string) {
+  const engine = join(root, "fixture-engine");
+  vi.stubEnv("MELLODIFAI_ENGINE_ROOT", engine);
+  vi.stubEnv("RUNNER_TEMP", root);
+  for (const script of [
+    "tools/workspace_pipeline.sh",
+    "tools/produce_song.py",
+    "tools/whisper_words.py",
+    "tools/align_words.py",
+    "tools/make_ass.py",
+    "tools/beat_grid.py",
+    "tools/beat_this_grid.py",
+    "tools/clean_timing.py",
+    "tools/retime_echoes.py",
+    "tools/anchor_hooks.py",
+    "tools/beat_gate.py",
+    "motion/scripts/r.mjs",
+    "tools/make_srt.py",
+  ]) {
+    const path = join(engine, script);
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, "# fixture");
+  }
+  const venv = join(root, "venvs/stems");
+  execFileSync("python", ["-I", "-B", "-m", "venv", "--without-pip", venv]);
+  const win = process.platform === "win32";
+  const bin = join(venv, win ? "Scripts" : "bin");
+  const python = join(bin, win ? "python.exe" : "python");
+  if (!win) {
+    await mkdir(join(venv, "Scripts"));
+    await symlink(python, join(venv, "Scripts/python"));
+  }
+  const packages = execFileSync(
+    python,
+    [
+      "-I",
+      "-B",
+      "-c",
+      "import sysconfig; print(sysconfig.get_path('purelib'))",
+    ],
+    { encoding: "utf8" },
+  ).trim();
+  for (const name of [
+    "PIL",
+    "librosa",
+    "numpy",
+    "scipy",
+    "soundfile",
+    "demucs",
+    "torch",
+    "beat_this",
+  ])
+    await writeFile(join(packages, name + ".py"), "# fixture");
+  await writeFile(join(bin, win ? "bash.exe" : "bash"), "", { mode: 0o755 });
+  vi.stubEnv("PATH", [bin, process.env.PATH].join(delimiter));
+}
+
 it("pre-migration job reserves on demand before the first paid call", async () => {
   const { ctx, db, kieLedger, groqLedger } = await setup();
+  vi.stubEnv("MELLODIFAI_ENGINE_ROOT", shippedEngine);
   ctx.job.stage = "generate_song";
   ctx.job.attempts = 0;
   ctx.version.status = "song_queued";
@@ -1921,6 +1986,7 @@ it("timing.ts is treated as paid Groq (the 11.5 default)", async () => {
 
 it("a kie submit timeout marks the reservation ambiguous before failing the stage", async () => {
   const { ctx, db, output, calls, kieLedger } = await setup();
+  vi.stubEnv("MELLODIFAI_ENGINE_ROOT", shippedEngine);
   ctx.job.stage = "generate_song";
   ctx.job.attempts = 0;
   ctx.version.status = "song_queued";
@@ -2504,6 +2570,7 @@ describe("stage safety and behavior", () => {
   });
   it("runs the producing chain using the version render attempt", async () => {
     const { ctx, db, groqLedger } = await setup();
+    await installTimingFixture(ctx.ws.root);
     db.jobs.push(ctx.job);
     const loop = workerWithTestStages({
       db,
