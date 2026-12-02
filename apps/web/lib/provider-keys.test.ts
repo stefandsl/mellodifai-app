@@ -5,8 +5,10 @@ import {
   keyNoticeAudience,
   missingKeysForEngine,
   missingKeysMessage,
+  parseWorkerCustomEngine,
   parseWorkerKeys,
   requiredKeysForEngine,
+  resolveCustomEngineFolder,
   resolveProviderKeys,
 } from "./provider-keys";
 
@@ -56,6 +58,19 @@ describe("provider-keys", () => {
     expect(resolveProviderKeys({}, {})).toBeNull();
     expect(isDesktopApp({ MDF_DESKTOP: "1" })).toBe(true);
     expect(isDesktopApp({})).toBe(false);
+    expect(parseWorkerCustomEngine({ customEngine: true })).toBe(true);
+    expect(parseWorkerCustomEngine({ customEngine: false })).toBe(false);
+    expect(parseWorkerCustomEngine({ customEngine: "yes" })).toBeNull();
+    expect(
+      resolveCustomEngineFolder(
+        { customEngine: true },
+        { MDF_CUSTOM_ENGINE: "0" },
+      ),
+    ).toBe(true);
+    expect(resolveCustomEngineFolder({}, { MDF_CUSTOM_ENGINE: "1" })).toBe(
+      true,
+    );
+    expect(resolveCustomEngineFolder({}, {})).toBe(false);
   });
 
   it("formats plain Italian and English messages per audience (Finding 6)", () => {

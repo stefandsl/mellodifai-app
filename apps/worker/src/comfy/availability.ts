@@ -23,7 +23,7 @@ export type EngineAvailability = {
 
 export type WorkerEnginesPayload = Record<
   string,
-  EngineAvailability | ProviderKeyAvailability
+  EngineAvailability | ProviderKeyAvailability | boolean
 >;
 
 async function size(path: string): Promise<number | null> {
@@ -93,10 +93,12 @@ export async function publishEngines(
   check: () => Promise<Record<string, EngineAvailability>> = () =>
     checkEngines(),
   keys?: ProviderKeyAvailability,
+  customEngine = false,
 ): Promise<void> {
   const engines: WorkerEnginesPayload = {
     ...(await check()),
     ...(keys ? { keys } : {}),
+    customEngine: Boolean(customEngine),
   };
   await db.upsertWorker({ id: workerId, engines });
 }

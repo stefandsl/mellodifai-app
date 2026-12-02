@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { LocaleProvider } from "@/components/locale-provider";
 import { CreateLayout } from "./create-layout";
@@ -23,49 +23,53 @@ vi.mock("@/lib/studio/clips", () => ({
 vi.mock("@/components/studio/feed/use-live-refresh", () => ({
   useLiveRefresh: () => {},
 }));
+vi.mock("./create/create-panel", () => ({
+  CreatePanel: () => <div data-testid="create-panel-stub" />,
+}));
+vi.mock("./feed/workspace-feed", () => ({
+  WorkspaceFeed: () => <div data-testid="workspace-feed-stub" />,
+}));
 
 import LibraryPage from "@/app/(studio)/(app)/library/page";
 
+function expectAccessibleH1(container: HTMLElement, name: string) {
+  expect(
+    within(container).getByRole("heading", { level: 1, name }),
+  ).toBeInTheDocument();
+}
+
 it("/create exposes an accessible h1 heading", () => {
-  render(
+  const { container } = render(
     <LocaleProvider value="it">
       <WorkerStateProvider value={NO_WORKER}>
         <CreateLayout clips={[]} />
       </WorkerStateProvider>
     </LocaleProvider>,
   );
-  expect(
-    screen.getByRole("heading", { level: 1, name: "Crea" }),
-  ).toBeInTheDocument();
+  expectAccessibleH1(container, "Crea");
 });
 
 it("/library exposes an accessible h1 heading in library, trash, and videos tabs", async () => {
-  const { unmount } = render(
+  const library = render(
     <LocaleProvider value="it">
       {await LibraryPage({ searchParams: Promise.resolve({}) })}
     </LocaleProvider>,
   );
-  expect(
-    screen.getByRole("heading", { level: 1, name: "Libreria" }),
-  ).toBeInTheDocument();
-  unmount();
+  expectAccessibleH1(library.container, "Libreria");
+  library.unmount();
 
   const trash = render(
     <LocaleProvider value="it">
       {await LibraryPage({ searchParams: Promise.resolve({ tab: "trash" }) })}
     </LocaleProvider>,
   );
-  expect(
-    screen.getByRole("heading", { level: 1, name: "Cestino" }),
-  ).toBeInTheDocument();
+  expectAccessibleH1(trash.container, "Cestino");
   trash.unmount();
 
-  render(
+  const videos = render(
     <LocaleProvider value="it">
       {await LibraryPage({ searchParams: Promise.resolve({ tab: "videos" }) })}
     </LocaleProvider>,
   );
-  expect(
-    screen.getByRole("heading", { level: 1, name: "Video" }),
-  ).toBeInTheDocument();
+  expectAccessibleH1(videos.container, "Video");
 });

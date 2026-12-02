@@ -22,6 +22,9 @@ try {
   if ($config.account) {
     Get-ChildItem Env: | Where-Object { $keep -notcontains $_.Name } | ForEach-Object { Remove-Item -LiteralPath ('Env:' + $_.Name) }
   }
+  if ($config.publicSiteFile) { $env:MDF_PUBLIC_SITE_FILE = $config.publicSiteFile }
+  if ($config.trustedProxy) { $env:MELLODIFAI_TRUSTED_PROXY = $config.trustedProxy }
+  if ($config.ownerEmail) { $env:MELLODIFAI_OWNER_EMAIL = $config.ownerEmail }
   $executable = (Get-Command -Name $config.command -CommandType Application -ErrorAction Stop).Source
   $user = $null; $domain = $null; $password = $null
   if ($credential) { $user = $config.account; $domain = $env:COMPUTERNAME; $password = $credential.Password }

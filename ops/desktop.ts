@@ -51,6 +51,7 @@ import {
   signInBeacon,
   stopEverything,
   tsxLoaderUrl,
+  usesCustomEngineFolder,
   validOwnerEmail,
   WEB_HOST,
   WEB_PORT,
@@ -279,11 +280,13 @@ function engine() {
 }
 
 function webEnv(): NodeJS.ProcessEnv {
+  const keys = readWorkerKeys();
   return {
     ...baseEnv(),
     ...readEnv(P.webEnv),
     NODE_ENV: "production",
-    ...desktopWebEnvFlags(readWorkerKeys()),
+    ...desktopWebEnvFlags(keys),
+    MDF_CUSTOM_ENGINE: usesCustomEngineFolder(keys, app) ? "1" : "0",
     // The Pubblica pages and ops say publishing is off (apps/web/lib/publishing-off.ts).
     MDF_PUBLISHING: engine().WORKER_PUBLISHING,
   };
