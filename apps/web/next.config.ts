@@ -82,6 +82,7 @@ const nextConfig: NextConfig = {
       "./schema.js": "../../packages/shared/src/recipes/schema.ts",
       "./search.js": "../../packages/shared/src/recipes/search.ts",
       "./start.js": "../../packages/shared/src/recipes/start.ts",
+      "./desktop-features.js": "../../packages/shared/src/desktop-features.ts",
       "./i18n.js": "../../packages/shared/src/i18n.ts",
       "./lyric-pack.js": "../../packages/shared/src/lyric-pack.ts",
       "./prompt-limits.js": "../../packages/shared/src/prompt-limits.ts",

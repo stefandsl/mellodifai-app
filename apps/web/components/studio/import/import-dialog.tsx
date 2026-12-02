@@ -260,7 +260,7 @@ export function ImportDialog() {
         const seconds = await audioSeconds(file);
         if (generation.current !== current) return;
         if (seconds === null || seconds <= 0) {
-          toast.error(stf(lang, "imp.wrongType", { name: file.name }));
+          toast.error(stf(lang, "imp.unreadable", { name: file.name }));
           continue;
         }
         const key = crypto.randomUUID();

@@ -315,15 +315,23 @@ export const visualizer: StageHandler = async (context) => {
     const bg = params.background;
     if (bg.mode === "random") {
       const stock = stockBackground(bg.seed);
-      const bundled = join(pub, "background.jpg");
-      const file =
-        process.env.MDF_DESKTOP === "1"
-          ? await copyFile(
-              join(VISUALIZER_PACKAGE, "stock", basename(stock)),
-              bundled,
-            ).then(() => bundled)
-          : await fetchStored(context, stock, pub, "background", "uploads");
-      if (file) background = { file: local(file) as string, kind: "image" };
+      if (process.env.MDF_DESKTOP === "1") {
+        const name = "background.jpg";
+        await copyFile(
+          join(VISUALIZER_PACKAGE, "stock", basename(stock)),
+          join(pub, name),
+        );
+        background = { file: name, kind: "image" };
+      } else {
+        const file = await fetchStored(
+          context,
+          stock,
+          pub,
+          "background",
+          "uploads",
+        );
+        if (file) background = { file: local(file) as string, kind: "image" };
+      }
     } else {
       const candidate = uploadPathOf(bg.assetUrl);
       const path =

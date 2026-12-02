@@ -68,3 +68,20 @@ it("refuses a real song job before the paid callback when its later audio tool i
   expect(provider).not.toHaveBeenCalled();
   expect(ledger.open).not.toHaveBeenCalled();
 });
+
+it("settles a reservation at zero if a tool disappears while the entry is opening", async () => {
+  isolatedDesktop();
+  const ledger = {
+    open: vi.fn(async () => {
+      vi.stubEnv("MDF_FFPROBE", join(process.execPath, "gone"));
+      return "entry";
+    }),
+    settle: vi.fn(),
+  };
+  const submit = vi.fn();
+  await expect(
+    paidCall(ledger as unknown as Ledger, "test", { credit: 2 }, submit),
+  ).rejects.toThrow("missing_media_tool:ffprobe");
+  expect(ledger.settle).toHaveBeenCalledWith("entry", { credit: 0 }, 0);
+  expect(submit).not.toHaveBeenCalled();
+});

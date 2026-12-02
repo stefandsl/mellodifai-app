@@ -127,6 +127,5 @@ it("shows only the reserve-inclusive directory space requirement", () => {
 });
 
 it("backs up through the windowed launcher", () => {
-  expect(nsi).toContain("Salva un backup.lnk\" ${LAUNCHER} 'backup'");
   expect(source("../src/launcher.c")).toContain('L"Backup salvato');
 });

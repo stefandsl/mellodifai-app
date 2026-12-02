@@ -92,7 +92,16 @@ export async function paidCall<T>(
   run: () => Promise<{ result: T; items: Items; usd?: number }>,
 ): Promise<T> {
   const entry = await openPaidEntry(ledger, key, est);
-  preflightPaidJob();
+  try {
+    preflightPaidJob();
+  } catch (error) {
+    await ledger.settle(
+      entry,
+      Object.fromEntries(Object.keys(est).map((unit) => [unit, 0])),
+      0,
+    );
+    throw error;
+  }
   const { result, items, usd } = await run();
   await ledger.settle(entry, items, usd);
   return result;
