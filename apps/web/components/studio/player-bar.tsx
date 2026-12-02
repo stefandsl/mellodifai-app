@@ -34,6 +34,40 @@ import { DownloadButton, RepeatButton, SpeedMenu } from "./player-controls";
 import { ReactionButtons } from "./reaction-buttons";
 import { IconButton, Tip } from "./ui";
 
+const MEDIA_ERR_DECODE = 3;
+const SINK_FALLBACK_CHECK_MS = 1000;
+
+function errorName(error: unknown): string | null {
+  return typeof error === "object" &&
+    error !== null &&
+    "name" in error &&
+    typeof error.name === "string"
+    ? error.name
+    : null;
+}
+
+function reportPlayRejection(
+  error: unknown,
+  lang: Parameters<typeof st>[0],
+): void {
+  const name = errorName(error);
+  if (name === "NotSupportedError") {
+    toast.error(st(lang, "player.loadFailed"), { id: "player-load" });
+  } else if (name === "NotAllowedError") {
+    toast(st(lang, "player.pressPlay"), { id: "player-load" });
+  }
+}
+
+// Firefox emits OnMediaSinkAudioError (code 3) when the host has no audio
+// output device while continuing silent playback on its fallback clock.
+function isMediaSinkFallbackError(el: HTMLAudioElement): boolean {
+  return (
+    el.error?.code === MEDIA_ERR_DECODE &&
+    el.error.message.includes("OnMediaSinkAudioError") &&
+    !el.paused
+  );
+}
+
 function typing(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null;
   return Boolean(
@@ -181,6 +215,8 @@ function QueueDrawer() {
 
 export function PlayerBar() {
   const lang = useLocale();
+  const langRef = useRef(lang);
+  langRef.current = lang;
   const audio = useRef<HTMLAudioElement>(null);
   const p = usePlayer();
   const track = p.queue[p.index];
@@ -189,6 +225,12 @@ export function PlayerBar() {
   const privateMedia = path?.startsWith("/media/");
   const resume = useRef<{ url: string; at: number } | null>(null);
   const recoverAudio = useRef<(() => boolean) | null>(null);
+  const ignoredSinkError = useRef<MediaError | null>(null);
+  const sinkCheck = useRef<{
+    timer: ReturnType<typeof setTimeout>;
+    startTime: number;
+    src: string;
+  } | null>(null);
   const source = privateMedia
     ? signed && signed.path === path
       ? signed.url
@@ -260,14 +302,35 @@ export function PlayerBar() {
     void countPlay({ versionId: id }).catch(() => {});
   });
 
+  useEffect(() => {
+    if (sinkCheck.current && sinkCheck.current.src !== source) {
+      clearTimeout(sinkCheck.current.timer);
+      sinkCheck.current = null;
+    }
+    if (source !== undefined) ignoredSinkError.current = null;
+    return () => {
+      if (sinkCheck.current) {
+        clearTimeout(sinkCheck.current.timer);
+        sinkCheck.current = null;
+      }
+    };
+  }, [source]);
+
   // Drive the single audio element from the store.
   useEffect(() => {
     const el = audio.current;
     if (!el || !source) return;
     let active = true;
     if (p.playing)
-      void el.play().catch(() => {
-        if (active && !(privateMedia && el.error)) p.set({ playing: false });
+      void el.play().catch((error: unknown) => {
+        const recoveringPrivateError =
+          privateMedia &&
+          Boolean(el.error) &&
+          el.error !== ignoredSinkError.current;
+        if (active && !recoveringPrivateError) {
+          p.set({ playing: false });
+          reportPlayRejection(error, langRef.current);
+        }
       });
     else el.pause();
     return () => {
@@ -280,7 +343,10 @@ export function PlayerBar() {
     el.currentTime = p.seekTo.at;
     // A song that ended stands still: a repeat (seek to 0 while playing) must start it again.
     if (usePlayer.getState().playing && el.paused && p.seekTo.n > 0)
-      void el.play().catch(() => usePlayer.getState().set({ playing: false }));
+      void el.play().catch((error: unknown) => {
+        usePlayer.getState().set({ playing: false });
+        reportPlayRejection(error, langRef.current);
+      });
   }, [p.seekTo]);
   // The remembered speed loads after hydration; every new source resets the rate to its default,
   // so both are set.
@@ -339,9 +405,13 @@ export function PlayerBar() {
           crossOrigin="anonymous"
           preload="metadata"
           onTimeUpdate={(event) => {
-            p.set({ time: event.currentTarget.currentTime });
-            if (track?.reaction)
-              plays.current?.tick(track.id, event.currentTarget.currentTime);
+            const time = event.currentTarget.currentTime;
+            if (sinkCheck.current && time > sinkCheck.current.startTime) {
+              clearTimeout(sinkCheck.current.timer);
+              sinkCheck.current = null;
+            }
+            p.set({ time });
+            if (track?.reaction) plays.current?.tick(track.id, time);
           }}
           onLoadedMetadata={({ currentTarget }) => {
             if (resume.current?.url === currentTarget.src) {
@@ -355,10 +425,38 @@ export function PlayerBar() {
             p.ended();
           }}
           // A file that cannot load would otherwise leave the bar "playing" at 0:00.
-          onError={() => {
-            if (recoverAudio.current?.()) return;
-            p.set({ playing: false });
-            toast.error(st(lang, "player.loadFailed"), { id: "player-load" });
+          onError={({ currentTarget }) => {
+            const fail = () => {
+              if (sinkCheck.current) {
+                clearTimeout(sinkCheck.current.timer);
+                sinkCheck.current = null;
+              }
+              if (recoverAudio.current?.()) return;
+              usePlayer.getState().set({ playing: false });
+              toast.error(st(langRef.current, "player.loadFailed"), {
+                id: "player-load",
+              });
+            };
+            if (
+              isMediaSinkFallbackError(currentTarget) &&
+              ignoredSinkError.current !== currentTarget.error
+            ) {
+              ignoredSinkError.current = currentTarget.error;
+              if (sinkCheck.current) clearTimeout(sinkCheck.current.timer);
+              const startTime = currentTarget.currentTime;
+              const src = currentTarget.src;
+              const timer = setTimeout(() => {
+                sinkCheck.current = null;
+                const el = audio.current;
+                if (!el || el.src !== src || !usePlayer.getState().playing)
+                  return;
+                if (el.currentTime > startTime) return;
+                fail();
+              }, SINK_FALLBACK_CHECK_MS);
+              sinkCheck.current = { timer, startTime, src };
+              return;
+            }
+            fail();
           }}
         >
           <track kind="captions" />

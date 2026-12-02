@@ -1,0 +1,138 @@
+import { defaultVisualizerParams } from "@mellodifai/shared";
+import { act, render } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { LocaleProvider } from "@/components/locale-provider";
+import { useVideoStudio } from "@/store/video-studio";
+import { VisualizerWatcher } from "./visualizer-watcher";
+
+const mock = vi.hoisted(() => ({
+  jobsIn: vi.fn(),
+  rpc: vi.fn(),
+  refreshStudio: vi.fn(),
+  toast: { success: vi.fn(), error: vi.fn() },
+}));
+
+vi.mock("@/lib/supabase/browser", () => ({
+  createClient: () => ({
+    from: (table: string) => {
+      if (table === "jobs") {
+        return {
+          select: () => ({
+            in: mock.jobsIn,
+          }),
+        };
+      }
+      throw new Error(`Unexpected table: ${table}`);
+    },
+    rpc: mock.rpc,
+  }),
+}));
+vi.mock("@/lib/studio/refresh", () => ({
+  refreshStudio: mock.refreshStudio,
+}));
+vi.mock("@/app/actions/visualizer", () => ({
+  requestVisualizer: vi.fn(),
+}));
+vi.mock("sonner", () => ({ toast: mock.toast }));
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((res) => {
+    resolve = res;
+  });
+  return { promise, resolve };
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.clearAllMocks();
+  localStorage.clear();
+  mock.rpc.mockResolvedValue({ data: [] });
+  useVideoStudio.setState({
+    open: false,
+    clip: null,
+    setup: false,
+    tab: "preset",
+    params: defaultVisualizerParams(),
+    watched: [
+      {
+        jobId: "job-1",
+        clipId: "clip-1",
+        title: "Solo un caffè",
+        aspect: "16:9",
+        params: defaultVisualizerParams(),
+        status: "queued",
+      },
+    ],
+    settled: {},
+  });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("VisualizerWatcher", () => {
+  it("does not start an overlapping poll while the previous poll is still pending", async () => {
+    const firstPoll = deferred<{
+      data: {
+        id: string;
+        status: string;
+        error: string | null;
+        started_at: string | null;
+        render_id: string | null;
+      }[];
+    }>();
+    const secondPoll = deferred<{
+      data: {
+        id: string;
+        status: string;
+        error: string | null;
+        started_at: string | null;
+        render_id: string | null;
+      }[];
+    }>();
+    mock.jobsIn
+      .mockReturnValueOnce(firstPoll.promise)
+      .mockReturnValueOnce(secondPoll.promise);
+
+    const { unmount } = render(
+      <LocaleProvider value="it">
+        <VisualizerWatcher />
+      </LocaleProvider>,
+    );
+
+    expect(mock.jobsIn).toHaveBeenCalledTimes(1);
+
+    // Advance across multiple poll intervals while the first poll is still pending.
+    await act(async () => {
+      vi.advanceTimersByTime(6000);
+    });
+    expect(mock.jobsIn).toHaveBeenCalledTimes(1);
+
+    // Once the first poll finishes, the next interval starts a second poll.
+    await act(async () => {
+      firstPoll.resolve({
+        data: [
+          {
+            id: "job-1",
+            status: "queued",
+            error: null,
+            started_at: null,
+            render_id: "r-1",
+          },
+        ],
+      });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    await act(async () => {
+      vi.advanceTimersByTime(3000);
+    });
+    expect(mock.jobsIn).toHaveBeenCalledTimes(2);
+
+    unmount();
+  });
+});

@@ -1,0 +1,153 @@
+name: Setup native runtime environment
+description: Keep runtime and caches off C, install workspace dependencies, and restore or build pinned native artifacts.
+
+inputs:
+  mode:
+    description: "'prepare' builds and saves caches; 'restore' restores caches without saving."
+    required: false
+    default: restore
+  python:
+    description: "Whether to install Python 3.12 and pinned worker requirements."
+    required: false
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - name: Keep runtime and caches off C
+      shell: pwsh
+      run: |
+        $root = Join-Path $env:RUNNER_TEMP 'mellodifai-native'
+        if ([IO.Path]::GetPathRoot($root) -eq 'C:\') {
+          throw 'Native CI requires a non-C runtime volume.'
+        }
+        New-Item -ItemType Directory -Force "$root/tmp", "$root/cache" | Out-Null
+        @{
+          MELLODIFAI_ROOT = $root
+          RUNNER_TEMP = $root
+          TEMP = "$root/tmp"
+          TMP = "$root/tmp"
+          TMPDIR = "$root/tmp"
+          npm_config_cache = "$root/cache/npm"
+          npm_config_store_dir = "$root/cache/pnpm"
+          GOCACHE = "$root/cache/go/build"
+          GOMODCACHE = "$root/cache/go/mod"
+          GOPATH = "$root/cache/go/path"
+          PLAYWRIGHT_BROWSERS_PATH = "$root/cache/playwright"
+          E2E_SCREENSHOT_DIR = "$root/test-results/screens"
+        }.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" >> $env:GITHUB_ENV }
+
+    - uses: pnpm/action-setup@v4
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+
+    - name: Cache pnpm store (prepare)
+      if: inputs.mode == 'prepare'
+      uses: actions/cache@v4
+      with:
+        path: ${{ env.MELLODIFAI_ROOT }}/cache/pnpm
+        key: pnpm-win32-x64-${{ hashFiles('pnpm-lock.yaml') }}
+        restore-keys: |
+          pnpm-win32-x64-
+
+    - name: Restore pnpm store
+      if: inputs.mode != 'prepare'
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ env.MELLODIFAI_ROOT }}/cache/pnpm
+        key: pnpm-win32-x64-${{ hashFiles('pnpm-lock.yaml') }}
+        restore-keys: |
+          pnpm-win32-x64-
+
+    - name: Install workspace dependencies
+      shell: pwsh
+      run: pnpm install --frozen-lockfile
+
+    - name: Cache built native artifacts (prepare)
+      if: inputs.mode == 'prepare'
+      id: native-built-prepare
+      uses: actions/cache@v4
+      with:
+        path: |
+          ${{ env.MELLODIFAI_ROOT }}/cache/native/postgres
+          ${{ env.MELLODIFAI_ROOT }}/cache/native/postgrest
+          ${{ env.MELLODIFAI_ROOT }}/cache/native/mailpit
+          ${{ env.MELLODIFAI_ROOT }}/cache/native/node
+          ${{ env.MELLODIFAI_ROOT }}/cache/native/ffmpeg
+          ${{ env.MELLODIFAI_ROOT }}/cache/native/auth
+          ${{ env.MELLODIFAI_ROOT }}/cache/native/storage
+          ${{ env.MELLODIFAI_ROOT }}/cache/native/downloads/auth-*.zip
+          ${{ env.MELLODIFAI_ROOT }}/cache/native/downloads/storage-*.zip
+        key: native-built-win32-x64-${{ hashFiles('ops/lib/native/**', 'ops/native/**', 'ops/lib/envs.ts', 'ops/lib/runtime.ts', 'ops/stack.ts') }}
+
+    - name: Restore built native artifacts
+      if: inputs.mode != 'prepare'
+      id: native-built-restore
+      uses: actions/cache/restore@v4
+      with:
+        path: |
+          ${{ env.MELLODIFAI_ROOT }}/cache/native/postgres
+          ${{ env.MELLODIFAI_ROOT }}/cache/native/postgrest
+          ${{ env.MELLODIFAI_ROOT }}/cache/native/mailpit
+          ${{ env.MELLODIFAI_ROOT }}/cache/native/node
+          ${{ env.MELLODIFAI_ROOT }}/cache/native/ffmpeg
+          ${{ env.MELLODIFAI_ROOT }}/cache/native/auth
+          ${{ env.MELLODIFAI_ROOT }}/cache/native/storage
+          ${{ env.MELLODIFAI_ROOT }}/cache/native/downloads/auth-*.zip
+          ${{ env.MELLODIFAI_ROOT }}/cache/native/downloads/storage-*.zip
+        key: native-built-win32-x64-${{ hashFiles('ops/lib/native/**', 'ops/native/**', 'ops/lib/envs.ts', 'ops/lib/runtime.ts', 'ops/stack.ts') }}
+
+    - name: Cache pinned native downloads on build miss (prepare)
+      if: inputs.mode == 'prepare' && steps.native-built-prepare.outputs.cache-hit != 'true'
+      uses: actions/cache@v4
+      with:
+        path: ${{ env.MELLODIFAI_ROOT }}/cache/native/downloads
+        key: native-win32-x64-${{ hashFiles('ops/lib/native/manifest.json') }}
+
+    - name: Restore pinned native downloads on build miss
+      if: inputs.mode != 'prepare' && steps.native-built-restore.outputs.cache-hit != 'true'
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ env.MELLODIFAI_ROOT }}/cache/native/downloads
+        key: native-win32-x64-${{ hashFiles('ops/lib/native/manifest.json') }}
+
+    - name: Install pinned native artifacts
+      if: (inputs.mode == 'prepare' && steps.native-built-prepare.outputs.cache-hit != 'true') || (inputs.mode != 'prepare' && steps.native-built-restore.outputs.cache-hit != 'true')
+      shell: pwsh
+      run: |
+        $env:MELLODIFAI_NATIVE_SEED = ''
+        pnpm ops stack.ts install --env e2e --runtime native
+        if ($LASTEXITCODE -ne 0) {
+          throw 'Native artifact installation failed. Only manifest-pinned publisher URLs are allowed. Local spike archives are unavailable on hosted CI; no substitute download is permitted.'
+        }
+
+    - name: Verify pinned native artifacts and expose ffmpeg
+      shell: pwsh
+      run: |
+        $ffmpegBin = (pnpm --dir ops exec node --import tsx --input-type=module -e "import { dirname } from 'node:path'; import { requireArtifact } from './lib/native/artifacts.js'; import { nativeTools } from './lib/native/build.js'; nativeTools(); process.stdout.write(dirname(requireArtifact('ffmpeg').entry))" | Select-Object -Last 1).Trim()
+        if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath (Join-Path $ffmpegBin 'ffmpeg.exe'))) {
+          throw 'Pinned native artifacts were not installed into the native cache.'
+        }
+        $ffmpegBin >> $env:GITHUB_PATH
+
+    - name: Check installed media prerequisite
+      shell: pwsh
+      run: |
+        if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+          throw 'Native tests require ffmpeg on PATH. The pinned FFmpeg artifact from ops/lib/native/manifest.json was not found on PATH.'
+        }
+
+    - if: inputs.python == 'true'
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+
+    - name: Install pinned Python packages
+      if: inputs.python == 'true'
+      shell: pwsh
+      run: |
+        $env:PIP_CACHE_DIR = "$env:MELLODIFAI_ROOT/cache/pip"
+        python -m pip install --no-deps --require-hashes --only-binary :all: -r apps/worker/requirements-ci.txt
+        if ($LASTEXITCODE -ne 0) { throw 'Pinned Python packages from apps/worker/requirements-ci.txt failed to install.' }
+        python -c "import PIL; print('Pillow', PIL.__version__)"

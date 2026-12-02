@@ -184,6 +184,8 @@ function PlayButton({ clip }: { clip: Clip | null }) {
   );
 }
 
+const TERMINAL_STATUSES = new Set<string>(["done", "failed", "cancelled"]);
+
 function RenderControl({ clip }: { clip: Clip }) {
   const lang = useLocale();
   const router = useRouter();
@@ -192,13 +194,30 @@ function RenderControl({ clip }: { clip: Clip }) {
     s.watched.find((w) => w.clipId === clip.id && w.aspect === s.params.aspect),
   );
   const watch = useVideoStudio((s) => s.watch);
+  const clearSettled = useVideoStudio((s) => s.clearSettled);
   const [busy, setBusy] = useState(false);
   const video = clip.visualizers?.find((item) => item.aspect === params.aspect);
+  const settledMap = useVideoStudio((s) => s.settled);
+  const settled = Boolean(video?.jobId && settledMap[video.jobId]);
   const title = clip.title || st(lang, "clip.untitled");
+  // Once fresh props show a settled job as done, failed or cancelled, clear its
+  // settled flag so a later render reusing the same job row is watched again.
+  useEffect(() => {
+    for (const item of clip.visualizers ?? []) {
+      if (
+        item.jobId &&
+        settledMap[item.jobId] &&
+        item.status &&
+        TERMINAL_STATUSES.has(item.status)
+      )
+        clearSettled(item.jobId);
+    }
+  }, [clip.visualizers, settledMap, clearSettled]);
   // A render already on its way (asked from another tab or before a reload) is followed too.
   useEffect(() => {
     if (
       !watched &&
+      !settled &&
       video?.jobId &&
       (video.status === "queued" || video.status === "running")
     )
@@ -211,10 +230,10 @@ function RenderControl({ clip }: { clip: Clip }) {
         status: video.status,
         queue: video.queuePosition,
       });
-  }, [watched, video, clip.id, title, watch]);
+  }, [watched, settled, video, clip.id, title, watch]);
   const active =
     watched?.status ??
-    (video?.status === "queued" || video?.status === "running"
+    (!settled && (video?.status === "queued" || video?.status === "running")
       ? video.status
       : null);
   const allowed = canVisualize(clip);
