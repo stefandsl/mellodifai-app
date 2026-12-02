@@ -1,4 +1,5 @@
 import { beforeEach as beforeDockerCase, vi as legacyRuntime } from "vitest";
+import { expectPrivateAcl } from "./private-acl.js";
 import { testTempBase } from "./temp-base.js";
 
 beforeDockerCase(() => legacyRuntime.stubEnv("MELLODIFAI_RUNTIME", "docker"));
@@ -52,9 +53,12 @@ it("bootstraps the three private production stores once from the legacy containe
     "signing_keys.json",
     "stack-secrets.json",
     "db-passwords.json",
-  ])
+  ]) {
     expect(existsSync(join(dir, name))).toBe(true);
+    expectPrivateAcl(join(dir, name), true);
+  }
   expect(existsSync(rotationMarker())).toBe(true);
+  expectPrivateAcl(rotationMarker(), true);
   const passwords = JSON.parse(
     readFileSync(join(dir, "db-passwords.json"), "utf8"),
   );

@@ -13,6 +13,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { type Runner, recordingRunner } from "../lib/run.js";
 import { authServiceCommand } from "../lib/services.js";
 import { rotateAuthKeys } from "../rotate-auth-keys.js";
+import { expectPrivateAcl } from "./private-acl.js";
 import { testTempBase } from "./temp-base.js";
 
 // These synthetic fixtures exercise publication and rollback. The Windows ACL
@@ -40,6 +41,8 @@ function fixture() {
 it("provisions e2e JWKS, cookie keys, role URL and issuer off C and rotates with prior verification material", async () => {
   fixture();
   const result = await rotateAuthKeys("e2e");
+  expectPrivateAcl(result.keyFile, true);
+  expectPrivateAcl(result.envFile, true);
   const old = JSON.parse(readFileSync(result.keyFile, "utf8"));
   const oldEnv = parseEnv(readFileSync(result.envFile, "utf8"));
   expect(old.keys[0]).toMatchObject({ kty: "RSA", alg: "RS256", use: "sig" });

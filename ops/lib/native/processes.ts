@@ -483,7 +483,8 @@ export function childService(
             await Promise.race([exited, timer]);
           }
           if (identity) await terminateTree(identity);
-          else child.kill();
+          else if (child.exitCode === null && child.signalCode === null)
+            child.kill();
           await Promise.race([exited, sleep(5_000)]);
         },
       };

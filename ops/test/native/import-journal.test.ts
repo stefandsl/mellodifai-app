@@ -5,6 +5,7 @@ import { assertNoMaintenance, journalPath } from "../../lib/native/journal.js";
 import { nativeLayout } from "../../lib/native/layout.js";
 import { nativeBackup } from "../../native-backup.js";
 import { prepareImport } from "../../native-prepare-import.js";
+import { expectPrivateAcl } from "../private-acl.js";
 import { fixture } from "./fixtures.js";
 
 const seeds: Record<string, number> = {
@@ -88,6 +89,7 @@ it("a preparation whose backup fails before any data change leaves no journal", 
 
 it("a completed preparation keeps its journal for the import", async () => {
   await prepare();
+  expectPrivateAcl(journalPath(nativeLayout("e2e")), true);
   expect(() => assertNoMaintenance(nativeLayout("e2e"))).toThrow(
     "maintenance is pending",
   );

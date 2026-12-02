@@ -4,9 +4,11 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { backupFolder, listRestorableBackups } from "../../lib/desktop.js";
 import { backupNative } from "../../lib/native/backup.js";
+import { journalPath } from "../../lib/native/journal.js";
 import { nativeLayout } from "../../lib/native/layout.js";
 import { readMigrations } from "../../lib/native/migrate.js";
 import { nativeBackup } from "../../native-backup.js";
+import { expectPrivateAcl } from "../private-acl.js";
 import { fixture } from "./fixtures.js";
 
 vi.mock("../../lib/windows-acl.js", () => ({
@@ -89,6 +91,7 @@ it("writes the restore safety backup with manifest.json into --safety-dir and li
     safetyDir,
   ]);
 
+  expectPrivateAcl(journalPath(nativeLayout("desktop")), true);
   expect(vi.mocked(backupNative)).toHaveBeenCalledWith(
     "desktop",
     safetyDir,

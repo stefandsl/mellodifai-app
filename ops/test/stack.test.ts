@@ -6,6 +6,7 @@ import { runtimePath, SUPABASE_CLI_VERSION, stackDir } from "../lib/envs.js";
 import { readStackPasswords } from "../lib/roles.js";
 import { realRunner } from "../lib/run.js";
 import { planStackCommand, runStackCommand, writeTestEnv } from "../stack.js";
+import { expectPrivateAcl } from "./private-acl.js";
 import { testTempBase } from "./temp-base.js";
 
 vi.mock("../lib/windows-acl.js", () => ({ secureWindowsOwnerOnly: vi.fn() }));
@@ -120,6 +121,7 @@ it("env-file returns only a path and the file holds no prod values", async () =>
     { mdf_web: "web-test", mdf_auth: "auth-test" },
   );
   expect(path).toBe(join(stackDir("e2e"), "test.env"));
+  expectPrivateAcl(path);
   const content = readFileSync(path, "utf8");
   expect(content).toContain("http://127.0.0.1:45621");
   expect(content).toContain("TEST_MDF_AUTH_URL=");
@@ -135,6 +137,7 @@ it("env-file returns only a path and the file holds no prod values", async () =>
 
 it("dev stack gets persistent random mdf_web and mdf_auth passwords too (Nit 21)", async () => {
   const first = await readStackPasswords("dev");
+  expectPrivateAcl(join(stackDir("dev"), "role-passwords.json"), true);
   expect(first).toEqual(await readStackPasswords("dev"));
   expect(first.mdf_web.length).toBeGreaterThanOrEqual(32);
   expect(first.mdf_web).not.toBe(first.mdf_auth);

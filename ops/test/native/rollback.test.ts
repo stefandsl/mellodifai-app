@@ -5,8 +5,10 @@ import {
   readRollback,
   recordRollback,
   rollbackHash,
+  rollbackPath,
   validateRollback,
 } from "../../lib/native/rollback.js";
+import { expectPrivateAcl } from "../private-acl.js";
 import { fixture } from "./fixtures.js";
 
 vi.mock("../../lib/windows-acl.js", () => ({
@@ -82,6 +84,7 @@ it("accepts only the exact recorded schema and exact older release", async () =>
     [old],
     applied,
   );
+  expectPrivateAcl(rollbackPath(nativeLayout("e2e")), true);
   const marker = readRollback(nativeLayout("e2e"));
   expect(planMigrations([old], applied, marker)).toEqual({
     pending: [],

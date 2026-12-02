@@ -13,6 +13,7 @@ import { composeEnvironment, renderCompose } from "../lib/compose.js";
 import { ENV_TABLE, runtimePath, stackDir } from "../lib/envs.js";
 import { renderConfig } from "../lib/render.js";
 import { loadStackSecrets } from "../lib/stack-secrets.js";
+import { expectPrivateAcl } from "./private-acl.js";
 import { testTempBase } from "./temp-base.js";
 
 // This suite validates Compose configuration and signing material. Real owner-only
@@ -144,6 +145,8 @@ it("only production auth receives SMTP secret references; dev/e2e/ci retain Mail
 it("bootstraps production signing material once outside stacks without activating production", async () => {
   await loadStackSecrets("prod", true);
   const path = ENV_TABLE.prod.signingKeysPath;
+  expectPrivateAcl(path, true);
+  expectPrivateAcl(join(dirname(path), "stack-secrets.json"), true);
   const initial = readFileSync(path, "utf8");
   await loadStackSecrets("prod", true);
   expect(readFileSync(path, "utf8")).toBe(initial);

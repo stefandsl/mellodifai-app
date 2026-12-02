@@ -1,5 +1,6 @@
 import { beforeEach as beforeDockerCase, vi as legacyRuntime } from "vitest";
 import { secureWindowsOwnerOnly } from "../lib/windows-acl.js";
+import { expectPrivateAcl } from "./private-acl.js";
 import { testTempBase } from "./temp-base.js";
 
 beforeDockerCase(() => legacyRuntime.stubEnv("MELLODIFAI_RUNTIME", "docker"));
@@ -89,6 +90,7 @@ function fixture() {
 it("rotates every login role from spike 2 plus mdf_web and mdf_auth", async () => {
   const { record, inputs, runner } = fixture();
   await rotateDbPasswords("prod", runner);
+  expectPrivateAcl(join(root, "secrets/supabase/db-passwords.json"), true);
   const saved = JSON.parse(
     readFileSync(join(root, "secrets/supabase/db-passwords.json"), "utf8"),
   );
@@ -122,6 +124,7 @@ it("rewrites MDF_WEB_DATABASE_URL in apps/web/.env.local and MDF_AUTH_DATABASE_U
   await rotateDbPasswords("prod", fixture().runner);
   for (const app of ["web", "auth"]) {
     const file = join(root, "deploy/apps", app, ".env.local");
+    expectPrivateAcl(file, true);
     const name = `MDF_${app.toUpperCase()}_DATABASE_URL`;
     expect(readFileSync(file, "utf8")).toContain(
       `${name}="postgresql://mdf_${app}:`,

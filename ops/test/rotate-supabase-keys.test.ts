@@ -1,4 +1,5 @@
 import { beforeEach as beforeDockerCase, vi as legacyRuntime } from "vitest";
+import { expectPrivateAcl } from "./private-acl.js";
 import { testTempBase } from "./temp-base.js";
 
 beforeDockerCase(() => legacyRuntime.stubEnv("MELLODIFAI_RUNTIME", "docker"));
@@ -117,6 +118,8 @@ it("writes keys only under secrets and never prints them", async () => {
   const out = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
   const err = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
   await rotateSupabaseKeys(runner);
+  for (const name of ["signing_keys.json", "stack-secrets.json", "jwt-secret"])
+    expectPrivateAcl(join(root, "secrets/supabase", name));
   const saved = JSON.parse(
     readFileSync(join(root, "secrets/supabase/stack-secrets.json"), "utf8"),
   );
@@ -275,6 +278,7 @@ it("keeps a private recovery backup when restart and rollback both fail", async 
     file.endsWith(".backup"),
   );
   expect(backups).toHaveLength(1);
+  expectPrivateAcl(join(root, "secrets/supabase", backups[0] as string));
   const backup = JSON.parse(
     readFileSync(join(root, "secrets/supabase", backups[0] as string), "utf8"),
   );
