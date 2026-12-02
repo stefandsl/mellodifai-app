@@ -1,7 +1,7 @@
-import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { runtimePath } from "./lib/envs.js";
 import { runtimeRoot } from "./lib/runtime.js";
 import { assertTestStack } from "./test-db-guard.js";
@@ -18,7 +18,10 @@ const omitted = new Set([
   "playwright-report",
 ]);
 
-export function prepareE2EServer(source: string, runtime: string): string {
+export async function prepareE2EServer(
+  source: string,
+  runtime: string,
+): Promise<string> {
   const parent = runtimePath(join(runtime, "e2e-servers"));
   mkdirSync(parent, { recursive: true });
   const target = mkdtempSync(join(parent, "web-"));
@@ -43,27 +46,23 @@ export function prepareE2EServer(source: string, runtime: string): string {
     "changelog-data.mjs",
   );
   if (existsSync(join(source, ".git")) && existsSync(changelogDataScript)) {
-    execFileSync(
-      process.execPath,
-      [
-        changelogDataScript,
-        "--write-snapshot",
-        "--repo-root",
-        source,
-        "--out",
-        join(target, "content", "changelog", "tags.json"),
-      ],
-      {
-        cwd: source,
-        windowsHide: true,
-        stdio: ["ignore", "pipe", "pipe"],
-      },
-    );
+    const { writeTagSnapshot } = (await import(
+      pathToFileURL(changelogDataScript).href
+    )) as {
+      writeTagSnapshot: (options: {
+        repoRoot: string;
+        outPath: string;
+      }) => void;
+    };
+    writeTagSnapshot({
+      repoRoot: source,
+      outPath: join(target, "content", "changelog", "tags.json"),
+    });
   }
   return target;
 }
 
-function main() {
+async function main() {
   assertTestStack(process.env);
   const port = Number(process.argv[2]);
   if (!Number.isInteger(port) || port < 1024 || port > 65535)
@@ -71,7 +70,7 @@ function main() {
   const pnpm = process.env.npm_execpath;
   if (!pnpm) throw new Error("Run e2e-server.ts through pnpm ops");
   const runtime = runtimePath(process.env.RUNNER_TEMP ?? runtimeRoot());
-  const target = prepareE2EServer(
+  const target = await prepareE2EServer(
     fileURLToPath(new URL("../", import.meta.url)),
     runtime,
   );
@@ -140,10 +139,8 @@ if (
   process.argv[1] &&
   resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
-  try {
-    main();
-  } catch (error) {
+  main().catch((error: unknown) => {
     console.error(error instanceof Error ? error.message : "E2E server failed");
     process.exitCode = 1;
-  }
+  });
 }

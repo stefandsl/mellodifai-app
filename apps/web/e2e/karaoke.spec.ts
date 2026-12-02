@@ -102,9 +102,10 @@ const test = base.extend<{ song: KaraokeSong }>({
         .single();
       if (version.error) throw version.error;
       path = `previews/${owner}/${project.data.id}/it/karaoke-e2e.wav`;
+      // Long enough that playback never ends before openPausedKaraoke clicks Pausa on slow CI runners.
       const upload = await db.storage
         .from("previews")
-        .upload(path, wav(12), { contentType: "audio/wav" });
+        .upload(path, wav(60), { contentType: "audio/wav" });
       if (upload.error) throw upload.error;
       const silent = await db.from("takes").insert({
         owner_id: owner,
@@ -166,16 +167,20 @@ const test = base.extend<{ song: KaraokeSong }>({
 
 async function openPausedKaraoke(page: Page, title: string) {
   await page.getByRole("button", { name: `Riproduci: ${title}` }).click();
-  await expect(page.locator("audio")).toHaveJSProperty("duration", 12);
+  const audio = page.locator("audio");
+  await expect(audio).toHaveJSProperty("duration", 60);
+  await expect(audio).toHaveJSProperty("paused", false);
+  await expect
+    .poll(() => audio.evaluate((el: HTMLAudioElement) => el.currentTime))
+    .toBeGreaterThan(0);
   await page.getByRole("button", { name: "Testo" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByText(title, { exact: false })).toBeVisible();
-  const pause = dialog.getByRole("button", { name: "Pausa" });
-  if (await pause.isVisible()) await pause.click();
+  await dialog.getByRole("button", { name: "Pausa", exact: true }).click();
   await expect(
     dialog.getByRole("button", { name: "Riproduci", exact: true }),
   ).toBeVisible();
-  await expect(page.locator("audio")).toHaveJSProperty("paused", true);
+  await expect(audio).toHaveJSProperty("paused", true);
   return dialog;
 }
 

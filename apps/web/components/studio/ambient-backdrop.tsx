@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   type Color,
   colorCss,
@@ -10,14 +10,29 @@ import {
 import { usePlayer } from "@/store/player";
 
 const cache = new Map<string, Color[]>();
+// Match the viewport's device-pixel backing store so software compositors can
+// blit the mesh 1:1 on each veil step without full-screen bilinear resampling.
+function meshSize(): [number, number] {
+  const dpr = Math.max(1, window.devicePixelRatio || 1);
+  const width = Math.round(window.innerWidth * dpr);
+  const height = Math.round(window.innerHeight * dpr);
+  // Fall back to the 512x512 tile when either dimension exceeds the 4096 px
+  // canvas backing-store limit (for example ultra-wide or very high-DPR displays).
+  if (!width || !height || width > 4096 || height > 4096) return [512, 512];
+  return [width, height];
+}
+
 // A CSS farthest-corner ellipse has radii sqrt(2) times the distances to
-// the farther edges. In relative coordinates the same tile fits any viewport.
+// the farther edges. In relative coordinates the same formula fits any viewport.
 function karaokeMesh(
   colors: string[],
   base: string,
+  width: number,
+  height: number,
 ): HTMLCanvasElement | undefined {
   const tile = document.createElement("canvas");
-  tile.width = tile.height = 512;
+  tile.width = width;
+  tile.height = height;
   const ctx = tile.getContext("2d", { alpha: false });
   if (!ctx) return;
   ctx.fillStyle = base;
@@ -112,7 +127,33 @@ export function AmbientBackdrop() {
     previous: Color[] | null;
   }>({ current: fallback, previous: null });
   const [light, setLight] = useState(false);
+  const [meshViewport, setMeshViewport] = useState<[number, number] | null>(
+    null,
+  );
+  const meshUrlRef = useRef<string | undefined>(undefined);
   const palette = layers.current;
+
+  useEffect(() => {
+    if (!enabled || !showLyrics) {
+      setMeshViewport(null);
+      return;
+    }
+    let timer: number | undefined;
+    const onResize = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        const next = meshSize();
+        setMeshViewport((prev) =>
+          prev && prev[0] === next[0] && prev[1] === next[1] ? prev : next,
+        );
+      }, 150);
+    };
+    window.addEventListener("resize", onResize);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("resize", onResize);
+    };
+  }, [enabled, showLyrics]);
 
   useEffect(() => {
     const sync = () =>
@@ -184,31 +225,56 @@ export function AmbientBackdrop() {
   }, [enabled, track?.coverUrl]);
 
   useEffect(() => {
-    if (!enabled) return;
-    const guarded = palette.map((color) => guardColor(color, light));
-    const colors = guarded.map(colorCss);
     const root = document.documentElement;
-    colors.forEach((color, index) => {
-      root.style.setProperty(`--ambient-${index + 1}`, color);
-    });
-    if (!showLyrics) return;
-    const base: Color = light ? [246, 244, 241] : [16, 16, 18];
-    const mesh = karaokeMesh(colors, colorCss(base));
-    let active = true;
-    let url: string | undefined;
-    mesh?.toBlob((blob) => {
-      if (!active || !blob) return;
-      url = URL.createObjectURL(blob);
-      root.style.setProperty("--karaoke-mesh", `url("${url}")`);
-      root.style.setProperty("--karaoke-easing", meshEasing(guarded, base));
-    });
-    return () => {
-      active = false;
-      if (url) URL.revokeObjectURL(url);
+    const clearMesh = () => {
+      if (meshUrlRef.current) {
+        URL.revokeObjectURL(meshUrlRef.current);
+        meshUrlRef.current = undefined;
+      }
       root.style.removeProperty("--karaoke-mesh");
       root.style.removeProperty("--karaoke-easing");
     };
-  }, [enabled, palette, light, showLyrics]);
+    if (!enabled) {
+      clearMesh();
+      return;
+    }
+    const guarded = palette.map((color) => guardColor(color, light));
+    const colors = guarded.map(colorCss);
+    colors.forEach((color, index) => {
+      root.style.setProperty(`--ambient-${index + 1}`, color);
+    });
+    if (!showLyrics) {
+      clearMesh();
+      return;
+    }
+    const base: Color = light ? [246, 244, 241] : [16, 16, 18];
+    const [width, height] = meshViewport ?? meshSize();
+    const mesh = karaokeMesh(colors, colorCss(base), width, height);
+    let active = true;
+    mesh?.toBlob((blob) => {
+      if (!active || !blob) return;
+      const nextUrl = URL.createObjectURL(blob);
+      const prevUrl = meshUrlRef.current;
+      meshUrlRef.current = nextUrl;
+      root.style.setProperty("--karaoke-mesh", `url("${nextUrl}")`);
+      root.style.setProperty("--karaoke-easing", meshEasing(guarded, base));
+      if (prevUrl) URL.revokeObjectURL(prevUrl);
+    });
+    return () => {
+      active = false;
+    };
+  }, [enabled, palette, light, showLyrics, meshViewport]);
+
+  useEffect(() => {
+    return () => {
+      if (meshUrlRef.current) {
+        URL.revokeObjectURL(meshUrlRef.current);
+        meshUrlRef.current = undefined;
+      }
+      document.documentElement.style.removeProperty("--karaoke-mesh");
+      document.documentElement.style.removeProperty("--karaoke-easing");
+    };
+  }, []);
 
   useEffect(() => {
     if (!enabled) return;
