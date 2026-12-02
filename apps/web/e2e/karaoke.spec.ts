@@ -78,6 +78,64 @@ const test = base.extend<{ song: KaraokeSong }>({
           url: baseURL,
         })),
       );
+      await page.addInitScript(() => {
+        const log: unknown[] = [];
+        (window as unknown as { __audioDiag: unknown[] }).__audioDiag = log;
+        const origPlay = HTMLMediaElement.prototype.play;
+        HTMLMediaElement.prototype.play = function (this: HTMLAudioElement) {
+          log.push({
+            ev: "play-call",
+            t: Math.round(performance.now()),
+            ct: this.currentTime,
+            rs: this.readyState,
+            src: this.src.slice(-24),
+          });
+          const promise = origPlay.call(this);
+          promise.then(
+            () =>
+              log.push({
+                ev: "play-ok",
+                t: Math.round(performance.now()),
+                ct: this.currentTime,
+              }),
+            (err: unknown) =>
+              log.push({
+                ev: "play-err",
+                t: Math.round(performance.now()),
+                name: (err as Error)?.name,
+                msg: (err as Error)?.message,
+              }),
+          );
+          return promise;
+        };
+        for (const ev of [
+          "loadedmetadata",
+          "playing",
+          "pause",
+          "ended",
+          "error",
+        ]) {
+          document.addEventListener(
+            ev,
+            (event) => {
+              const el = event.target;
+              if (el instanceof HTMLAudioElement) {
+                log.push({
+                  ev,
+                  t: Math.round(performance.now()),
+                  ct: Math.round(el.currentTime * 1000) / 1000,
+                  paused: el.paused,
+                  ended: el.ended,
+                  errCode: el.error?.code ?? null,
+                  errMsg: el.error?.message ?? null,
+                  src: el.src.slice(-24),
+                });
+              }
+            },
+            true,
+          );
+        }
+      });
       const project = await db
         .from("projects")
         .insert({ owner_id: owner, topic: title })
@@ -199,6 +257,9 @@ async function openPausedKaraoke(page: Page, title: string) {
         readyState: el?.readyState,
         networkState: el?.networkState,
         error: el?.error?.code ?? null,
+        errorMessage: el?.error?.message ?? null,
+        audioDiag:
+          (window as unknown as { __audioDiag?: unknown[] }).__audioDiag ?? [],
         buttons,
         toasts,
       };
