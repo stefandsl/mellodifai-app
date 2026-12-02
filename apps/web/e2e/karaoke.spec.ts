@@ -175,7 +175,38 @@ async function openPausedKaraoke(page: Page, title: string) {
   await page.getByRole("button", { name: "Testo" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByText(title, { exact: false })).toBeVisible();
-  await dialog.getByRole("button", { name: "Pausa", exact: true }).click();
+  const pause = dialog.getByRole("button", { name: "Pausa", exact: true });
+  try {
+    await pause.click({ timeout: 10_000 });
+  } catch (error) {
+    const diag = await page.evaluate(() => {
+      const el = document.querySelector("audio");
+      const buttons = Array.from(
+        document.querySelectorAll('[role="dialog"] button'),
+      ).map((b) => ({
+        label: b.getAttribute("aria-label"),
+        text: b.textContent?.trim(),
+        disabled: (b as HTMLButtonElement).disabled,
+      }));
+      const toasts = Array.from(
+        document.querySelectorAll("[data-sonner-toast]"),
+      ).map((t) => t.textContent?.trim());
+      return {
+        paused: el?.paused,
+        ended: el?.ended,
+        currentTime: el?.currentTime,
+        duration: el?.duration,
+        readyState: el?.readyState,
+        networkState: el?.networkState,
+        error: el?.error?.code ?? null,
+        buttons,
+        toasts,
+      };
+    });
+    throw new Error(
+      `Failed to click Pausa in karaoke dialog (${JSON.stringify(diag)}): ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
   await expect(
     dialog.getByRole("button", { name: "Riproduci", exact: true }),
   ).toBeVisible();
