@@ -17,7 +17,7 @@ const mock = vi.hoisted(() => ({
   setReaction: vi.fn(async (_input: unknown) => ({ ok: true as boolean })),
   countPlay: vi.fn(async (_input: unknown) => ({ ok: true as boolean })),
   refresh: vi.fn(),
-  toast: { success: vi.fn(), error: vi.fn() },
+  toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }),
 }));
 vi.mock("@/app/actions/library", () => ({
   setReaction: mock.setReaction,
@@ -113,6 +113,203 @@ it("stops and says so when the audio cannot load, instead of playing at 0:00", (
     "Questo audio non si carica. Ricarica la pagina e riprova.",
     { id: "player-load" },
   );
+});
+
+it("reports load failure only for NotSupportedError and press-play for NotAllowedError", async () => {
+  const unsupported = new DOMException("unsupported", "NotSupportedError");
+  HTMLMediaElement.prototype.play = vi.fn(() => Promise.reject(unsupported));
+  const audio = bar();
+  await waitFor(() => expect(usePlayer.getState().playing).toBe(false));
+  expect(mock.toast.error).toHaveBeenCalledWith(
+    "Questo audio non si carica. Ricarica la pagina e riprova.",
+    { id: "player-load" },
+  );
+  expect(mock.toast).not.toHaveBeenCalled();
+
+  mock.toast.mockClear();
+  mock.toast.error.mockClear();
+  const blocked = new DOMException("blocked", "NotAllowedError");
+  HTMLMediaElement.prototype.play = vi.fn(() => Promise.reject(blocked));
+  act(() => usePlayer.setState({ playing: true }));
+  await waitFor(() => expect(usePlayer.getState().playing).toBe(false));
+  expect(mock.toast).toHaveBeenCalledWith(
+    "Premi Riproduci per avviare l'audio.",
+    { id: "player-load" },
+  );
+  expect(mock.toast.error).not.toHaveBeenCalled();
+
+  mock.toast.mockClear();
+  mock.toast.error.mockClear();
+  const aborted = new DOMException("interrupted", "AbortError");
+  HTMLMediaElement.prototype.play = vi.fn(() => Promise.reject(aborted));
+  act(() => usePlayer.setState({ playing: true }));
+  await waitFor(() => expect(usePlayer.getState().playing).toBe(false));
+  expect(mock.toast).not.toHaveBeenCalled();
+  expect(mock.toast.error).not.toHaveBeenCalled();
+
+  mock.toast.mockClear();
+  mock.toast.error.mockClear();
+  HTMLMediaElement.prototype.play = vi.fn(() =>
+    Promise.reject(new Error("transient")),
+  );
+  act(() => usePlayer.setState({ playing: true }));
+  await waitFor(() => expect(usePlayer.getState().playing).toBe(false));
+  expect(mock.toast).not.toHaveBeenCalled();
+  expect(mock.toast.error).not.toHaveBeenCalled();
+
+  // Repeat/seek playback path uses the same rejection classification.
+  mock.toast.mockClear();
+  mock.toast.error.mockClear();
+  HTMLMediaElement.prototype.play = vi.fn(async () => {});
+  act(() => usePlayer.setState({ playing: true }));
+  await waitFor(() =>
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalled(),
+  );
+  Object.defineProperty(audio, "paused", { configurable: true, value: true });
+  HTMLMediaElement.prototype.play = vi.fn(() => Promise.reject(blocked));
+  act(() => usePlayer.getState().seek(0));
+  await waitFor(() => expect(usePlayer.getState().playing).toBe(false));
+  expect(mock.toast).toHaveBeenCalledWith(
+    "Premi Riproduci per avviare l'audio.",
+    { id: "player-load" },
+  );
+  expect(mock.toast.error).not.toHaveBeenCalled();
+
+  mock.toast.mockClear();
+  mock.toast.error.mockClear();
+  HTMLMediaElement.prototype.play = vi.fn(async () => {});
+  act(() => usePlayer.setState({ playing: true }));
+  await waitFor(() =>
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalled(),
+  );
+  HTMLMediaElement.prototype.play = vi.fn(() => Promise.reject(unsupported));
+  act(() => usePlayer.getState().seek(0));
+  await waitFor(() => expect(usePlayer.getState().playing).toBe(false));
+  expect(mock.toast.error).toHaveBeenCalledWith(
+    "Questo audio non si carica. Ricarica la pagina e riprova.",
+    { id: "player-load" },
+  );
+  expect(mock.toast).not.toHaveBeenCalled();
+});
+
+it("keeps playing after Firefox's OnMediaSinkAudioError when currentTime advances within 1 s", () => {
+  vi.useFakeTimers();
+  try {
+    const audio = bar();
+    const sinkError = { code: 3, message: "OnMediaSinkAudioError" };
+    Object.defineProperty(audio, "paused", {
+      configurable: true,
+      value: false,
+    });
+    Object.defineProperty(audio, "error", {
+      configurable: true,
+      value: sinkError,
+    });
+    act(() => {
+      at(audio, 0.1);
+      fireEvent.error(audio);
+    });
+    expect(usePlayer.getState().playing).toBe(true);
+    expect(mock.toast.error).not.toHaveBeenCalled();
+
+    act(() => {
+      vi.advanceTimersByTime(400);
+      at(audio, 0.5);
+      vi.advanceTimersByTime(1000);
+    });
+    expect(usePlayer.getState().playing).toBe(true);
+    expect(mock.toast.error).not.toHaveBeenCalled();
+
+    // A subsequent error event (for example a later playback failure) is not suppressed.
+    act(() => {
+      fireEvent.error(audio);
+    });
+    expect(usePlayer.getState().playing).toBe(false);
+    expect(mock.toast.error).toHaveBeenCalledWith(
+      "Questo audio non si carica. Ricarica la pagina e riprova.",
+      { id: "player-load" },
+    );
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("falls back to the normal error path if currentTime stalls for 1 s after OnMediaSinkAudioError", () => {
+  vi.useFakeTimers();
+  try {
+    const audio = bar();
+    const sinkError = { code: 3, message: "OnMediaSinkAudioError" };
+    Object.defineProperty(audio, "paused", {
+      configurable: true,
+      value: false,
+    });
+    Object.defineProperty(audio, "error", {
+      configurable: true,
+      value: sinkError,
+    });
+    act(() => {
+      at(audio, 0.1);
+      fireEvent.error(audio);
+    });
+    expect(usePlayer.getState().playing).toBe(true);
+    expect(mock.toast.error).not.toHaveBeenCalled();
+
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(usePlayer.getState().playing).toBe(false);
+    expect(mock.toast.error).toHaveBeenCalledWith(
+      "Questo audio non si carica. Ricarica la pagina e riprova.",
+      { id: "player-load" },
+    );
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("does not skip the play() rejection path on private media when el.error is the ignored sink error", async () => {
+  const path = "/media/previews/sink.wav";
+  const resolve = vi.fn().mockResolvedValue({
+    ok: true,
+    url: "https://storage.test/sink.wav",
+  });
+  vi.stubGlobal("fetch", resolve);
+  try {
+    usePlayer.setState({ queue: [track({ audioUrl: path })] });
+    const audio = bar();
+    await waitFor(() =>
+      expect(audio.src).toBe("https://storage.test/sink.wav"),
+    );
+
+    const sinkError = { code: 3, message: "OnMediaSinkAudioError" };
+    Object.defineProperty(audio, "paused", {
+      configurable: true,
+      value: false,
+    });
+    Object.defineProperty(audio, "error", {
+      configurable: true,
+      value: sinkError,
+    });
+    act(() => {
+      at(audio, 0.1);
+      fireEvent.error(audio);
+      at(audio, 0.5);
+    });
+
+    // Later play() rejection while the ignored sinkError is still on the element
+    // must not be mistaken for an in-flight private media recovery.
+    act(() => usePlayer.setState({ playing: false }));
+    const blocked = new DOMException("blocked", "NotAllowedError");
+    HTMLMediaElement.prototype.play = vi.fn(() => Promise.reject(blocked));
+    act(() => usePlayer.setState({ playing: true }));
+    await waitFor(() => expect(usePlayer.getState().playing).toBe(false));
+    expect(mock.toast).toHaveBeenCalledWith(
+      "Premi Riproduci per avviare l'audio.",
+      { id: "player-load" },
+    );
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
 
 it.each(["timer", "audio error"])(
