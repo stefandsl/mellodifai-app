@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import {
   copyFileSync,
   existsSync,
@@ -9,13 +8,14 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { expect, it } from "vitest";
 import { prepareE2EServer } from "../e2e-server.js";
 import { createGitHistory } from "./git-history.js";
 
 const REPO_ROOT = resolve(import.meta.dirname, "../..");
 
-it("copies the server outside C without local secrets, dependencies or generated files", () => {
+it("copies the server outside C without local secrets, dependencies or generated files", async () => {
   const root = process.env.RUNNER_TEMP ?? "E:/mellodifai/tmp";
   mkdirSync(root, { recursive: true });
   const fixture = mkdtempSync(join(root, "e2e-server-test-"));
@@ -34,7 +34,7 @@ it("copies the server outside C without local secrets, dependencies or generated
     writeFileSync(join(source, "apps/web/.env.local"), "fixture-secret");
     writeFileSync(join(source, "apps/web/tsconfig.tsbuildinfo"), "cache");
     writeFileSync(join(source, "apps/web/page.ts"), "export default 1;");
-    const target = prepareE2EServer(source, join(fixture, "runtime"));
+    const target = await prepareE2EServer(source, join(fixture, "runtime"));
     expect(target.startsWith(join(fixture, "runtime"))).toBe(true);
     expect(readFileSync(join(target, "apps/web/page.ts"), "utf8")).toBe(
       "export default 1;",
@@ -49,13 +49,15 @@ it("copies the server outside C without local secrets, dependencies or generated
     ]) {
       expect(existsSync(join(target, path))).toBe(false);
     }
-    expect(() => prepareE2EServer(source, "C:/unsafe-runtime")).toThrow();
+    await expect(
+      prepareE2EServer(source, "C:/unsafe-runtime"),
+    ).rejects.toThrow();
   } finally {
     rmSync(fixture, { recursive: true, force: true });
   }
 });
 
-it("writes content/changelog/tags.json from live git tags when copying a git repo without .git", () => {
+it("writes content/changelog/tags.json from live git tags when copying a git repo without .git", async () => {
   const root = process.env.RUNNER_TEMP ?? "E:/mellodifai/tmp";
   mkdirSync(root, { recursive: true });
   const fixture = mkdtempSync(join(root, "e2e-server-tags-"));
@@ -70,7 +72,7 @@ it("writes content/changelog/tags.json from live git tags when copying a git rep
 
     createGitHistory(source, "v1.0.0", "v2.0.0-new");
 
-    const target = prepareE2EServer(source, join(fixture, "runtime"));
+    const target = await prepareE2EServer(source, join(fixture, "runtime"));
     expect(existsSync(join(target, ".git"))).toBe(false);
     const snapshotPath = join(target, "content/changelog/tags.json");
     expect(existsSync(snapshotPath)).toBe(true);
@@ -80,17 +82,11 @@ it("writes content/changelog/tags.json from live git tags when copying a git rep
     };
     expect(snapshot.tags.map((t) => t.tag)).toEqual(["v2.0.0-new", "v1.0.0"]);
 
-    const cliOut = execFileSync(
-      process.execPath,
-      [join(target, "apps/web/scripts/site-study/changelog-data.mjs")],
-      {
-        cwd: target,
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "pipe"],
-        windowsHide: true,
-      },
+    const copied = pathToFileURL(
+      join(target, "apps/web/scripts/site-study/changelog-data.mjs"),
     );
-    const entries = JSON.parse(cliOut) as Array<{ tag: string }>;
+    const { loadChangelogEntries } = await import(copied.href);
+    const entries: Array<{ tag: string }> = loadChangelogEntries();
     expect(entries.map((e) => e.tag)).toEqual(["v2.0.0-new", "v1.0.0"]);
   } finally {
     rmSync(fixture, { recursive: true, force: true });

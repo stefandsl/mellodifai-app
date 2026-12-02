@@ -17,15 +17,19 @@ it("creates fixtures under the configured external temporary directory", () => {
 });
 it("runs the pinned installed CLI without depending on the npm installation layout", async () => {
   const require = createRequire(import.meta.url);
-  for (const command of ["migrate", "reset", "db reset"]) {
+  const launch = (command: string) => {
     const plan = planStackCommand(command, "e2e", {})[0];
     if (!plan?.[0] || !plan[1]) throw new Error("Missing CLI command");
-    expect(plan[1]).toMatch(/supabase[\\/]dist[\\/]supabase\.js$/);
-    expect(require("supabase/package.json").version).toBe(SUPABASE_CLI_VERSION);
-    const result = await realRunner(plan[0], [plan[1], "--version"]);
-    expect(result.code).toBe(0);
-    expect(result.stdout.trim()).toBe(SUPABASE_CLI_VERSION);
-  }
+    return [plan[0], plan[1]] as const;
+  };
+  const [binary, entry] = launch("migrate");
+  for (const command of ["reset", "db reset"])
+    expect(launch(command)).toEqual([binary, entry]);
+  expect(entry).toMatch(/supabase[\\/]dist[\\/]supabase\.js$/);
+  expect(require("supabase/package.json").version).toBe(SUPABASE_CLI_VERSION);
+  const result = await realRunner(binary, [entry, "--version"]);
+  expect(result.code).toBe(0);
+  expect(result.stdout.trim()).toBe(SUPABASE_CLI_VERSION);
 }, 30_000);
 beforeEach(() => {
   root = "";

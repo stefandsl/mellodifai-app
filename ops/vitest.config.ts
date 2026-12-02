@@ -10,6 +10,11 @@ export default defineConfig({
     // On Windows, reuse worker threads with a fresh VM per file. Starting a Node
     // process per file competes with the native processes these tests exercise.
     pool: process.platform === "win32" ? "vmThreads" : "forks",
+    // Slowest-first starts the same group of Windows service hosts at once
+    // in every concurrent suite. Shuffle files while preserving test order.
+    sequence: {
+      shuffle: { files: process.platform === "win32", tests: false },
+    },
     setupFiles: ["./test/setup.ts"],
     include: ["test/**/*.test.ts"],
     exclude: [...configDefaults.exclude, "**/*.integration.test.ts"],

@@ -13,7 +13,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { applyRolePasswords } from "../lib/roles.js";
 import { type Runner, realRunner, recordingRunner } from "../lib/run.js";
@@ -223,13 +223,14 @@ it("does not rotate or save credentials until both application roles exist", asy
 });
 
 it("preserves the app env read permissions installed for its service account", async () => {
-  await useRealWindowsAcl();
   const file = join(root, "deploy/apps/web/.env.local");
-  await rewriteEnvUrl(
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(
     file,
-    "MDF_WEB_DATABASE_URL",
-    "postgresql://mdf_web:first@127.0.0.1/postgres",
+    'MDF_WEB_DATABASE_URL="postgresql://mdf_web:first@127.0.0.1/postgres"\n',
   );
+  // Run the real ACL implementation if a regression invokes it on this existing file.
+  await useRealWindowsAcl();
   if (process.platform === "win32") {
     expect(
       (await realRunner("icacls", [file, "/grant", "*S-1-5-19:R"])).code,

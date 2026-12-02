@@ -10,11 +10,11 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { createRequire } from "node:module";
 import { userInfo } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { typescriptArgs } from "../lib/native/plan.js";
 import { realRunner, recordingRunner } from "../lib/run.js";
 import { runtimeRoot } from "../lib/runtime.js";
 import {
@@ -598,8 +598,9 @@ it.skipIf(process.platform !== "win32")(
       realRunner(
         process.execPath,
         [
-          createRequire(import.meta.url).resolve("tsx/cli"),
-          fileURLToPath(new URL("../services.ts", import.meta.url)),
+          ...typescriptArgs(
+            fileURLToPath(new URL("../services.ts", import.meta.url)),
+          ),
           ...args,
         ],
         {

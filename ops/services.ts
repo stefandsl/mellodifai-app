@@ -12,6 +12,7 @@ import { isDeepStrictEqual } from "node:util";
 import { parse } from "yaml";
 import { composeEnvironment } from "./lib/compose.js";
 import { ENV_TABLE, runtimePath, stackDir } from "./lib/envs.js";
+import { processIdentities } from "./lib/native/host.js";
 import { nativeLayout, resolveRuntime } from "./lib/native/layout.js";
 import { waitFor } from "./lib/native/processes.js";
 import { realRunner } from "./lib/run.js";
@@ -95,14 +96,11 @@ export function assertTunnelConfig(config: string, template: string): void {
 async function identity(pid: number): Promise<string> {
   if (!Number.isSafeInteger(pid) || pid <= 0)
     throw new Error("Invalid service PID");
-  const reply = await realRunner("powershell.exe", [
-    "-NoProfile",
-    "-NonInteractive",
-    "-Command",
-    `$ErrorActionPreference='Stop'; $p=Get-CimInstance Win32_Process -Filter 'ProcessId = ${pid}'; if ($p) { $p.CreationDate.ToUniversalTime().ToString('o') }`,
-  ]);
-  if (reply.code !== 0) throw new Error("Cannot inspect service process");
-  return reply.stdout.trim();
+  try {
+    return (await processIdentities([pid])).get(pid)?.startedAt ?? "";
+  } catch (cause) {
+    throw new Error("Cannot inspect service process", { cause });
+  }
 }
 
 // The supervisor removes this file too, a few milliseconds after its service ends. When both
