@@ -1,10 +1,11 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { posix, resolve } from "node:path";
 import ts from "typescript";
 import { expect, it } from "vitest";
 
 const webRoot = resolve(import.meta.dirname, "../..");
-const excludedDirs = new Set([
+const excludedRoots = new Set([
   "node_modules",
   ".next",
   "build",
@@ -19,18 +20,17 @@ const excludedDirs = new Set([
   "tests",
 ]);
 
+function skipDirectory(path: string) {
+  return excludedRoots.has(path) || /^\.tmp-site-[^/]*$/u.test(path);
+}
+
 function* webSources(dir = ""): Generator<string> {
   for (const entry of readdirSync(resolve(webRoot, dir), {
     withFileTypes: true,
   })) {
     const path = posix.join(dir, entry.name);
     if (entry.isDirectory()) {
-      if (
-        !excludedDirs.has(entry.name) &&
-        !entry.name.startsWith(".tmp-site-")
-      ) {
-        yield* webSources(path);
-      }
+      if (!skipDirectory(path)) yield* webSources(path);
     } else if (
       entry.isFile() &&
       /\.tsx?$/u.test(path) &&
@@ -41,20 +41,31 @@ function* webSources(dir = ""): Generator<string> {
   }
 }
 
-function isRawEnter(field: ts.Expression, value: ts.Expression): boolean {
-  const name = ts.isPropertyAccessExpression(field) ? field.name : field;
-  if (!ts.isIdentifier(name)) return false;
-  if (name.text === "key" || name.text === "code") {
-    return (
-      ts.isStringLiteralLike(value) &&
-      (value.text === "Enter" || value.text === "NumpadEnter")
-    );
+function unwrap(expr: ts.Expression): ts.Expression {
+  while (
+    ts.isParenthesizedExpression(expr) ||
+    ts.isAssertionExpression(expr) ||
+    ts.isNonNullExpression(expr) ||
+    ts.isSatisfiesExpression(expr)
+  ) {
+    expr = expr.expression;
   }
-  return (
-    (name.text === "keyCode" || name.text === "which") &&
-    ts.isNumericLiteral(value) &&
-    value.text === "13"
-  );
+  return expr;
+}
+
+function isEnterCode(field: ts.Expression, value: ts.Expression) {
+  const number = unwrap(value);
+  if (!ts.isNumericLiteral(number) || Number(number.text) !== 13) return false;
+  const access = unwrap(field);
+  let name: string;
+  if (ts.isElementAccessExpression(access)) {
+    const index = unwrap(access.argumentExpression);
+    if (!ts.isStringLiteralLike(index)) return false;
+    name = index.text;
+  } else if (ts.isPropertyAccessExpression(access) || ts.isIdentifier(access)) {
+    name = ts.isIdentifier(access) ? access.text : access.name.text;
+  } else return false;
+  return name === "keyCode" || name === "which" || name === "charCode";
 }
 
 const comparisons = new Set<ts.SyntaxKind>([
@@ -62,39 +73,57 @@ const comparisons = new Set<ts.SyntaxKind>([
   ts.SyntaxKind.EqualsEqualsEqualsToken,
   ts.SyntaxKind.ExclamationEqualsToken,
   ts.SyntaxKind.ExclamationEqualsEqualsToken,
+  ts.SyntaxKind.LessThanToken,
+  ts.SyntaxKind.LessThanEqualsToken,
+  ts.SyntaxKind.GreaterThanToken,
+  ts.SyntaxKind.GreaterThanEqualsToken,
 ]);
 
+function isPropertyIdentifier(node: ts.Identifier, parent: ts.Node) {
+  if (ts.isBindingElement(parent))
+    return (
+      (parent.propertyName ?? parent.name) === node &&
+      ts.isObjectBindingPattern(parent.parent)
+    );
+  if (ts.isQualifiedName(parent)) return parent.right === node;
+  return (
+    (ts.isPropertyAccessExpression(parent) ||
+      ts.isObjectLiteralElementLike(parent) ||
+      ts.isClassElement(parent) ||
+      ts.isTypeElement(parent) ||
+      ts.isEnumMember(parent) ||
+      ts.isJsxAttribute(parent)) &&
+    parent.name === node
+  );
+}
+
 function rawEnterLines(path: string, source: string): number[] {
-  const lines: number[] = [];
-  if (!/["'`](?:Numpad)?Enter["'`]|\b(?:keyCode|which)\b/u.test(source))
-    return lines;
-  const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest);
+  // A backslash can encode any character in a literal or identifier. Filter
+  // on the field name alone for numeric checks so every spelling of 13 survives.
+  if (!/Enter|keyCode|which|charCode|\\/u.test(source)) return [];
+  const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true);
+  const lines = new Set<number>();
   function visit(node: ts.Node) {
     if (
-      ts.isBinaryExpression(node) &&
-      comparisons.has(node.operatorToken.kind) &&
-      (isRawEnter(node.left, node.right) || isRawEnter(node.right, node.left))
+      ((ts.isStringLiteralLike(node) || ts.isIdentifier(node)) &&
+        (node.text === "Enter" || node.text === "NumpadEnter") &&
+        (!ts.isIdentifier(node) || isPropertyIdentifier(node, node.parent))) ||
+      (ts.isBinaryExpression(node) &&
+        comparisons.has(node.operatorToken.kind) &&
+        (isEnterCode(node.left, node.right) ||
+          isEnterCode(node.right, node.left))) ||
+      (ts.isCaseClause(node) &&
+        ts.isSwitchStatement(node.parent.parent) &&
+        isEnterCode(node.parent.parent.expression, node.expression))
     ) {
-      lines.push(
+      lines.add(
         file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1,
       );
-    }
-    if (ts.isSwitchStatement(node)) {
-      for (const clause of node.caseBlock.clauses) {
-        if (
-          ts.isCaseClause(clause) &&
-          isRawEnter(node.expression, clause.expression)
-        ) {
-          lines.push(
-            file.getLineAndCharacterOfPosition(clause.getStart(file)).line + 1,
-          );
-        }
-      }
     }
     ts.forEachChild(node, visit);
   }
   visit(file);
-  return lines;
+  return [...lines];
 }
 
 it.each([
@@ -102,30 +131,83 @@ it.each([
   '"Enter" == event.key',
   'code !== "Enter"',
   'event.code === "NumpadEnter"',
+  '["Enter", " "].includes(e.key)',
+  'const {key:k} = e; if (k === "Enter") go()',
+  'const k=e.key; k === "Enter"',
+  'e["key"] === "Enter"',
+  '(e.key as string) === "Enter"',
+  'const ENTER = "Enter"; e.key === ENTER',
+  'switch(pressed) {case "Enter": break}',
+  "const action = {Enter: fn}",
+  "KEYS.Enter",
+  "class Keys { Enter() {} }",
+  "interface Keys { NumpadEnter: string }",
+  "enum Keys { Enter }",
+  "type Key = Keys.Enter",
+  "const Enter = 1; const keys = {Enter}",
+  "KEYS?.NumpadEnter",
+  '({ ["NumpadEnter"]: fn })',
+  "const {Enter: fn} = keys",
+  'const label = "Enter"',
+  "event.code === `NumpadEnter`",
+  '"\\x45nter"',
+  "`\\u0045nter`",
+  "obj.\\u0045nter",
   "e.keyCode === 13",
-  'switch (e.key) { case "Enter": break; }',
-  'const { key } = e; if (key === "Enter") submit();',
+  "13 != which",
+  "event.charCode == 0xd",
+  '13 !== (event?.["which"]! as number)',
+  "((event.keyCode) satisfies number) >= (0b1101)",
+  "(<number>e.which) <= 1.3e1",
+  "e[`charCode`] < 13",
+  "0o15 > e.keyCode",
+  "switch (e.which) { case 13: break; }",
+  "event.\\u006beyCode === 0xd",
 ])("detects raw Enter handling in %s", (source) => {
   expect(rawEnterLines("handler.ts", source)).toEqual([1]);
 });
 
-it("ignores display text, other key codes, and unrelated switch cases", () => {
-  const source = `
-    const label = "Enter";
-    if (event.keyCode === 229) return;
-    switch (event.key) { case "Escape": cancel(); }
-  `;
-  expect(rawEnterLines("field.ts", source)).toEqual([]);
+it.each([
+  '// "Enter"',
+  'const text = "Press Enter"',
+  "const Enter = 1; log(Enter)",
+  "keys.Entering",
+  "event.keyCode === 229",
+  "event.which + 13",
+  "event.key === 13",
+  "event[other] === 13",
+  "13 === e[which]",
+  "switch(e.which) {case 12: break}",
+  "switch(other) {case 13: break}",
+  "const { other: Enter } = keys",
+  "const [Enter] = items",
+  `const s = \`Enter\${suffix}\``,
+])("allows %s", (source) => {
+  expect(rawEnterLines("handler.ts", source)).toEqual([]);
 });
 
-it("routes web Enter actions through consumeSubmitEnter", () => {
-  const violations: string[] = [];
-  for (const path of webSources()) {
-    // The IME guard itself must identify Enter.
-    if (path === "lib/studio/enter-key.ts") continue;
-    const source = readFileSync(resolve(webRoot, path), "utf8");
-    for (const line of rawEnterLines(path, source))
-      violations.push(`${path}:${line}`);
-  }
-  expect(violations).toEqual([]);
+it.each([
+  ["test", true],
+  ["e2e", true],
+  ["build", true],
+  [".tmp-site-probe", true],
+  ["components/test", false],
+  ["app/build", false],
+  ["app/e2e", false],
+  ["app/.tmp-site-probe", false],
+])("handles directory %s", (path, skipped) => {
+  expect(skipDirectory(path)).toBe(skipped);
+});
+
+it("routes web Enter actions through consumeSubmitEnter", async () => {
+  const paths = [...webSources()].filter(
+    (path) => path !== "lib/studio/enter-key.ts",
+  );
+  const violations = await Promise.all(
+    paths.map(async (path) => {
+      const source = await readFile(resolve(webRoot, path), "utf8");
+      return rawEnterLines(path, source).map((line) => `${path}:${line}`);
+    }),
+  );
+  expect(violations.flat()).toEqual([]);
 });
