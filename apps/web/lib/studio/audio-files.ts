@@ -79,15 +79,25 @@ export async function uploadAudio(
 
 export const uploadedAudioUrl = (path: string) => uploadUrlOf(path);
 
-// The length of a recording in seconds, or null when the browser cannot decode it.
+// Read an actual audio packet and the track duration. Import also works in browsers
+// without a playback decoder for the format, for example MP3 in Windows WebKit.
 export async function audioSeconds(file: Blob): Promise<number | null> {
   try {
-    const context = new AudioContext();
+    const { Input, BufferSource, EncodedPacketSink, MP3, WAVE, FLAC } =
+      await import("mediabunny");
+    const input = new Input({
+      formats: [MP3, WAVE, FLAC],
+      source: new BufferSource(await file.arrayBuffer()),
+    });
     try {
-      const buffer = await context.decodeAudioData(await file.arrayBuffer());
-      return Math.round(buffer.duration * 100) / 100;
+      const track = await input.getPrimaryAudioTrack();
+      if (!track) return null;
+      const packet = await new EncodedPacketSink(track).getFirstPacket();
+      if (!packet?.data.byteLength) return null;
+      const seconds = await track.computeDuration();
+      return Number.isFinite(seconds) && seconds > 0 ? seconds : null;
     } finally {
-      void context.close();
+      input.dispose();
     }
   } catch {
     return null;

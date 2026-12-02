@@ -24,13 +24,6 @@ function open(lang: "en" | "it") {
 }
 it("rejects undecodable bytes in the dialog before a song is offered for import", async () => {
   const dialog = open("it");
-  vi.stubGlobal(
-    "AudioContext",
-    class {
-      decodeAudioData = vi.fn().mockRejectedValue(new Error("Invalid audio"));
-      close = vi.fn().mockResolvedValue(undefined);
-    },
-  );
   const file = new File(["plain text"], "renamed.mp3", { type: "audio/mpeg" });
   Object.defineProperty(file, "arrayBuffer", {
     value: async () => new Uint8Array([112, 108, 97, 105, 110]).buffer,
