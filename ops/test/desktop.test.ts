@@ -687,7 +687,7 @@ describe("desktop sign-in page lifetime", () => {
   it("knows when the app window has loaded the page, and gives up after its deadline", async () => {
     const link =
       "http://127.0.0.1:46321/auth/v1/verify?token=t-1&type=magiclink";
-    const beacon = await signInBeacon(10_000);
+    const beacon = await signInBeacon(10_000, [0]);
     const { html } = signInLaunch(
       link,
       "E:\\x\\sign-in.html",
@@ -711,10 +711,10 @@ describe("desktop sign-in page lifetime", () => {
     expect(await beacon.loaded).toBe(true);
     expect(went).toEqual([new URL(link).href]);
     // A page nobody loads: the wait ends at the deadline with false.
-    const late = await signInBeacon(300);
+    const late = await signInBeacon(300, [0]);
     expect(await late.loaded).toBe(false);
     // A wrong path never counts as loaded.
-    const other = await signInBeacon(500);
+    const other = await signInBeacon(500, [0]);
     await fetch(`${new URL(other.url).origin}/wrong`, { method: "POST" }).catch(
       () => null,
     );
@@ -810,13 +810,13 @@ describe("desktop sign-in check port", () => {
     expect(SIGN_IN_WAIT_MS).toBeLessThanOrEqual(60_000);
     // The first free port of the list: here the first one is taken.
     const blocker = createServer();
-    await new Promise<void>((done) =>
-      blocker.listen(SIGN_IN_PORTS[0], "127.0.0.1", done),
-    );
+    await new Promise<void>((done) => blocker.listen(0, "127.0.0.1", done));
     try {
-      const beacon = await signInBeacon(200);
+      const occupied = (blocker.address() as { port: number }).port;
+      const beacon = await signInBeacon(200, [occupied, 0]);
       const port = Number(new URL(beacon.url).port);
-      expect(SIGN_IN_PORTS.slice(1)).toContain(port);
+      expect(port).toBeGreaterThan(0);
+      expect(port).not.toBe(occupied);
       expect(await beacon.loaded).toBe(false);
     } finally {
       await new Promise((done) => blocker.close(done));

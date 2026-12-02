@@ -9,9 +9,9 @@ import { join } from "node:path";
 import { createClient } from "@supabase/supabase-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { runtimePath } from "../lib/envs.js";
-import { runtimeRoot } from "../lib/runtime.js";
 import { userAdmin } from "../lib/user-admin.js";
 import { workerEnvFile } from "../lib/worker-env.js";
+import { testTempBase } from "./temp-base.js";
 
 vi.mock("@supabase/supabase-js", () => ({
   createClient: vi.fn(() => ({ auth: { admin: {} } })),
@@ -25,9 +25,7 @@ let root: string;
 let canonical: string;
 let fallback: string;
 beforeEach(() => {
-  const temp = runtimePath(
-    join(process.env.RUNNER_TEMP ?? runtimeRoot(), "tmp"),
-  );
+  const temp = runtimePath(testTempBase());
   mkdirSync(temp, { recursive: true });
   root = mkdtempSync(join(temp, "worker-env-"));
   canonical = join(root, "deploy/apps/worker/.env.local");

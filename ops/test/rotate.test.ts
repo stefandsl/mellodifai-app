@@ -1,4 +1,7 @@
 import { beforeEach as beforeDockerCase, vi as legacyRuntime } from "vitest";
+import { secureWindowsOwnerOnly } from "../lib/windows-acl.js";
+import { expectPrivateAcl } from "./private-acl.js";
+import { testTempBase } from "./temp-base.js";
 
 beforeDockerCase(() => legacyRuntime.stubEnv("MELLODIFAI_RUNTIME", "docker"));
 
@@ -12,7 +15,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { applyRolePasswords } from "../lib/roles.js";
 import { type Runner, realRunner, recordingRunner } from "../lib/run.js";
@@ -22,6 +25,7 @@ import {
   rotateDbPasswords,
 } from "../rotate-db-passwords.js";
 
+vi.mock("../lib/windows-acl.js", () => ({ secureWindowsOwnerOnly: vi.fn() }));
 vi.mock("../lib/roles.js", async (original) => ({
   ...(await original<object>()),
   applyRolePasswords: vi.fn(async () => ({
@@ -55,10 +59,7 @@ const roles = [
 ];
 let root: string;
 beforeEach(() => {
-  const base = join(
-    process.env.RUNNER_TEMP ?? process.env.MELLODIFAI_ROOT ?? "E:/mellodifai",
-    "tmp",
-  );
+  const base = testTempBase();
   mkdirSync(base, { recursive: true });
   root = mkdtempSync(join(base, "task8-"));
   vi.stubEnv("MELLODIFAI_ROOT", root);
@@ -66,6 +67,7 @@ beforeEach(() => {
   writeFileSync(join(root, "secrets/supabase/signing_keys.json"), "[]");
   writeFileSync(join(root, "secrets/supabase/stack-secrets.json"), "{}");
   vi.clearAllMocks();
+  vi.mocked(secureWindowsOwnerOnly).mockReset();
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -88,6 +90,7 @@ function fixture() {
 it("rotates every login role from spike 2 plus mdf_web and mdf_auth", async () => {
   const { record, inputs, runner } = fixture();
   await rotateDbPasswords("prod", runner);
+  expectPrivateAcl(join(root, "secrets/supabase/db-passwords.json"), true);
   const saved = JSON.parse(
     readFileSync(join(root, "secrets/supabase/db-passwords.json"), "utf8"),
   );
@@ -121,6 +124,7 @@ it("rewrites MDF_WEB_DATABASE_URL in apps/web/.env.local and MDF_AUTH_DATABASE_U
   await rotateDbPasswords("prod", fixture().runner);
   for (const app of ["web", "auth"]) {
     const file = join(root, "deploy/apps", app, ".env.local");
+    expectPrivateAcl(file, true);
     const name = `MDF_${app.toUpperCase()}_DATABASE_URL`;
     expect(readFileSync(file, "utf8")).toContain(
       `${name}="postgresql://mdf_${app}:`,
@@ -155,7 +159,17 @@ it("refuses reapplication with unrecorded login roles before altering anything",
   expect(f.inputs.some((s) => s.includes("alter role"))).toBe(false);
 });
 
+async function useRealWindowsAcl() {
+  const actual = await vi.importActual<typeof import("../lib/windows-acl.js")>(
+    "../lib/windows-acl.js",
+  );
+  vi.mocked(secureWindowsOwnerOnly).mockImplementation(
+    actual.secureWindowsOwnerOnly,
+  );
+}
+
 it("stores production credentials with owner-only permissions", async () => {
+  await useRealWindowsAcl();
   await rotateDbPasswords("prod", fixture().runner);
   const file = join(root, "secrets/supabase/db-passwords.json");
   if (process.platform === "win32") {
@@ -211,11 +225,13 @@ it("does not rotate or save credentials until both application roles exist", asy
 
 it("preserves the app env read permissions installed for its service account", async () => {
   const file = join(root, "deploy/apps/web/.env.local");
-  await rewriteEnvUrl(
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(
     file,
-    "MDF_WEB_DATABASE_URL",
-    "postgresql://mdf_web:first@127.0.0.1/postgres",
+    'MDF_WEB_DATABASE_URL="postgresql://mdf_web:first@127.0.0.1/postgres"\n',
   );
+  // Run the real ACL implementation if a regression invokes it on this existing file.
+  await useRealWindowsAcl();
   if (process.platform === "win32") {
     expect(
       (await realRunner("icacls", [file, "/grant", "*S-1-5-19:R"])).code,

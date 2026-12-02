@@ -1,4 +1,6 @@
 import { beforeEach as beforeDockerCase, vi as legacyRuntime } from "vitest";
+import { expectPrivateAcl } from "./private-acl.js";
+import { testTempBase } from "./temp-base.js";
 
 beforeDockerCase(() => legacyRuntime.stubEnv("MELLODIFAI_RUNTIME", "docker"));
 
@@ -21,6 +23,10 @@ import type { Runner } from "../lib/run.js";
 import { loadStackSecrets } from "../lib/stack-secrets.js";
 import { rotateSupabaseKeys } from "../rotate-supabase-keys.js";
 
+// These synthetic fixtures exercise publication and rollback. The Windows ACL
+// itself is exercised against real files in rotate.test.ts and native/logs.test.ts.
+vi.mock("../lib/windows-acl.js", () => ({ secureWindowsOwnerOnly: vi.fn() }));
+
 let root = "";
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -35,7 +41,7 @@ function fixture() {
     "fetch",
     vi.fn(async () => new Response(null, { status: 200 })),
   );
-  const base = process.env.RUNNER_TEMP ?? "E:/mellodifai/tmp";
+  const base = testTempBase();
   mkdirSync(base, { recursive: true });
   root = mkdtempSync(join(base, "task34-"));
   vi.stubEnv("MELLODIFAI_ROOT", root);
@@ -112,6 +118,8 @@ it("writes keys only under secrets and never prints them", async () => {
   const out = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
   const err = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
   await rotateSupabaseKeys(runner);
+  for (const name of ["signing_keys.json", "stack-secrets.json", "jwt-secret"])
+    expectPrivateAcl(join(root, "secrets/supabase", name));
   const saved = JSON.parse(
     readFileSync(join(root, "secrets/supabase/stack-secrets.json"), "utf8"),
   );
@@ -270,6 +278,7 @@ it("keeps a private recovery backup when restart and rollback both fail", async 
     file.endsWith(".backup"),
   );
   expect(backups).toHaveLength(1);
+  expectPrivateAcl(join(root, "secrets/supabase", backups[0] as string));
   const backup = JSON.parse(
     readFileSync(join(root, "secrets/supabase", backups[0] as string), "utf8"),
   );

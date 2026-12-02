@@ -1,5 +1,5 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 import { realRunner } from "../lib/run.js";
@@ -20,7 +20,7 @@ it.skipIf(process.platform !== "win32")(
           "-NoProfile",
           "-NonInteractive",
           "-Command",
-          `function global:docker { throw 'Docker must never be called' }; function global:Invoke-RestMethod { @{web='ok';db='ok';ops='ok';worker_heartbeat_age_s=1} }; & '${script}' -Root '${root}' -Pnpm '${fake}' -Attempts 1 -RetrySeconds 0`,
+          `function global:docker { throw 'Docker must never be called' }; function global:Invoke-RestMethod { @{web='ok';db='ok';ops='ok';worker_heartbeat_age_s=1} }; & '${script}' -Root '${root}' -Pnpm '${fake}' -Attempts 1 -RetrySeconds 0 -MutexName 'Local\\${basename(root)}'`,
         ],
         { env: { TEMP: root, TMP: root, MELLODIFAI_RUNTIME: "native" } },
       );
@@ -52,7 +52,7 @@ it.skipIf(process.platform !== "win32")(
           "-NoProfile",
           "-NonInteractive",
           "-Command",
-          `$global:dockerCalls=0; $global:healthCalls=0; function global:docker { $global:dockerCalls++; if ($global:dockerCalls -eq 1) { $global:LASTEXITCODE=1 } else { $global:LASTEXITCODE=0 } }; function global:Invoke-RestMethod { $global:healthCalls++; @{web='ok';db='ok';ops='ok';worker_heartbeat_age_s=$(if ($global:healthCalls -eq 1) { 120 } else { 2 })} }; & ${quote(script)} -Root ${quote(root)} -Pnpm ${quote(fakePnpm)} -Attempts 3 -RetrySeconds 0`,
+          `$global:dockerCalls=0; $global:healthCalls=0; function global:docker { $global:dockerCalls++; if ($global:dockerCalls -eq 1) { $global:LASTEXITCODE=1 } else { $global:LASTEXITCODE=0 } }; function global:Invoke-RestMethod { $global:healthCalls++; @{web='ok';db='ok';ops='ok';worker_heartbeat_age_s=$(if ($global:healthCalls -eq 1) { 120 } else { 2 })} }; & ${quote(script)} -Root ${quote(root)} -Pnpm ${quote(fakePnpm)} -Attempts 3 -RetrySeconds 0 -MutexName 'Local\\${basename(root)}'`,
         ],
         { env: { TEMP: root, TMP: root, MELLODIFAI_RUNTIME: "docker" } },
       );
@@ -83,7 +83,7 @@ it.skipIf(process.platform !== "win32")(
           "-NoProfile",
           "-NonInteractive",
           "-Command",
-          `function global:docker { $global:LASTEXITCODE=1 }; & '${script}' -Root '${root}' -Pnpm 'must-not-be-called' -Attempts 1 -RetrySeconds 0`,
+          `function global:docker { $global:LASTEXITCODE=1 }; & '${script}' -Root '${root}' -Pnpm 'must-not-be-called' -Attempts 1 -RetrySeconds 0 -MutexName 'Local\\${basename(root)}'`,
         ],
         { env: { TEMP: root, TMP: root, MELLODIFAI_RUNTIME: "docker" } },
       );

@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { journalPath } from "../../lib/native/journal.js";
 import { nativeLayout } from "../../lib/native/layout.js";
 import { planMigrations, readMigrations } from "../../lib/native/migrate.js";
 import {
@@ -10,7 +11,12 @@ import {
 } from "../../lib/native/rollback.js";
 import { nativeBackup } from "../../native-backup.js";
 import { runStack } from "../../stack.js";
+import { expectPrivateAcl } from "../private-acl.js";
 import { fixture } from "./fixtures.js";
+
+vi.mock("../../lib/windows-acl.js", () => ({
+  secureWindowsOwnerOnly: vi.fn(),
+}));
 
 const files = readMigrations(
   fileURLToPath(new URL("../../../supabase/migrations", import.meta.url)),
@@ -76,6 +82,7 @@ const recordOlderRelease = () =>
 it("names the marker file when a recorded rollback refuses startup", async () => {
   await recordOlderRelease();
   const layout = nativeLayout("e2e");
+  expectPrivateAcl(rollbackPath(layout), true);
   expect(() => planMigrations(files, applied, readRollback(layout))).toThrow(
     rollbackPath(layout),
   );
@@ -85,6 +92,7 @@ it("restore clears a rollback marker that no longer fits this release, so its st
   await recordOlderRelease();
   const layout = nativeLayout("e2e");
   await nativeBackup(["restore", "--env", "e2e", `${layout.root}/some-backup`]);
+  expectPrivateAcl(journalPath(layout), true);
   expect(vi.mocked(runStack)).toHaveBeenCalledWith("start", "e2e", {
     runtime: "native",
   });

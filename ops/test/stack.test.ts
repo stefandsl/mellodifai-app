@@ -11,26 +11,31 @@ import {
   runStackCommand,
   writeTestEnv,
 } from "../stack.js";
+import { expectPrivateAcl } from "./private-acl.js";
+import { testTempBase } from "./temp-base.js";
 
-const fixtureBase = runtimePath(
-  process.env.RUNNER_TEMP ??
-    join(process.env.MELLODIFAI_ROOT ?? "E:/mellodifai", "tmp"),
-);
+vi.mock("../lib/windows-acl.js", () => ({ secureWindowsOwnerOnly: vi.fn() }));
+
+const fixtureBase = runtimePath(testTempBase());
 let root = "";
 it("creates fixtures under the configured external temporary directory", () => {
   expect(dirname(root)).toBe(fixtureBase);
 });
 it("runs the pinned installed CLI without depending on the npm installation layout", async () => {
   const require = createRequire(import.meta.url);
-  for (const command of ["migrate", "reset", "db reset"]) {
+  const launch = (command: string) => {
     const plan = planStackCommand(command, "e2e", {})[0];
     if (!plan?.[0] || !plan[1]) throw new Error("Missing CLI command");
-    expect(plan[1]).toMatch(/supabase[\\/]dist[\\/]supabase\.js$/);
-    expect(require("supabase/package.json").version).toBe(SUPABASE_CLI_VERSION);
-    const result = await realRunner(plan[0], [plan[1], "--version"]);
-    expect(result.code).toBe(0);
-    expect(result.stdout.trim()).toBe(SUPABASE_CLI_VERSION);
-  }
+    return [plan[0], plan[1]] as const;
+  };
+  const [binary, entry] = launch("migrate");
+  for (const command of ["reset", "db reset"])
+    expect(launch(command)).toEqual([binary, entry]);
+  expect(entry).toMatch(/supabase[\\/]dist[\\/]supabase\.js$/);
+  expect(require("supabase/package.json").version).toBe(SUPABASE_CLI_VERSION);
+  const result = await realRunner(binary, [entry, "--version"]);
+  expect(result.code).toBe(0);
+  expect(result.stdout.trim()).toBe(SUPABASE_CLI_VERSION);
 }, 30_000);
 beforeEach(() => {
   root = "";
@@ -121,6 +126,7 @@ it("env-file returns only a path and the file holds no prod values", async () =>
     { mdf_web: "web-test", mdf_auth: "auth-test" },
   );
   expect(path).toBe(join(stackDir("e2e"), "test.env"));
+  expectPrivateAcl(path);
   const content = readFileSync(path, "utf8");
   expect(content).toContain("http://127.0.0.1:45621");
   expect(content).toContain("TEST_MDF_AUTH_URL=");
@@ -136,6 +142,7 @@ it("env-file returns only a path and the file holds no prod values", async () =>
 
 it("dev stack gets persistent random mdf_web and mdf_auth passwords too (Nit 21)", async () => {
   const first = await readStackPasswords("dev");
+  expectPrivateAcl(join(stackDir("dev"), "role-passwords.json"), true);
   expect(first).toEqual(await readStackPasswords("dev"));
   expect(first.mdf_web.length).toBeGreaterThanOrEqual(32);
   expect(first.mdf_web).not.toBe(first.mdf_auth);

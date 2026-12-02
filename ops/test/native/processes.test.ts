@@ -167,15 +167,19 @@ it("bounds repeated deaths and does not restart after the budget is exhausted", 
       policy: { maxRestarts: 2, windowMs: 60_000, backoffMs: 1 },
     },
   );
-  await supervisor.start();
-  for (let index = 0; index < 3; index++) {
-    deaths[index]?.();
-    await vi.waitFor(() => {
+  vi.useFakeTimers();
+  try {
+    await supervisor.start();
+    for (let index = 0; index < 3; index++) {
+      deaths[index]?.();
+      await vi.advanceTimersByTimeAsync(2);
       if (index < 2) expect(start).toHaveBeenCalledTimes(index + 2);
       else expect(supervisor.snapshot().services.flaky?.status).toBe("failed");
-    });
+    }
+    expect(start).toHaveBeenCalledTimes(3);
+    expect(supervisor.snapshot().services.flaky?.restarts).toBe(2);
+  } finally {
+    vi.useRealTimers();
   }
-  expect(start).toHaveBeenCalledTimes(3);
-  expect(supervisor.snapshot().services.flaky?.restarts).toBe(2);
   await supervisor.stop();
 });

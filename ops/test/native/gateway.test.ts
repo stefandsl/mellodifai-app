@@ -38,6 +38,7 @@ import {
 } from "../../lib/native/gateway.js";
 import { gatewayArgs } from "../../lib/native/plan.js";
 import { loadGatewayConfig } from "../../native-gateway.js";
+import { testTempBase } from "../temp-base.js";
 
 // Made-up credentials: nothing here signs or opens anything.
 const ANON = `anon.${"a".repeat(40)}`;
@@ -46,7 +47,7 @@ const HOP = `hop.${"h".repeat(40)}`;
 const USER_JWT = "user-header.user-payload.user-signature";
 const APP = "http://127.0.0.1:3999";
 const MIB = 1024 * 1024;
-const tempBase = process.env.RUNNER_TEMP ?? "E:/mellodifai/tmp";
+const tempBase = testTempBase();
 
 interface Seen {
   name: string;

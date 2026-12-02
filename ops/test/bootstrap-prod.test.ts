@@ -1,4 +1,6 @@
 import { beforeEach as beforeDockerCase, vi as legacyRuntime } from "vitest";
+import { expectPrivateAcl } from "./private-acl.js";
+import { testTempBase } from "./temp-base.js";
 
 beforeDockerCase(() => legacyRuntime.stubEnv("MELLODIFAI_RUNTIME", "docker"));
 
@@ -18,6 +20,10 @@ import {
 } from "../lib/bootstrap-prod.js";
 import type { Runner } from "../lib/run.js";
 
+// These synthetic fixtures exercise publication and rollback. The Windows ACL
+// itself is exercised against real files in rotate.test.ts and native/logs.test.ts.
+vi.mock("../lib/windows-acl.js", () => ({ secureWindowsOwnerOnly: vi.fn() }));
+
 let root = "";
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -25,7 +31,7 @@ afterEach(() => {
 });
 
 it("bootstraps the three private production stores once from the legacy container", async () => {
-  const base = process.env.RUNNER_TEMP ?? "E:/mellodifai/tmp";
+  const base = testTempBase();
   mkdirSync(base, { recursive: true });
   root = mkdtempSync(join(base, "prod-bootstrap-"));
   vi.stubEnv("MELLODIFAI_ROOT", root);
@@ -47,9 +53,12 @@ it("bootstraps the three private production stores once from the legacy containe
     "signing_keys.json",
     "stack-secrets.json",
     "db-passwords.json",
-  ])
+  ]) {
     expect(existsSync(join(dir, name))).toBe(true);
+    expectPrivateAcl(join(dir, name), true);
+  }
   expect(existsSync(rotationMarker())).toBe(true);
+  expectPrivateAcl(rotationMarker(), true);
   const passwords = JSON.parse(
     readFileSync(join(dir, "db-passwords.json"), "utf8"),
   );
