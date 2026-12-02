@@ -109,6 +109,15 @@ it.each([
   expect(rawEnterLines("handler.ts", source)).toEqual([1]);
 });
 
+it("ignores display text, other key codes, and unrelated switch cases", () => {
+  const source = `
+    const label = "Enter";
+    if (event.keyCode === 229) return;
+    switch (event.key) { case "Escape": cancel(); }
+  `;
+  expect(rawEnterLines("field.ts", source)).toEqual([]);
+});
+
 it("routes web Enter actions through consumeSubmitEnter", () => {
   const violations: string[] = [];
   for (const path of webSources()) {
