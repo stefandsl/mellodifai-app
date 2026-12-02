@@ -27,9 +27,15 @@ it("CI installs and runs every browser the site and studio suites target", () =>
     /playwright test -c playwright\.site\.config\.ts --project=\$\{\{\s*matrix\.browser\s*\}\}/u,
   );
 
-  // Each browser matrix job reserves its own non-overlapping port triple.
+  // Each matrix leg runs on its own runner; distinct port triples keep the legs
+  // safe if they ever share one machine. Count only the e2e matrix block.
+  const start = ci.indexOf("\n  e2e:\n");
+  expect(start).toBeGreaterThan(-1);
+  const next = ci.slice(start + 1).search(/\n {2}\S/u);
+  const block =
+    next === -1 ? ci.slice(start) : ci.slice(start, start + 1 + next);
   const ports = [
-    ...ci.matchAll(/^\s*(?:port|auth_port|edge_port):\s+"(\d+)"/gmu),
+    ...block.matchAll(/^\s*(?:port|auth_port|edge_port):\s+"(\d+)"/gmu),
   ].map((m) => m[1]);
   expect(ports.length).toBe(engines.length * 3);
   expect(new Set(ports).size).toBe(ports.length);

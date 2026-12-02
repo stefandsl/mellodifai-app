@@ -79,7 +79,7 @@ runs:
           ${{ env.MELLODIFAI_ROOT }}/cache/native/storage
           ${{ env.MELLODIFAI_ROOT }}/cache/native/downloads/auth-*.zip
           ${{ env.MELLODIFAI_ROOT }}/cache/native/downloads/storage-*.zip
-        key: native-built-win32-x64-${{ hashFiles('ops/lib/native/manifest.json', 'ops/lib/native/build.ts', 'ops/lib/native/artifacts.ts', 'ops/lib/native/patch.ts', 'ops/native/**') }}
+        key: native-built-win32-x64-${{ hashFiles('ops/lib/native/**', 'ops/native/**', 'ops/lib/envs.ts', 'ops/lib/runtime.ts', 'ops/stack.ts') }}
 
     - name: Restore built native artifacts
       if: inputs.mode != 'prepare'
@@ -96,7 +96,7 @@ runs:
           ${{ env.MELLODIFAI_ROOT }}/cache/native/storage
           ${{ env.MELLODIFAI_ROOT }}/cache/native/downloads/auth-*.zip
           ${{ env.MELLODIFAI_ROOT }}/cache/native/downloads/storage-*.zip
-        key: native-built-win32-x64-${{ hashFiles('ops/lib/native/manifest.json', 'ops/lib/native/build.ts', 'ops/lib/native/artifacts.ts', 'ops/lib/native/patch.ts', 'ops/native/**') }}
+        key: native-built-win32-x64-${{ hashFiles('ops/lib/native/**', 'ops/native/**', 'ops/lib/envs.ts', 'ops/lib/runtime.ts', 'ops/stack.ts') }}
 
     - name: Cache pinned native downloads on build miss (prepare)
       if: inputs.mode == 'prepare' && steps.native-built-prepare.outputs.cache-hit != 'true'

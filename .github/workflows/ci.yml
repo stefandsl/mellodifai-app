@@ -79,10 +79,13 @@ jobs:
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@v4
+      - name: Fetch release tags for changelog
+        run: git fetch --no-tags --depth=1 origin "+refs/tags/*:refs/tags/*"
       - name: Keep runtime and caches off C and restore native build
         uses: ./.github/actions/setup-native-env
         with:
           mode: restore
+          python: "true"
       - name: Reserve isolated browser ports
         run: |
           'E2E_PORT=3234' >> $env:GITHUB_ENV
@@ -228,9 +231,12 @@ jobs:
         if: always()
         run: pnpm ops stack.ts stop --env e2e --runtime native
 
+  # Gate only: it keeps the old check name "native-windows" for branch
+  # protection. always() (not !cancelled()) so a cancelled run fails here
+  # instead of being skipped, because GitHub counts a skipped check as passed.
   native-windows:
     needs: [prepare, unit, native-integration, e2e]
-    if: always() && !cancelled()
+    if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
