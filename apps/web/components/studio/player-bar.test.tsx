@@ -115,6 +115,24 @@ it("stops and says so when the audio cannot load, instead of playing at 0:00", (
   );
 });
 
+it("stops and reports an error when audio.play() rejects, but ignores AbortError", async () => {
+  const rejected = new DOMException("blocked", "NotAllowedError");
+  HTMLMediaElement.prototype.play = vi.fn(() => Promise.reject(rejected));
+  bar();
+  await waitFor(() => expect(usePlayer.getState().playing).toBe(false));
+  expect(mock.toast.error).toHaveBeenCalledWith(
+    "Questo audio non si carica. Ricarica la pagina e riprova.",
+    { id: "player-load" },
+  );
+
+  mock.toast.error.mockClear();
+  const aborted = new DOMException("interrupted", "AbortError");
+  HTMLMediaElement.prototype.play = vi.fn(() => Promise.reject(aborted));
+  act(() => usePlayer.setState({ playing: true }));
+  await waitFor(() => expect(usePlayer.getState().playing).toBe(false));
+  expect(mock.toast.error).not.toHaveBeenCalled();
+});
+
 it.each(["timer", "audio error"])(
   "renews private audio on %s and keeps its playback position",
   async (trigger) => {

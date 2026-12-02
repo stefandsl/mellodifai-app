@@ -245,7 +245,7 @@
 }
 /* The modal covers the complete studio. Keep its player mounted while
    avoiding paint of the covered cover art and blurred surfaces. */
-body:has(.karaoke-theme-glass) > .studio-shell[aria-hidden="true"] {
+body:has([data-slot="karaoke-view"]) > .studio-shell[aria-hidden="true"] {
   visibility: hidden;
 }
 [data-page-hidden="true"] .karaoke-theme-glass {

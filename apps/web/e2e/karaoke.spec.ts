@@ -104,7 +104,7 @@ const test = base.extend<{ song: KaraokeSong }>({
       path = `previews/${owner}/${project.data.id}/it/karaoke-e2e.wav`;
       const upload = await db.storage
         .from("previews")
-        .upload(path, wav(12), { contentType: "audio/wav" });
+        .upload(path, wav(60), { contentType: "audio/wav" });
       if (upload.error) throw upload.error;
       const silent = await db.from("takes").insert({
         owner_id: owner,
@@ -166,26 +166,20 @@ const test = base.extend<{ song: KaraokeSong }>({
 
 async function openPausedKaraoke(page: Page, title: string) {
   await page.getByRole("button", { name: `Riproduci: ${title}` }).click();
-  await expect(page.locator("audio")).toHaveJSProperty("duration", 12);
+  const audio = page.locator("audio");
+  await expect(audio).toHaveJSProperty("duration", 60);
+  await expect(audio).toHaveJSProperty("paused", false);
+  await expect
+    .poll(() => audio.evaluate((el: HTMLAudioElement) => el.currentTime))
+    .toBeGreaterThan(0);
   await page.getByRole("button", { name: "Testo" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByText(title, { exact: false })).toBeVisible();
-  // Check and pause in one browser turn: if playback ends or play() rejects
-  // between isVisible() and click(), the label flips to "Riproduci" and
-  // waiting to click "Pausa" times out.
-  const playbackToggle = dialog.getByRole("button", {
-    name: /^(Pausa|Riproduci)$/u,
-  });
-  await expect(playbackToggle).toBeVisible();
-  await playbackToggle.evaluate((button) => {
-    if (button.getAttribute("aria-label") === "Pausa") {
-      (button as HTMLButtonElement).click();
-    }
-  });
+  await dialog.getByRole("button", { name: "Pausa", exact: true }).click();
   await expect(
     dialog.getByRole("button", { name: "Riproduci", exact: true }),
   ).toBeVisible();
-  await expect(page.locator("audio")).toHaveJSProperty("paused", true);
+  await expect(audio).toHaveJSProperty("paused", true);
   return dialog;
 }
 

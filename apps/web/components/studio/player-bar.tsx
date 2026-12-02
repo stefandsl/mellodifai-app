@@ -34,6 +34,15 @@ import { DownloadButton, RepeatButton, SpeedMenu } from "./player-controls";
 import { ReactionButtons } from "./reaction-buttons";
 import { IconButton, Tip } from "./ui";
 
+function isAbortError(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "name" in error &&
+    error.name === "AbortError"
+  );
+}
+
 function typing(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null;
   return Boolean(
@@ -181,6 +190,8 @@ function QueueDrawer() {
 
 export function PlayerBar() {
   const lang = useLocale();
+  const langRef = useRef(lang);
+  langRef.current = lang;
   const audio = useRef<HTMLAudioElement>(null);
   const p = usePlayer();
   const track = p.queue[p.index];
@@ -266,8 +277,15 @@ export function PlayerBar() {
     if (!el || !source) return;
     let active = true;
     if (p.playing)
-      void el.play().catch(() => {
-        if (active && !(privateMedia && el.error)) p.set({ playing: false });
+      void el.play().catch((error: unknown) => {
+        if (active && !(privateMedia && el.error)) {
+          p.set({ playing: false });
+          if (!isAbortError(error)) {
+            toast.error(st(langRef.current, "player.loadFailed"), {
+              id: "player-load",
+            });
+          }
+        }
       });
     else el.pause();
     return () => {
@@ -280,7 +298,14 @@ export function PlayerBar() {
     el.currentTime = p.seekTo.at;
     // A song that ended stands still: a repeat (seek to 0 while playing) must start it again.
     if (usePlayer.getState().playing && el.paused && p.seekTo.n > 0)
-      void el.play().catch(() => usePlayer.getState().set({ playing: false }));
+      void el.play().catch((error: unknown) => {
+        usePlayer.getState().set({ playing: false });
+        if (!isAbortError(error)) {
+          toast.error(st(langRef.current, "player.loadFailed"), {
+            id: "player-load",
+          });
+        }
+      });
   }, [p.seekTo]);
   // The remembered speed loads after hydration; every new source resets the rate to its default,
   // so both are set.

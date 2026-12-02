@@ -287,11 +287,29 @@ test("glass setting changes the shell and karaoke themes without layout overflow
     }
     const dialog = page.getByRole("dialog");
     await page.setViewportSize({ width: 1440, height: 900 });
-    // Each theme gets the same viewport, document lifecycle and playback window.
+    await page.reload();
+    await page.getByRole("button", { name: `Riproduci: ${title}` }).click();
+    await page.getByRole("button", { name: "Testo" }).click();
+    await expect(dialog).toBeVisible();
+    // Wait for cover palette extraction and the karaoke mesh/easing before
+    // sampling so neither theme is measured during async asset setup.
+    await expect
+      .poll(palette)
+      .toEqual(["rgb(89 25 52)", "rgb(28 54 104)", "rgb(69 52 28)"]);
+    await expect
+      .poll(() =>
+        page.locator("html").evaluate((el) => ({
+          mesh: el.style.getPropertyValue("--karaoke-mesh"),
+          easing: el.style.getPropertyValue("--karaoke-easing"),
+        })),
+      )
+      .toEqual({
+        mesh: expect.stringMatching(/^url\("blob:/u),
+        easing: expect.stringMatching(/^linear\(/u),
+      });
+    // Each theme gets interleaved windows on the same settled viewport and
+    // playback state so a single transient runner stall cannot skew one theme.
     const sampleFps = async (theme: "Classico" | "Vetro") => {
-      await page.reload();
-      await page.getByRole("button", { name: `Riproduci: ${title}` }).click();
-      await page.getByRole("button", { name: "Testo" }).click();
       await dialog.getByRole("button", { name: theme, exact: true }).click();
       await expect(dialog).toHaveClass(
         theme === "Vetro" ? /karaoke-theme-glass/u : /karaoke-theme-classic/u,
@@ -329,8 +347,19 @@ test("glass setting changes the shell and karaoke themes without layout overflow
         maxIntervalMs: Math.round(Math.max(...intervals)),
       };
     };
-    const classicPerf = await sampleFps("Classico");
-    const glassPerf = await sampleFps("Vetro");
+    type FpsSample = Awaited<ReturnType<typeof sampleFps>>;
+    const classicSamples: FpsSample[] = [];
+    const glassSamples: FpsSample[] = [];
+    for (let round = 0; round < 3; round += 1) {
+      classicSamples.push(await sampleFps("Classico"));
+      glassSamples.push(await sampleFps("Vetro"));
+    }
+    const medianByFps = (samples: FpsSample[]) =>
+      [...samples].sort((a, b) => a.fps - b.fps)[
+        Math.floor(samples.length / 2)
+      ];
+    const classicPerf = medianByFps(classicSamples);
+    const glassPerf = medianByFps(glassSamples);
     const playback =
       process.env.E2E_NO_AUDIO_OUTPUT === "1" ? "no audio output" : "playing";
     console.log(

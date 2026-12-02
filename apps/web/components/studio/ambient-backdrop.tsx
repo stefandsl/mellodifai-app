@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   type Color,
   colorCss,
@@ -47,8 +47,8 @@ function karaokeMesh(
   return tile;
 }
 
-// Round the ease-in-out curve to the nearest visible veil level. A step spans
-// at most two RGB values, so rounding changes a channel by at most one. Even
+// Round the ease-in-out curve to sparse visible veil levels so software
+// compositors avoid back-to-back full-viewport repaints on @2x displays. Even
 // spacing on either side of the midpoint preserves the half-strength frame.
 function meshEasing(colors: Color[], base: Color): string {
   const distance = Math.max(
@@ -56,7 +56,7 @@ function meshEasing(colors: Color[], base: Color): string {
       color.map((value, i) => Math.abs(value - base[i])),
     ),
   );
-  const levels = Math.max(2, 2 * Math.ceil((0.35 * distance) / 4));
+  const levels = Math.max(2, 2 * Math.ceil((0.35 * distance) / 12));
   const stops: string[] = [];
   let start = 0;
   for (let level = 0; level < levels; level++) {
@@ -112,6 +112,7 @@ export function AmbientBackdrop() {
     previous: Color[] | null;
   }>({ current: fallback, previous: null });
   const [light, setLight] = useState(false);
+  const meshUrlRef = useRef<string | undefined>(undefined);
   const palette = layers.current;
 
   useEffect(() => {
@@ -184,31 +185,55 @@ export function AmbientBackdrop() {
   }, [enabled, track?.coverUrl]);
 
   useEffect(() => {
-    if (!enabled) return;
-    const guarded = palette.map((color) => guardColor(color, light));
-    const colors = guarded.map(colorCss);
     const root = document.documentElement;
-    colors.forEach((color, index) => {
-      root.style.setProperty(`--ambient-${index + 1}`, color);
-    });
-    if (!showLyrics) return;
-    const base: Color = light ? [246, 244, 241] : [16, 16, 18];
-    const mesh = karaokeMesh(colors, colorCss(base));
-    let active = true;
-    let url: string | undefined;
-    mesh?.toBlob((blob) => {
-      if (!active || !blob) return;
-      url = URL.createObjectURL(blob);
-      root.style.setProperty("--karaoke-mesh", `url("${url}")`);
-      root.style.setProperty("--karaoke-easing", meshEasing(guarded, base));
-    });
-    return () => {
-      active = false;
-      if (url) URL.revokeObjectURL(url);
+    const clearMesh = () => {
+      if (meshUrlRef.current) {
+        URL.revokeObjectURL(meshUrlRef.current);
+        meshUrlRef.current = undefined;
+      }
       root.style.removeProperty("--karaoke-mesh");
       root.style.removeProperty("--karaoke-easing");
     };
+    if (!enabled) {
+      clearMesh();
+      return;
+    }
+    const guarded = palette.map((color) => guardColor(color, light));
+    const colors = guarded.map(colorCss);
+    colors.forEach((color, index) => {
+      root.style.setProperty(`--ambient-${index + 1}`, color);
+    });
+    if (!showLyrics) {
+      clearMesh();
+      return;
+    }
+    const base: Color = light ? [246, 244, 241] : [16, 16, 18];
+    const mesh = karaokeMesh(colors, colorCss(base));
+    let active = true;
+    mesh?.toBlob((blob) => {
+      if (!active || !blob) return;
+      const nextUrl = URL.createObjectURL(blob);
+      const prevUrl = meshUrlRef.current;
+      meshUrlRef.current = nextUrl;
+      root.style.setProperty("--karaoke-mesh", `url("${nextUrl}")`);
+      root.style.setProperty("--karaoke-easing", meshEasing(guarded, base));
+      if (prevUrl) URL.revokeObjectURL(prevUrl);
+    });
+    return () => {
+      active = false;
+    };
   }, [enabled, palette, light, showLyrics]);
+
+  useEffect(() => {
+    return () => {
+      if (meshUrlRef.current) {
+        URL.revokeObjectURL(meshUrlRef.current);
+        meshUrlRef.current = undefined;
+      }
+      document.documentElement.style.removeProperty("--karaoke-mesh");
+      document.documentElement.style.removeProperty("--karaoke-easing");
+    };
+  }, []);
 
   useEffect(() => {
     if (!enabled) return;
