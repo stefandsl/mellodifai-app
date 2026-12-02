@@ -1003,6 +1003,13 @@ describe("GUI launcher and visible-window poller", () => {
           "  return BCryptGenRandom(alg, buf, len, flags);",
           "}",
           "#define BCryptGenRandom test_fixed_random",
+          "// Simulates a pipe that Windows created without the requested DACL.",
+          "static HANDLE test_create_pipe(LPCWSTR n, DWORD o, DWORD m, DWORD i, DWORD ob, DWORD ib, DWORD t, LPSECURITY_ATTRIBUTES sa) {",
+          "  if (GetEnvironmentVariableA(\"MDF_TEST_DEFAULT_DACL\", NULL, 0)) sa = NULL;",
+          "  return CreateNamedPipeW(n, o, m, i, ob, ib, t, sa);",
+          "}",
+          "#undef CreateNamedPipeW",
+          "#define CreateNamedPipeW test_create_pipe",
           `#include "${escapedSrc}"`,
         ].join("\r\n"),
         "utf8",
@@ -1159,7 +1166,16 @@ describe("GUI launcher and visible-window poller", () => {
         "# Part 2: pre-created pipe with PIPE_UNLIMITED_INSTANCES is refused via FILE_FLAG_FIRST_PIPE_INSTANCE,",
         "# stale env var is cleared, and the status window still closes on process exit fallback.",
         "squat_name = r'\\\\.\\pipe\\mellodifai-ready-' + test_hex",
-        "h_squat = kernel32.CreateNamedPipeW(squat_name, 0x00000001, 0x00000008, 255, 0, 256, 0, None)",
+        "# The squatted pipe has the exact DACL the launcher accepts, so only the flag can refuse it.",
+        "class SECURITY_ATTRIBUTES(ctypes.Structure):",
+        "    _fields_ = [('nLength', wintypes.DWORD), ('lpSecurityDescriptor', ctypes.c_void_p), ('bInheritHandle', wintypes.BOOL)]",
+        "advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, ctypes.POINTER(ctypes.c_void_p), ctypes.c_void_p]",
+        "advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW.restype = wintypes.BOOL",
+        "squat_sd = ctypes.c_void_p()",
+        "assert advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW('D:P(A;;GA;;;' + me_sid + ')', 1, ctypes.byref(squat_sd), None)",
+        "squat_sa = SECURITY_ATTRIBUTES(ctypes.sizeof(SECURITY_ATTRIBUTES), squat_sd, False)",
+        "h_squat = kernel32.CreateNamedPipeW(squat_name, 0x00000001, 0x00000008, 255, 0, 256, 0, ctypes.byref(squat_sa))",
+        "kernel32.LocalFree(squat_sd)",
         "assert h_squat != INVALID_HANDLE_VALUE, f'pre-create pipe failed: {ctypes.get_last_error()}'",
         "e3, f3 = install_dir / 'e3.json', install_dir / 'f3.flag'",
         "env3 = os.environ.copy()",
@@ -1177,7 +1193,19 @@ describe("GUI launcher and visible-window poller", () => {
         "        squat_closed = wait_closed(p3.pid)",
         "finally:",
         "    kernel32.CloseHandle(h_squat)",
+        "# Part 3: a new pipe whose DACL is not the single-user one is refused by the read-back check.",
+        "e4, f4 = install_dir / 'e4.json', install_dir / 'f4.flag'",
+        "env4 = os.environ.copy()",
+        "env4['MDF_TEST_DEFAULT_DACL'] = '1'",
+        "p4 = subprocess.Popen([squat_exe, 'start', '--env-out', str(e4), '--exit-flag', str(f4)], env=env4)",
+        "try:",
+        "    d4 = wait_json(e4)",
+        "    open_dacl_pipe = d4['pipe'] if d4 else 'MISSING'",
+        "finally:",
+        "    f4.write_text('1', encoding='utf-8')",
+        "    rc4 = p4.wait(timeout=10)",
         "print(json.dumps({",
+        "    'openDaclPipe': open_dacl_pipe, 'rc4': rc4,",
         "    'meSid': me_sid,",
         "    'pipe1': pipe1, 'pipe2': pipe2, 'rc1': rc1, 'rc2': rc2,",
         "    'dacl': dacl,",
@@ -1209,6 +1237,8 @@ describe("GUI launcher and visible-window poller", () => {
       expect(res.squatPipe).toBeNull();
       expect(res.squatClosed).toBe(true);
       expect(res.rc3).toBe(0);
+      expect(res.openDaclPipe).toBeNull();
+      expect(res.rc4).toBe(0);
     } finally {
       rmSync(install, { recursive: true, force: true });
     }
