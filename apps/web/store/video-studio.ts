@@ -13,7 +13,6 @@ export type StudioTab = "preset" | "style" | "text" | "effects";
 
 export type SettledAttempt = {
   requestedAt?: string | null;
-  startedAt?: string | null;
 };
 
 export type SettledEntry = true | SettledAttempt;
@@ -66,25 +65,36 @@ type Actions = {
   ) => void;
 };
 
+function parseIsoTimestamp(
+  value: string | null | undefined,
+): [number, string] | null {
+  if (!value) return null;
+  const normalized = value.trim().replace(" ", "T");
+  const ms = Date.parse(normalized);
+  if (Number.isNaN(ms)) return null;
+  const frac = /:\d\d\.(\d+)/u.exec(normalized)?.[1] ?? "";
+  return [ms, frac.slice(3, 9).padEnd(6, "0")];
+}
+
+function compareTimestamps(
+  a: string | null | undefined,
+  b: string | null | undefined,
+): number | null {
+  const left = parseIsoTimestamp(a);
+  const right = parseIsoTimestamp(b);
+  if (!left || !right) return null;
+  if (left[0] !== right[0]) return left[0] - right[0];
+  return left[1] === right[1] ? 0 : left[1] > right[1] ? 1 : -1;
+}
+
 function isSettledEntry(
   entry: SettledEntry | undefined,
-  video: Pick<VisualizerVideo, "requestedAt" | "startedAt"> | undefined,
+  video: Pick<VisualizerVideo, "requestedAt"> | undefined,
 ): boolean {
   if (!entry) return false;
   if (entry === true) return true;
-  if (
-    entry.requestedAt &&
-    video?.requestedAt &&
-    video.requestedAt !== entry.requestedAt
-  )
-    return false;
-  if (
-    entry.startedAt &&
-    video?.startedAt &&
-    video.startedAt !== entry.startedAt
-  )
-    return false;
-  return true;
+  const cmp = compareTimestamps(video?.requestedAt, entry.requestedAt);
+  return cmp === null || cmp <= 0;
 }
 
 export function isVisualizerSettled(
@@ -106,11 +116,15 @@ function pruneSettled(
   for (const clip of clips) {
     for (const item of clip.visualizers ?? []) {
       const id = item.jobId;
-      if (!id || !settled[id]) continue;
+      const entry = id ? settled[id] : undefined;
+      if (!id || !entry) continue;
+      const newer = !isSettledEntry(entry, item);
+      const older =
+        entry !== true &&
+        (compareTimestamps(item.requestedAt, entry.requestedAt) ?? 0) < 0;
       if (
-        !item.status ||
-        !ACTIVE_STATUSES.has(item.status) ||
-        !isSettledEntry(settled[id], item)
+        newer ||
+        (!older && (!item.status || !ACTIVE_STATUSES.has(item.status)))
       ) {
         cleared ??= new Set();
         cleared.add(id);
@@ -174,13 +188,9 @@ export const useVideoStudio = create<State & Actions>()(
         })),
       unwatch: (jobId, attempt) =>
         set((s) => {
-          const entry: SettledEntry =
-            attempt && (attempt.requestedAt || attempt.startedAt)
-              ? {
-                  requestedAt: attempt.requestedAt ?? null,
-                  startedAt: attempt.startedAt ?? null,
-                }
-              : true;
+          const entry: SettledEntry = attempt?.requestedAt
+            ? { requestedAt: attempt.requestedAt }
+            : true;
           const { [jobId]: _existing, ...rest } = s.settled;
           const next: Record<string, SettledEntry> = {
             ...rest,
@@ -237,20 +247,9 @@ export const useVideoStudio = create<State & Actions>()(
 );
 
 // Clear settled flags whenever fresh clips arrive, whether the Video Studio dialog
-// is open or closed, and drop entries for clips that leave the known set.
-useKnownClips.subscribe((state, prev) => {
+// is open or closed. Unseen entries stay bounded by MAX_SETTLED_JOBS.
+useKnownClips.subscribe((state) => {
   const studio = useVideoStudio.getState();
   if (Object.keys(studio.settled).length === 0) return;
   studio.reconcileSettled(Object.values(state.known));
-  const after = useVideoStudio.getState();
-  if (Object.keys(after.settled).length === 0) return;
-  for (const [id, oldClip] of Object.entries(prev.known)) {
-    if (state.known[id]) continue;
-    if (after.open && after.clip?.id === id) continue;
-    for (const item of oldClip.visualizers ?? []) {
-      if (item.jobId && after.settled[item.jobId]) {
-        useVideoStudio.getState().clearSettled(item.jobId);
-      }
-    }
-  }
 });

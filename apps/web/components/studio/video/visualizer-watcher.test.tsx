@@ -3,7 +3,7 @@ import { act, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { LocaleProvider } from "@/components/locale-provider";
-import { useVideoStudio } from "@/store/video-studio";
+import { isVisualizerSettled, useVideoStudio } from "@/store/video-studio";
 import { VisualizerWatcher } from "./visualizer-watcher";
 
 const mock = vi.hoisted(() => ({
@@ -20,6 +20,15 @@ vi.mock("@/lib/supabase/browser", () => ({
         return {
           select: () => ({
             in: mock.jobsIn,
+          }),
+        };
+      }
+      if (table === "renders") {
+        return {
+          select: () => ({
+            eq: () => ({
+              maybeSingle: vi.fn(async () => ({ data: null })),
+            }),
           }),
         };
       }
@@ -164,9 +173,44 @@ describe("VisualizerWatcher", () => {
     expect(useVideoStudio.getState().watched).toEqual([]);
     expect(useVideoStudio.getState().settled["job-1"]).toEqual({
       requestedAt: "2026-12-02T10:00:00Z",
-      startedAt: "2026-12-02T10:00:05Z",
     });
     expect(mock.refreshStudio).toHaveBeenCalledTimes(1);
+
+    unmount();
+  });
+
+  it("keeps a retried job settled when stale props have an earlier startedAt", async () => {
+    mock.jobsIn.mockResolvedValueOnce({
+      data: [
+        {
+          id: "job-1",
+          status: "done",
+          error: null,
+          created_at: "2026-12-02T10:00:00Z",
+          started_at: "2026-12-02T10:02:00Z",
+          render_id: null,
+        },
+      ],
+    });
+
+    const { unmount } = render(
+      <LocaleProvider value="it">
+        <VisualizerWatcher />
+      </LocaleProvider>,
+    );
+
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(
+      isVisualizerSettled(useVideoStudio.getState().settled, {
+        jobId: "job-1",
+        requestedAt: "2026-12-02T10:00:00Z",
+        startedAt: "2026-12-02T10:00:05Z",
+      }),
+    ).toBe(true);
 
     unmount();
   });

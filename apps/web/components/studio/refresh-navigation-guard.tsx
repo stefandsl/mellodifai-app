@@ -11,7 +11,7 @@ export function RefreshNavigationGuard() {
   useEffect(() => {
     if (previous.current === pathname) return;
     previous.current = pathname;
-    cancelStudioRefresh();
+    cancelStudioRefresh(pathname);
   }, [pathname]);
   return null;
 }

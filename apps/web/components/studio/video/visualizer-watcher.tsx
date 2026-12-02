@@ -124,7 +124,6 @@ export function VisualizerWatcher() {
           }
           useVideoStudio.getState().unwatch(item.jobId, {
             requestedAt: row.created_at ?? null,
-            startedAt: row.started_at ?? null,
           });
           needsRefresh = true;
           if (row.status === "done") {

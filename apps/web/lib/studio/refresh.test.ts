@@ -25,10 +25,11 @@ function deferred() {
 
 beforeEach(() => {
   mock.refreshStudioData.mockReset();
+  window.history.pushState({}, "", "/library");
 });
 
 afterEach(() => {
-  cancelStudioRefresh();
+  window.dispatchEvent(new Event("pagehide"));
   vi.useRealTimers();
 });
 
@@ -146,7 +147,7 @@ it("frees the slot without a follow-up refresh when the page navigates", async (
   await Promise.resolve();
 });
 
-it("frees the slot on client route cancellation and popstate", async () => {
+it("frees the slot on client route cancellation and cross-path popstate", async () => {
   const first = deferred();
   const second = deferred();
   const third = deferred();
@@ -160,8 +161,75 @@ it("frees the slot on client route cancellation and popstate", async () => {
   refreshStudio();
   expect(mock.refreshStudioData).toHaveBeenCalledTimes(2);
 
+  window.history.pushState({}, "", "/videos");
   window.dispatchEvent(new PopStateEvent("popstate"));
   refreshStudio();
+  expect(mock.refreshStudioData).toHaveBeenCalledTimes(3);
+
+  third.resolve();
+  await Promise.resolve();
+});
+
+it("runs a pending refresh once after client navigation instead of dropping it", async () => {
+  window.history.pushState({}, "", "/library");
+  const first = deferred();
+  const pendingFollowUp = deferred();
+  mock.refreshStudioData
+    .mockReturnValueOnce(first.promise)
+    .mockReturnValueOnce(pendingFollowUp.promise);
+
+  refreshStudio();
+  refreshStudio();
+  expect(mock.refreshStudioData).toHaveBeenCalledTimes(1);
+
+  window.history.pushState({}, "", "/videos");
+  cancelStudioRefresh();
+  expect(mock.refreshStudioData).toHaveBeenCalledTimes(2);
+
+  // Late settlement of the abandoned refresh does not release the follow-up slot.
+  first.resolve();
+  await Promise.resolve();
+  await Promise.resolve();
+  refreshStudio();
+  expect(mock.refreshStudioData).toHaveBeenCalledTimes(2);
+
+  pendingFollowUp.resolve();
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(mock.refreshStudioData).toHaveBeenCalledTimes(3);
+});
+
+it("keeps an in-flight refresh and pending follow-up on same-path popstate, and runs pending on cross-path popstate", async () => {
+  window.history.pushState({}, "", "/library");
+  const first = deferred();
+  const second = deferred();
+  const third = deferred();
+  mock.refreshStudioData
+    .mockReturnValueOnce(first.promise)
+    .mockReturnValueOnce(second.promise)
+    .mockReturnValueOnce(third.promise);
+
+  refreshStudio();
+  refreshStudio();
+  expect(mock.refreshStudioData).toHaveBeenCalledTimes(1);
+
+  // Same-path popstate (e.g. hash or query change) must neither abort nor drop pending.
+  window.history.pushState({}, "", "/library#top");
+  window.dispatchEvent(new PopStateEvent("popstate"));
+  expect(mock.refreshStudioData).toHaveBeenCalledTimes(1);
+  // Slot is still occupied by first.
+  refreshStudio();
+  expect(mock.refreshStudioData).toHaveBeenCalledTimes(1);
+
+  first.resolve();
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(mock.refreshStudioData).toHaveBeenCalledTimes(2);
+
+  // Queue another pending refresh, then popstate to another path: runs pending once.
+  refreshStudio();
+  window.history.pushState({}, "", "/videos");
+  window.dispatchEvent(new PopStateEvent("popstate"));
   expect(mock.refreshStudioData).toHaveBeenCalledTimes(3);
 
   third.resolve();
