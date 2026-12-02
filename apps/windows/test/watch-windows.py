@@ -263,7 +263,7 @@ def parse_iso(value):
 
 def cmd_probe(args):
     hits = scan_once(args.target)
-    print(json.dumps({"hits": hits}, ensure_ascii=False))
+    print(json.dumps({"hits": hits}))
     return 2 if hits else 0
 
 

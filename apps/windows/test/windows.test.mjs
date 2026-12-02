@@ -628,7 +628,7 @@ describe("GUI launcher and visible-window poller", () => {
         "    'stopExit': stop_exit,",
         "    'autoWins': auto_wins,",
         "    'autoExit': auto_exit,",
-        "}, ensure_ascii=False))",
+        "}))",
       ].join("\n");
       const uiOut = execFileSync(
         "python",

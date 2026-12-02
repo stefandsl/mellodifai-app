@@ -279,7 +279,7 @@ jobs:
           Set-Content "$env:MDF_SMOKE\watch-neg.stop" '1' -ErrorAction SilentlyContinue
           foreach ($target in @('V:\MellodifAI-App', "$env:MDF_SMOKE\failed")) {
             $exe = "$target/Disinstalla MellodifAI.exe"
-            if (Test-Path $exe) {
+            if ((Test-Path $exe) -and (Test-Path "$target/app")) {
               $p = Start-Process $exe -PassThru -ArgumentList '/S','/REMOVEDATA',"_?=$target"
               if (!$p.WaitForExit(450000) -or $p.ExitCode -ne 0 -or (Test-Path "$target/data")) {
                 throw "Silent uninstall failed to remove data at $target"
