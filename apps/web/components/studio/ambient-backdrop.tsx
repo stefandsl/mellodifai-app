@@ -10,14 +10,27 @@ import {
 import { usePlayer } from "@/store/player";
 
 const cache = new Map<string, Color[]>();
+// Match the viewport's device-pixel backing store so software compositors can
+// blit the mesh 1:1 on each veil step without full-screen bilinear resampling.
+function meshSize(): [number, number] {
+  const dpr = Math.max(1, window.devicePixelRatio || 1);
+  const width = Math.round(window.innerWidth * dpr);
+  const height = Math.round(window.innerHeight * dpr);
+  if (!width || !height || width > 4096 || height > 4096) return [512, 512];
+  return [width, height];
+}
+
 // A CSS farthest-corner ellipse has radii sqrt(2) times the distances to
-// the farther edges. In relative coordinates the same tile fits any viewport.
+// the farther edges. In relative coordinates the same formula fits any viewport.
 function karaokeMesh(
   colors: string[],
   base: string,
+  width: number,
+  height: number,
 ): HTMLCanvasElement | undefined {
   const tile = document.createElement("canvas");
-  tile.width = tile.height = 512;
+  tile.width = width;
+  tile.height = height;
   const ctx = tile.getContext("2d", { alpha: false });
   if (!ctx) return;
   ctx.fillStyle = base;
@@ -47,8 +60,8 @@ function karaokeMesh(
   return tile;
 }
 
-// Round the ease-in-out curve to sparse visible veil levels so software
-// compositors avoid back-to-back full-viewport repaints on @2x displays. Even
+// Round the ease-in-out curve to the nearest visible veil level. A step spans
+// at most two RGB values, so rounding changes a channel by at most one. Even
 // spacing on either side of the midpoint preserves the half-strength frame.
 function meshEasing(colors: Color[], base: Color): string {
   const distance = Math.max(
@@ -56,7 +69,7 @@ function meshEasing(colors: Color[], base: Color): string {
       color.map((value, i) => Math.abs(value - base[i])),
     ),
   );
-  const levels = Math.max(2, 2 * Math.ceil((0.35 * distance) / 12));
+  const levels = Math.max(2, 2 * Math.ceil((0.35 * distance) / 4));
   const stops: string[] = [];
   let start = 0;
   for (let level = 0; level < levels; level++) {
@@ -112,8 +125,33 @@ export function AmbientBackdrop() {
     previous: Color[] | null;
   }>({ current: fallback, previous: null });
   const [light, setLight] = useState(false);
+  const [meshViewport, setMeshViewport] = useState<[number, number] | null>(
+    null,
+  );
   const meshUrlRef = useRef<string | undefined>(undefined);
   const palette = layers.current;
+
+  useEffect(() => {
+    if (!enabled || !showLyrics) {
+      setMeshViewport(null);
+      return;
+    }
+    let timer: number | undefined;
+    const onResize = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        const next = meshSize();
+        setMeshViewport((prev) =>
+          prev && prev[0] === next[0] && prev[1] === next[1] ? prev : next,
+        );
+      }, 150);
+    };
+    window.addEventListener("resize", onResize);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("resize", onResize);
+    };
+  }, [enabled, showLyrics]);
 
   useEffect(() => {
     const sync = () =>
@@ -208,7 +246,8 @@ export function AmbientBackdrop() {
       return;
     }
     const base: Color = light ? [246, 244, 241] : [16, 16, 18];
-    const mesh = karaokeMesh(colors, colorCss(base));
+    const [width, height] = meshViewport ?? meshSize();
+    const mesh = karaokeMesh(colors, colorCss(base), width, height);
     let active = true;
     mesh?.toBlob((blob) => {
       if (!active || !blob) return;
@@ -222,7 +261,7 @@ export function AmbientBackdrop() {
     return () => {
       active = false;
     };
-  }, [enabled, palette, light, showLyrics]);
+  }, [enabled, palette, light, showLyrics, meshViewport]);
 
   useEffect(() => {
     return () => {

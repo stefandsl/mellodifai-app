@@ -224,6 +224,7 @@
 .karaoke-theme-glass {
   background-image: var(--karaoke-mesh, var(--karaoke-gradient));
   background-size: 100% 100%;
+  background-repeat: no-repeat;
 }
 .karaoke-theme-glass::before {
   background: var(--bg);

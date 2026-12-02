@@ -102,6 +102,7 @@ const test = base.extend<{ song: KaraokeSong }>({
         .single();
       if (version.error) throw version.error;
       path = `previews/${owner}/${project.data.id}/it/karaoke-e2e.wav`;
+      // Long enough that playback never ends before openPausedKaraoke clicks Pausa on slow CI runners.
       const upload = await db.storage
         .from("previews")
         .upload(path, wav(60), { contentType: "audio/wav" });
