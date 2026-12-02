@@ -170,8 +170,18 @@ async function openPausedKaraoke(page: Page, title: string) {
   await page.getByRole("button", { name: "Testo" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByText(title, { exact: false })).toBeVisible();
-  const pause = dialog.getByRole("button", { name: "Pausa" });
-  if (await pause.isVisible()) await pause.click();
+  // Check and pause in one browser turn: if playback ends or play() rejects
+  // between isVisible() and click(), the label flips to "Riproduci" and
+  // waiting to click "Pausa" times out.
+  const playbackToggle = dialog.getByRole("button", {
+    name: /^(Pausa|Riproduci)$/u,
+  });
+  await expect(playbackToggle).toBeVisible();
+  await playbackToggle.evaluate((button) => {
+    if (button.getAttribute("aria-label") === "Pausa") {
+      (button as HTMLButtonElement).click();
+    }
+  });
   await expect(
     dialog.getByRole("button", { name: "Riproduci", exact: true }),
   ).toBeVisible();

@@ -1,5 +1,6 @@
-import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync } from "node:fs";
+import { createRequire } from "node:module";
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runtimePath } from "./lib/envs.js";
@@ -43,22 +44,17 @@ export function prepareE2EServer(source: string, runtime: string): string {
     "changelog-data.mjs",
   );
   if (existsSync(join(source, ".git")) && existsSync(changelogDataScript)) {
-    execFileSync(
-      process.execPath,
-      [
-        changelogDataScript,
-        "--write-snapshot",
-        "--repo-root",
-        source,
-        "--out",
-        join(target, "content", "changelog", "tags.json"),
-      ],
-      {
-        cwd: source,
-        windowsHide: true,
-        stdio: ["ignore", "pipe", "pipe"],
-      },
-    );
+    const load = createRequire(import.meta.url);
+    const { writeTagSnapshot } = load(changelogDataScript) as {
+      writeTagSnapshot: (options: {
+        repoRoot: string;
+        outPath: string;
+      }) => void;
+    };
+    writeTagSnapshot({
+      repoRoot: source,
+      outPath: join(target, "content", "changelog", "tags.json"),
+    });
   }
   return target;
 }
