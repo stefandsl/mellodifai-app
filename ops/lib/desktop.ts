@@ -16,6 +16,7 @@ import { connect } from "node:net";
 import { dirname, join, resolve, win32 } from "node:path";
 import { pathToFileURL } from "node:url";
 import { ENV_TABLE, runtimePath, stackDir } from "./envs.js";
+import { artifactDir, loadManifest } from "./native/artifacts.js";
 import { redactServiceOutput } from "./native/diagnostics.js";
 import { dataReserveBytes } from "./native/logs.js";
 import { databaseUrl } from "./pg.js";
@@ -177,7 +178,23 @@ export function workerSettings(
   engine: ReturnType<typeof engineSettings>,
   computer = process.env.COMPUTERNAME,
 ): Record<string, string> {
+  const manifest = loadManifest();
+  const entry = (id: string) => {
+    const file = manifest.artifacts[id]?.entry["win32-x64"];
+    if (!file) throw new Error("Missing Windows artifact: " + id);
+    return join(
+      artifactDir(id, {
+        cache:
+          process.env.MELLODIFAI_NATIVE_CACHE ??
+          join(paths.root, "cache/native"),
+        platform: "win32-x64",
+        manifest,
+      }),
+      file,
+    );
+  };
   return {
+    MDF_DESKTOP: "1",
     WORKER_ID: `desktop-${computer ?? "pc"}`,
     // The worker creates its own row, owned by the owner's account.
     ...(ownerId ? { WORKER_OWNER_ID: ownerId } : {}),
@@ -205,12 +222,10 @@ export function workerSettings(
     HF_HOME: join(paths.root, "cache", "hf"),
     // Video renders: temp frames and the Chrome the app names (render.mjs refuses a missing one).
     RENDER_TMP: join(paths.root, "render-tmp"),
-    REMOTION_BROWSER: join(
-      paths.root,
-      "browsers",
-      "chrome-headless-shell-win64",
-      "chrome-headless-shell.exe",
-    ),
+    REMOTION_BROWSER: entry("chrome-headless-shell"),
+    MDF_FFMPEG: entry("ffmpeg"),
+    MDF_FFPROBE: join(dirname(entry("ffmpeg")), "ffprobe.exe"),
+    MDF_YTDLP: entry("yt-dlp"),
     REMAKE_STEMS_PYTHON: join(
       paths.root,
       "venvs",

@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { OpsResult, SongEngine } from "@mellodifai/shared";
+import { desktopFeatureReason } from "@mellodifai/shared";
 import { revalidatePath } from "next/cache";
 import { callOps } from "@/lib/db/ops-client";
 import {
@@ -116,7 +117,36 @@ export async function runOp<I, O>(
     const parsed = def.input.safeParse(input);
     if (!parsed.success)
       return { ok: false, code: "validation", message: "Invalid input" };
-    if (SONG_CREATE_OPS.has(def.name)) {
+    if (isDesktopApp() && process.env.MDF_CUSTOM_ENGINE !== "1") {
+      const value = parsed.data as {
+        video?: string;
+        settings?: { video?: string };
+      };
+      const feature =
+        (
+          {
+            stems_request: "stems",
+            lyric_alignment_request: "align_lyrics",
+            remake_start: "remake_ingest",
+            remake_retry: "remake_ingest",
+            video_make: "timing",
+            video_rerender: "render_master",
+            take_pick: "timing",
+          } as Record<string, string>
+        )[def.name] ??
+        (value?.settings?.video === "lyric" || value?.video === "lyric"
+          ? "timing"
+          : "");
+      const reason = desktopFeatureReason(feature, "it");
+      if (reason)
+        return {
+          ok: false,
+          code: "validation",
+          message: reason + " " + desktopFeatureReason(feature, "en"),
+        };
+    }
+    const textOp = ["lyrics_assist_request", "remake_start"].includes(def.name);
+    if (SONG_CREATE_OPS.has(def.name) || textOp) {
       const engine = requestedEngine(parsed.data);
       const desktop = isDesktopApp();
       const sessionInfo =
@@ -124,7 +154,11 @@ export async function runOp<I, O>(
           ? await latestWorkerAndRole(ctx.user_id)
           : { engines: undefined, isAdmin: true };
       const keys = resolveProviderKeys(sessionInfo.engines);
-      const missing = missingKeysForEngine(engine, keys);
+      const missing = textOp
+        ? keys?.openrouter === false
+          ? ["openrouter" as const]
+          : []
+        : missingKeysForEngine(engine, keys);
       if (missing.length > 0) {
         const audience = keyNoticeAudience({
           desktop,

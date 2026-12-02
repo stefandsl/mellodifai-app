@@ -2,6 +2,8 @@ import { spawn as nodeSpawn, type SpawnOptions } from "node:child_process";
 import { rename, rm } from "node:fs/promises";
 import { join, parse, win32 } from "node:path";
 import { StringDecoder } from "node:string_decoder";
+import { mediaTool } from "@mellodifai/shared/media-tools";
+import { preflightPaidJob } from "./job-tools.js";
 import { FREE_KEY_CALLS } from "./providers/paid.js";
 import { workerTempDir } from "./runtime.js";
 import { childEnvironment, type Secrets } from "./secrets.js";
@@ -42,6 +44,8 @@ export type EngineOptions = {
   outputs?: string[];
   cwd?: string;
 };
+const spawnTool: Spawn = (command, args, options) =>
+  nodeSpawn(mediaTool(command, options.env), args, options);
 type Dependencies = {
   validateEntries?: (
     entries: string[],
@@ -173,6 +177,7 @@ export class Engine {
         ["credit", "job", "wait", "lyrics-ts"].includes(freeOperation ?? "") &&
         args[1] === freeOperation;
       if (!free) {
+        preflightPaidJob();
         let authorized = false;
         try {
           if (
@@ -216,7 +221,7 @@ export class Engine {
     ])
       await rm(file, { force: true });
     signal?.throwIfAborted();
-    const child = (this.dependencies.spawn ?? nodeSpawn)(command, staged, {
+    const child = (this.dependencies.spawn ?? spawnTool)(command, staged, {
       shell: false,
       windowsHide: true,
       ...(options.cwd ? { cwd: options.cwd } : {}),

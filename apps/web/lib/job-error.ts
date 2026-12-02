@@ -28,6 +28,22 @@ export function formatJobError(
 ): string {
   const text = raw.trim();
   if (!text) return "";
+  const tool =
+    /missing_media_tool:([a-z0-9-]+(?:, [a-z0-9-]+)*)/iu.exec(text)?.[1] ??
+    /spawn .*?(ffprobe|ffmpeg|yt-dlp|python)(?:\.exe)? ENOENT/iu.exec(
+      text,
+    )?.[1] ??
+    (/manca il Chrome per i video/iu.test(text)
+      ? "chrome-headless-shell"
+      : undefined);
+  if (tool)
+    return lang === "it"
+      ? `Strumenti multimediali mancanti: ${tool}. Ripeti la preparazione dei componenti.`
+      : `Missing media tools: ${tool}. Run component preparation again.`;
+  if (/node(?:\.exe)? exited \d/iu.test(text))
+    return lang === "it"
+      ? "Il motore video si è fermato. Consulta il registro del worker per i dettagli."
+      : "The video engine stopped. See the worker log for details.";
 
   if (
     /OPENROUTER_API_KEY|LYRICS_OPENROUTER_KEY|missing_key:openrouter/iu.test(

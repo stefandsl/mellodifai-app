@@ -459,7 +459,11 @@ export async function runNativeCommand(
       runtimeRoot(),
       preparationBytes + dataReserveBytes(),
     );
-    await installNative({ seedDirs: flags.seedDirs ?? seedDirsFromEnv(), log });
+    await installNative({
+      desktopMedia: env === "desktop",
+      seedDirs: flags.seedDirs ?? seedDirsFromEnv(),
+      log,
+    });
     return;
   }
   if (cmd === "env-file")

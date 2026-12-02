@@ -98,3 +98,11 @@ describe("formatJobError", () => {
     assertNoDeveloperInternals(envLeak);
   });
 });
+
+it("names a missing media tool in both languages and keeps renderer paths private", () => {
+  for (const lang of ["it", "en"] as const) {
+    expect(formatJobError("spawn ffprobe ENOENT", lang)).toContain("ffprobe");
+    const error = formatJobError("C:/Program Files/node.exe exited 2", lang);
+    expect(error).not.toMatch(/Program Files|node.exe|exited 2/);
+  }
+});

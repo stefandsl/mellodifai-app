@@ -20,7 +20,9 @@ it("checks measured space on the selected volume before copying", () => {
   const budget = JSON.parse(
     source("../../../ops/lib/native/desktop-space.json"),
   );
-  expect(budget.installedKiB).toBe(Math.ceil(5154428352 / 1024));
+  expect(budget.installedKiB).toBe(
+    Math.ceil(5154428352 / 1024) + Math.ceil(491079087 / 1024),
+  );
   expect(budget.preparationKiB).toBeLessThan(budget.installedKiB);
   expect(nsi).toMatch(/^\s*AddSize \$\{ADDITIONAL_KIB\}/m);
   expect(nsi).not.toMatch(/disco diverso da C:|disco di sistema/);
@@ -122,4 +124,9 @@ it("quotes the retry email", () => {
 it("shows only the reserve-inclusive directory space requirement", () => {
   expect(nsi).toMatch(/MUI_DIRECTORYPAGE_TEXT_TOP.*REQUIRED_GB/);
   expect(nsi).toMatch(/^SpaceTexts none$/m);
+});
+
+it("backs up through the windowed launcher", () => {
+  expect(nsi).toContain("Salva un backup.lnk\" ${LAUNCHER} 'backup'");
+  expect(source("../src/launcher.c")).toContain('L"Backup salvato');
 });

@@ -2,6 +2,7 @@
 // streamed with secrets: callers pass keys only through `env`, and errors carry the
 // tail of stderr after the caller's redaction.
 import { spawn } from "node:child_process";
+import { mediaTool } from "@mellodifai/shared/media-tools";
 
 export type RunResult = { code: number; stdout: string; stderr: string };
 export type Run = (
@@ -34,7 +35,7 @@ export const run: Run = (command, args, options = {}) =>
       reject(new Error(`${command} cancelled`));
       return;
     }
-    const child = spawn(command, args, {
+    const child = spawn(mediaTool(command), args, {
       cwd: options.cwd,
       env: { ...process.env, PYTHONIOENCODING: "utf-8", ...options.env },
       windowsHide: true,

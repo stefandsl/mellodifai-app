@@ -1,4 +1,5 @@
 import {
+  desktopFeatureReason,
   keepsStatusOnFailure,
   type Stage,
   type VersionStatus,
@@ -11,6 +12,7 @@ import {
 import type { LocalRuntime } from "./comfy/runtime.js";
 import type { Db, Job, Project, Version } from "./db.js";
 import type { Engine } from "./engine.js";
+import { withJobTools } from "./job-tools.js";
 import {
   ensureReservation,
   isCapRefusal,
@@ -309,17 +311,19 @@ export class WorkerLoop {
       authorized = true;
       const { secrets } = this.options;
       if (!secrets) throw new Error("Worker dependencies are not configured");
-      return handler({
-        job,
-        db,
-        secrets,
-        signal,
-        log,
-        progress,
-        ...(this.options.providerLedger
-          ? { providerLedger: this.options.providerLedger }
-          : {}),
-      });
+      return withJobTools(job.stage, null, () =>
+        handler({
+          job,
+          db,
+          secrets,
+          signal,
+          log,
+          progress,
+          ...(this.options.providerLedger
+            ? { providerLedger: this.options.providerLedger }
+            : {}),
+        }),
+      );
     };
     const execute = async (): Promise<StageResult> => {
       signal.throwIfAborted();
@@ -335,6 +339,21 @@ export class WorkerLoop {
         throw new MissingRecord(`Project ${version.project_id} not found`);
       await authorizeStage(db, job, version, project);
       authorized = true;
+      if (
+        process.env.MDF_DESKTOP === "1" &&
+        process.env.MDF_CUSTOM_ENGINE !== "1"
+      ) {
+        const lyric =
+          (project.song_settings as { video?: string } | null)?.video ===
+          "lyric";
+        const stage =
+          lyric && ["generate_song", "draft_lyrics"].includes(job.stage)
+            ? "timing"
+            : job.stage;
+        const reason = desktopFeatureReason(stage, "it");
+        if (reason)
+          throw new Error(reason + " " + desktopFeatureReason(stage, "en"));
+      }
       const handler = (
         useFakes(job) ? this.options.fakeStages : this.options.stages
       )?.[job.stage];
@@ -350,30 +369,33 @@ export class WorkerLoop {
         version.render_attempt ?? 1,
       );
       signal.throwIfAborted();
-      active.engine = engine.withWorkspace(ws.root, log, signal);
-      return handler({
-        job,
-        version,
-        project,
-        ws,
-        engine: active.engine,
-        storage,
-        secrets,
-        db,
-        signal,
-        log,
-        progress,
-        ...(this.options.providerLedger
-          ? { providerLedger: this.options.providerLedger }
-          : {}),
-        ...(this.options.groqLedger
-          ? { groqLedger: this.options.groqLedger }
-          : {}),
-        ...(this.options.kieLedger
-          ? { kieLedger: this.options.kieLedger }
-          : {}),
-        ...(this.options.comfy ? { comfy: this.options.comfy } : {}),
-      });
+      const jobEngine = engine.withWorkspace(ws.root, log, signal);
+      active.engine = jobEngine;
+      return withJobTools(job.stage, project.song_settings, () =>
+        handler({
+          job,
+          version,
+          project,
+          ws,
+          engine: jobEngine,
+          storage,
+          secrets,
+          db,
+          signal,
+          log,
+          progress,
+          ...(this.options.providerLedger
+            ? { providerLedger: this.options.providerLedger }
+            : {}),
+          ...(this.options.groqLedger
+            ? { groqLedger: this.options.groqLedger }
+            : {}),
+          ...(this.options.kieLedger
+            ? { kieLedger: this.options.kieLedger }
+            : {}),
+          ...(this.options.comfy ? { comfy: this.options.comfy } : {}),
+        }),
+      );
     };
     // Keep the render lock until child termination and pending log delivery complete.
     const operation = async () => {

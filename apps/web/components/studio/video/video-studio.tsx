@@ -18,8 +18,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-
 import { useLocale } from "@/components/locale-provider";
+import { formatJobError } from "@/lib/job-error";
 import type { Clip } from "@/lib/studio/clips";
 import { type StudioKey, st, stf } from "@/lib/studio/i18n";
 import { canRewrite, rewriteHref } from "@/lib/studio/rewrite";
@@ -255,7 +255,7 @@ function RenderControl({ clip }: { clip: Clip }) {
           title={video.error ?? ""}
         >
           {stf(lang, "vs.failed", { title })}
-          {video.error ? `: ${video.error}` : ""}
+          {video.error ? `: ${formatJobError(video.error, lang)}` : ""}
         </p>
       ) : video?.downloadUrl && !active ? (
         <a

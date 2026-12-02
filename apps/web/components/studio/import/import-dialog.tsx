@@ -252,6 +252,11 @@ export function ImportDialog() {
         );
         continue;
       }
+      const seconds = await audioSeconds(file);
+      if (seconds === null) {
+        toast.error(stf(lang, "imp.wrongType", { name: file.name }));
+        continue;
+      }
       const key = crypto.randomUUID();
       setItems((old) => [
         ...old,
@@ -261,7 +266,7 @@ export function ImportDialog() {
           file,
           path: null,
           url: URL.createObjectURL(file),
-          seconds: null,
+          seconds,
           title: titleFromFile(file.name),
           style: "",
           lyrics: "",
@@ -271,11 +276,6 @@ export function ImportDialog() {
           link: null,
         },
       ]);
-      void audioSeconds(file).then((seconds) =>
-        setItems((old) =>
-          old.map((item) => (item.key === key ? { ...item, seconds } : item)),
-        ),
-      );
     }
   };
 
@@ -390,7 +390,10 @@ export function ImportDialog() {
 
   return (
     <Dialog open={open} onOpenChange={(next) => (next ? undefined : close())}>
-      <DialogContent className="flex max-h-[92dvh] flex-col gap-0 p-0 sm:max-w-2xl">
+      <DialogContent
+        closeLabel={st(lang, "imp.close")}
+        className="flex max-h-[92dvh] flex-col gap-0 p-0 sm:max-w-2xl"
+      >
         <div className="shrink-0 px-5 pt-5 pb-3">
           <DialogTitle className="text-lg">{st(lang, "imp.title")}</DialogTitle>
           <DialogDescription className="mt-1">

@@ -30,6 +30,16 @@ try {
   await page.goto(origin + "/library");
   await page.getByRole("button", { name: "Importa da Suno" }).click();
   const dialog = page.getByRole("dialog", { name: "Importa da Suno" });
+  await dialog.locator('input[type="file"]').setInputFiles({
+    name: "renamed.mp3",
+    mimeType: "audio/mpeg",
+    buffer: Buffer.from("plain text"),
+  });
+  await expect(page.getByText(/renamed\.mp3/).last()).toBeVisible();
+  await expect(dialog.getByRole("textbox", { name: "Titolo" })).toHaveCount(0);
+  await expect(
+    dialog.getByRole("button", { name: "Close", exact: true }),
+  ).toHaveCount(0);
   // Two seconds of mono PCM at 8 kHz, independent of host audio tooling.
   const wave = Buffer.alloc(44 + 32000);
   wave.write("RIFF");

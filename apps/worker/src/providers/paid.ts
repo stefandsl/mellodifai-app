@@ -1,3 +1,5 @@
+import { preflightPaidJob } from "../job-tools.js";
+
 import { type Items, isCapRefusal, type Ledger } from "./ledger.js";
 
 // Checked 2026-11-03 against https://kie.ai/pricing.html and the Kie common API docs:
@@ -90,6 +92,7 @@ export async function paidCall<T>(
   run: () => Promise<{ result: T; items: Items; usd?: number }>,
 ): Promise<T> {
   const entry = await openPaidEntry(ledger, key, est);
+  preflightPaidJob();
   const { result, items, usd } = await run();
   await ledger.settle(entry, items, usd);
   return result;
@@ -100,6 +103,7 @@ export async function openPaidEntry(
   key: string,
   est: Items,
 ): Promise<string> {
+  preflightPaidJob();
   try {
     return await ledger.open(key, est);
   } catch (error) {

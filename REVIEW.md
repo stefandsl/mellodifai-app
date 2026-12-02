@@ -47,3 +47,18 @@
 6. Describe quota guarantees by recipient address. Identify who can exhaust each budget and document recovery with the latest emailed link or the local link generator.
 7. Test successful verification past the per-IP failure threshold with distinct emails from one IP.
 8. Bound the number of active sign-in map entries one IPv6 /48 can create by rotating /64s. Exercise sends, checks, an unrelated /48 and window expiry.
+
+## Installed media workflows
+
+1. Import a real WAV with only Windows directories on PATH, wait for audio_ready and verify the worker used the installed ffmpeg and ffprobe.
+2. Run a real Visualizer render using the pinned browser from desktop preparation and probe both streams of the result.
+3. Pin the yt-dlp archive with its notices and pass its Node and ffmpeg locations to the downloader.
+4. Audit each stage through its child processes, scripts, Python packages, models and assets. Explain unavailable desktop workflows in Italian and English before dispatch.
+5. Check dependencies again at paid submission. Remove a later tool in a test and count both reservations and provider calls.
+6. Name the missing tool in the localized job error, including for errors from older workers.
+7. Exercise both the rendering notification and the studio error panel with a subprocess failure containing a private path.
+8. Try a text file named like audio and verify the import dialog refuses it before creating a song.
+9. Exercise analysis and AI writing with a valid input and a missing OpenRouter key.
+10. Request a bundled stock JPEG on a fresh install and render with that same background.
+11. Inspect accessible close labels in the import dialog in each supported interface language.
+12. Run the backup shortcut through the windowed launcher and present the result in Italian.

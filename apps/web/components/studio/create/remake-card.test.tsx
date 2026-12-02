@@ -96,10 +96,16 @@ function remake(patch: Record<string, unknown> = {}, job: unknown = null) {
   };
 }
 
-function card() {
+function card(openrouter = true) {
   return render(
     <LocaleProvider value="it">
-      <WorkerStateProvider value={{ ...NO_WORKER, isAdmin: true }}>
+      <WorkerStateProvider
+        value={{
+          ...NO_WORKER,
+          isAdmin: true,
+          providerKeys: { kie: true, openrouter },
+        }}
+      >
         <RemakeCard />
       </WorkerStateProvider>
     </LocaleProvider>,
@@ -306,4 +312,14 @@ describe("RemakeCard", () => {
       "settings.source",
     );
   });
+});
+
+it("keeps analysis disabled for a valid link without an OpenRouter key", async () => {
+  card(false);
+  const input = await screen.findByPlaceholderText(
+    "Incolla il link di un video",
+  );
+  await userEvent.type(input, "https://youtu.be/49rDdMbXd_w");
+  expect(screen.getByRole("button", { name: "Analizza" })).toBeDisabled();
+  expect(screen.getByText(/chiave OpenRouter/)).toBeVisible();
 });

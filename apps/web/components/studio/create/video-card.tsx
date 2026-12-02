@@ -1,5 +1,6 @@
 "use client";
 
+import { desktopFeatureReason } from "@mellodifai/shared";
 import { cn } from "cn";
 import { AudioLines, Clapperboard, Music2, Type, X } from "lucide-react";
 
@@ -8,6 +9,7 @@ import { st } from "@/lib/studio/i18n";
 import { useCreateForm, type VideoMode } from "@/store/create-form";
 import { useVideoStudio } from "@/store/video-studio";
 import { PanelCard, Segmented } from "../ui";
+import { useWorkerState } from "../worker-state";
 
 // The PC renders the lyric video in 16:9 plus a 9:16 vertical clip; "off" keeps audio only.
 function Note({ off, visualizer }: { off: boolean; visualizer?: boolean }) {
@@ -75,6 +77,8 @@ export function VideoCard() {
   const open = useCreateForm((s) => s.open.video);
   const toggle = useCreateForm((s) => s.toggleCard);
   const setVideo = useCreateForm((s) => s.setVideo);
+  const worker = useWorkerState();
+  const bundled = worker.isDesktop && !worker.customEngineFolder;
   const off = video.mode === "off";
   return (
     <PanelCard
@@ -93,7 +97,14 @@ export function VideoCard() {
           size="sm"
           options={[
             { value: "off", label: st(lang, "video.off"), icon: <X /> },
-            { value: "lyric", label: st(lang, "video.lyric"), icon: <Type /> },
+            {
+              value: "lyric",
+              label: st(lang, "video.lyric"),
+              icon: <Type />,
+              ...(bundled
+                ? { soon: desktopFeatureReason("timing", lang) ?? "" }
+                : {}),
+            },
             {
               value: "visualizer",
               label: st(lang, "video.visualizer"),
@@ -119,6 +130,7 @@ export function VideoRow() {
   const lang = useLocale();
   const mode = useCreateForm((s) => s.video.mode);
   const setVideo = useCreateForm((s) => s.setVideo);
+  const worker = useWorkerState();
   const on = mode !== "off";
   return (
     <div className="space-y-2 rounded-2xl bg-[var(--surface-1)] px-4 py-3">
@@ -126,7 +138,15 @@ export function VideoRow() {
         type="button"
         role="switch"
         aria-checked={on}
-        onClick={() => setVideo({ mode: on ? "off" : "lyric" })}
+        onClick={() =>
+          setVideo({
+            mode: on
+              ? "off"
+              : worker.isDesktop && !worker.customEngineFolder
+                ? "visualizer"
+                : "lyric",
+          })
+        }
         className="flex w-full items-center justify-between gap-3 rounded-lg text-left text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]"
       >
         <span className="flex min-w-0 items-center gap-2 whitespace-nowrap">

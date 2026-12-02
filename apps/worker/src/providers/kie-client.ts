@@ -1,6 +1,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { basename } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { preflightPaidJob } from "../job-tools.js";
 
 // kie.ai's jobs API for the endpoints the worker calls directly (the plain generation still goes
 // through suno-remake/tools/kie.mjs): replace-section, upload-and-cover-audio and
@@ -198,6 +199,13 @@ export class KieClient {
   // else that goes wrong after the request left (a timeout, a dropped connection) is unknown and
   // throws a plain Error, so the caller never submits twice.
   async createTask(body: { model: string; input: Record<string, unknown> }) {
+    try {
+      preflightPaidJob();
+    } catch (cause) {
+      throw new KieRefused(
+        cause instanceof Error ? cause.message : String(cause),
+      );
+    }
     let result: Envelope;
     try {
       result = await this.call(

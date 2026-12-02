@@ -1,9 +1,9 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-
 import { LocaleProvider } from "@/components/locale-provider";
 import { initialForm, useCreateForm } from "@/store/create-form";
+import { NO_WORKER, WorkerStateProvider } from "../worker-state";
 import { LyricsAi } from "./lyrics-ai";
 
 // "Scrivi con AI", "Rigenera" and "Migliora" (task 27) against mocked actions and a mocked
@@ -167,4 +167,19 @@ describe("LyricsAi", () => {
       "C'è già una richiesta di testo in corso.",
     );
   });
+});
+
+it("disables AI writing before a song is created when OpenRouter is missing", () => {
+  render(
+    <LocaleProvider value="it">
+      <WorkerStateProvider
+        value={{ ...NO_WORKER, providerKeys: { kie: true, openrouter: false } }}
+      >
+        <LyricsAi caret={null} onBusy={() => {}} />
+      </WorkerStateProvider>
+    </LocaleProvider>,
+  );
+  expect(screen.getByRole("button", { name: "Scrivi con AI" })).toBeDisabled();
+  expect(screen.getByRole("status")).toHaveTextContent("OpenRouter");
+  expect(mock.request).not.toHaveBeenCalled();
 });

@@ -1,0 +1,70 @@
+import { join } from "node:path";
+import {
+  desktopMediaPreflight,
+  mediaTool,
+} from "@mellodifai/shared/media-tools";
+import { afterEach, expect, it, vi } from "vitest";
+import { Engine } from "../src/engine.js";
+import { withJobTools } from "../src/job-tools.js";
+import type { Ledger } from "../src/providers/ledger.js";
+import { paidCall } from "../src/providers/paid.js";
+
+afterEach(() => vi.unstubAllEnvs());
+
+function isolatedDesktop() {
+  vi.stubEnv("MDF_DESKTOP", "1");
+  for (const name of [
+    "MDF_FFMPEG",
+    "MDF_FFPROBE",
+    "MDF_YTDLP",
+    "REMOTION_BROWSER",
+  ])
+    vi.stubEnv(name, process.execPath);
+  vi.stubEnv("PATH", "");
+}
+
+it("launches each configured media executable with an empty PATH", async () => {
+  isolatedDesktop();
+  const lines: string[] = [];
+  const engine = new Engine({
+    log: async (line) => {
+      lines.push(line);
+    },
+  });
+  for (const name of ["ffmpeg", "ffprobe", "yt-dlp", "chrome-headless-shell"]) {
+    expect(mediaTool(name)).toBe(process.execPath);
+    await engine.run(name, ["-e", "console.log('started')"]);
+  }
+  expect(lines).toEqual(["started", "started", "started", "started"]);
+});
+
+it("reports every missing desktop tool at startup and blocks spending if a tool disappears", async () => {
+  isolatedDesktop();
+  desktopMediaPreflight();
+  const missing = join(process.execPath, "missing.exe");
+  vi.stubEnv("MDF_FFPROBE", missing);
+  vi.stubEnv("REMOTION_BROWSER", missing);
+  const reason = "missing_media_tool:ffprobe, chrome-headless-shell";
+  expect(() => desktopMediaPreflight()).toThrow(reason);
+  const open = vi.fn();
+  const provider = vi.fn();
+  await expect(
+    paidCall({ open } as unknown as Ledger, "test", { credits: 1 }, provider),
+  ).rejects.toThrow(reason);
+  expect(open).not.toHaveBeenCalled();
+  expect(provider).not.toHaveBeenCalled();
+});
+
+it("refuses a real song job before the paid callback when its later audio tool is absent", async () => {
+  isolatedDesktop();
+  vi.stubEnv("MDF_FFMPEG", join(process.execPath, "missing.exe"));
+  const provider = vi.fn();
+  const ledger = { open: vi.fn(), settle: vi.fn() } as unknown as Ledger;
+  await expect(
+    withJobTools("draft_lyrics", { video: "off" }, () =>
+      paidCall(ledger, "draft", { credits: 1 }, provider),
+    ),
+  ).rejects.toThrow("missing_media_tool:ffmpeg");
+  expect(provider).not.toHaveBeenCalled();
+  expect(ledger.open).not.toHaveBeenCalled();
+});

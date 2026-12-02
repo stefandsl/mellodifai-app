@@ -133,7 +133,10 @@ describe("ingest", () => {
     expect(m.frames.contactSheets).toHaveLength(1);
     expect(m.license).toContain("Creative Commons");
     for (const c of calls.filter((x) => x.command === "yt-dlp")) {
-      expect(c.args.slice(0, 2)).toEqual(["--js-runtimes", "node"]);
+      expect(c.args.slice(0, 2)).toEqual([
+        "--js-runtimes",
+        "node:" + process.execPath,
+      ]);
       expect(c.args.at(-1)).toBe("https://www.youtube.com/watch?v=abc123def45");
     }
     expect(calls.some((c) => c.command === "python")).toBe(false);

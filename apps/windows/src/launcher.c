@@ -24,6 +24,7 @@
 typedef enum {
   CMD_OTHER = 0,
   CMD_START_OR_OPEN = 1,
+  CMD_BACKUP = 3,
   CMD_STOP = 2
 } LauncherCommand;
 
@@ -415,6 +416,8 @@ int WINAPI wWinMain(
         cmd = CMD_START_OR_OPEN;
       } else if (_wcsicmp(argv[1], L"stop") == 0) {
         cmd = CMD_STOP;
+      } else if (_wcsicmp(argv[1], L"backup") == 0) {
+        cmd = CMD_BACKUP;
       } else {
         cmd = CMD_OTHER;
       }
@@ -627,6 +630,8 @@ int WINAPI wWinMain(
   if (exitCode == 0 && !silent && cmd == CMD_STOP) {
     show_stop_confirmation(&status);
   }
+  if (exitCode == 0 && !silent && cmd == CMD_BACKUP)
+    MessageBoxW(NULL, L"Backup salvato nella cartella data\\backups.", L"MellodifAI", MB_OK | MB_ICONINFORMATION);
   destroy_status_window(&status);
 
   if (exitCode != 0) {

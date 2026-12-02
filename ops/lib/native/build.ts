@@ -306,7 +306,9 @@ export interface NativeTools {
 
 /** Download, verify, extract and build everything the native stack runs. */
 export async function installNative(
-  options: Pick<InstallOptions, "seedDirs" | "log" | "fetchImpl"> = {},
+  options: Pick<InstallOptions, "seedDirs" | "log" | "fetchImpl"> & {
+    desktopMedia?: boolean;
+  } = {},
 ): Promise<void> {
   const manifest = loadManifest();
   const cache = nativeCacheRoot();
@@ -319,7 +321,15 @@ export async function installNative(
     fetchImpl: options.fetchImpl,
   };
   const dirs: Record<string, string> = {};
-  for (const id of ["postgres", "postgrest", "mailpit", "go", "node", "ffmpeg"])
+  for (const id of [
+    "postgres",
+    "postgrest",
+    "mailpit",
+    "go",
+    "node",
+    "ffmpeg",
+    ...(options.desktopMedia ? ["chrome-headless-shell", "yt-dlp"] : []),
+  ])
     dirs[id] = await installArtifact(id, shared);
   const ids = recipeIds(manifest);
   await installArtifact("auth", {

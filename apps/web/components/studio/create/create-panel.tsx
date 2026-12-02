@@ -9,6 +9,7 @@ import {
   ACE_GUIDANCE,
   ACE_STEPS,
   BPM_RANGE,
+  desktopFeatureReason,
   KIE_SOURCE_MAX_SECONDS,
   MAX_SONGS_PER_CLICK,
   sourceModesFor,
@@ -204,6 +205,14 @@ export function CreatePanel({
   const choice = useEngineChoice();
   const { engine } = choice;
   const worker = useWorkerState();
+  useEffect(() => {
+    if (
+      worker.isDesktop &&
+      !worker.customEngineFolder &&
+      form.video.mode === "lyric"
+    )
+      useCreateForm.getState().setVideo({ mode: "visualizer" });
+  }, [worker.isDesktop, worker.customEngineFolder, form.video.mode]);
   const missingKeys = missingKeysForEngine(engine, worker.providerKeys);
   const keyAudience = keyNoticeAudience({
     desktop: Boolean(worker.isDesktop),
@@ -239,7 +248,12 @@ export function CreatePanel({
       ? ("audioMode" as const)
       : null;
   const formBlock = blocker(form) ?? audioBlock;
-  const block = missingKeys.length > 0 || Boolean(formBlock);
+  const lyricUnavailable =
+    worker.isDesktop &&
+    !worker.customEngineFolder &&
+    form.video.mode === "lyric";
+  const block =
+    lyricUnavailable || missingKeys.length > 0 || Boolean(formBlock);
 
   // A local engine that stops qualifying (PC offline, language added) hands the form back to
   // kie; the stored choice follows so the form never keeps a stale engine.
@@ -481,6 +495,8 @@ export function CreatePanel({
               </Link>
             ) : null}
           </div>
+        ) : lyricUnavailable ? (
+          <p role="status">{desktopFeatureReason("timing", lang)}</p>
         ) : formBlock && hasContent(form) ? (
           <p
             role="status"

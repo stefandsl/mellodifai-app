@@ -137,7 +137,10 @@ export async function ingest(
       "yt-dlp",
       [
         "--js-runtimes",
-        "node",
+        "node:" + process.execPath,
+        ...(process.env.MDF_FFMPEG
+          ? ["--ffmpeg-location", process.env.MDF_FFMPEG]
+          : []),
         "--no-playlist",
         "--no-progress",
         ...args,
