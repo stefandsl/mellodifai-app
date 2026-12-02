@@ -44,24 +44,32 @@ it("coalesces concurrent refresh calls into one in-flight and at most one traili
   expect(mock.refreshStudioData).toHaveBeenCalledTimes(2);
 });
 
-it("drops a queued retry when the in-flight refresh rejects and allows later refreshes", async () => {
+it("still runs a queued pending refresh once when the in-flight refresh rejects", async () => {
   const first = deferred();
+  const trailing = deferred();
   const later = deferred();
   mock.refreshStudioData
     .mockReturnValueOnce(first.promise)
+    .mockReturnValueOnce(trailing.promise)
     .mockReturnValueOnce(later.promise);
 
   refreshStudio();
   refreshStudio();
+  refreshStudio();
   expect(mock.refreshStudioData).toHaveBeenCalledTimes(1);
 
-  first.reject(new Error("aborted"));
+  first.reject(new Error("transient failure"));
   await Promise.resolve();
   await Promise.resolve();
-  expect(mock.refreshStudioData).toHaveBeenCalledTimes(1);
+  expect(mock.refreshStudioData).toHaveBeenCalledTimes(2);
+
+  trailing.reject(new Error("still failing"));
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(mock.refreshStudioData).toHaveBeenCalledTimes(2);
 
   refreshStudio();
-  expect(mock.refreshStudioData).toHaveBeenCalledTimes(2);
+  expect(mock.refreshStudioData).toHaveBeenCalledTimes(3);
   later.resolve();
   await Promise.resolve();
 });

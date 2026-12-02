@@ -611,6 +611,93 @@ describe("Video Studio", () => {
     ).toBeEnabled();
   });
 
+  it("watches a re-queued render with the same jobId after props show done, failed or cancelled", () => {
+    for (const terminal of ["done", "failed", "cancelled"] as const) {
+      useVideoStudio.setState({
+        open: false,
+        clip: null,
+        setup: false,
+        tab: "preset",
+        params: defaultVisualizerParams(),
+        watched: [],
+        settled: {},
+      });
+      useKnownClips.setState({ known: {} });
+      const queued: VisualizerVideo = {
+        aspect: "16:9",
+        renderId: "r-reuse",
+        params: normalizeVisualizerParams({ preset: "contours" }),
+        url: null,
+        posterUrl: null,
+        downloadUrl: null,
+        status: "queued",
+        jobId: "job-reuse",
+        error: null,
+        startedAt: null,
+        queuePosition: 1,
+      };
+      const { unmount } = render(
+        <LocaleProvider value="it">
+          <VideoStudio />
+        </LocaleProvider>,
+      );
+      act(() => {
+        useVideoStudio
+          .getState()
+          .openFor({ ...clip, visualizers: [queued] } as Clip);
+      });
+      const dialog = screen.getByTestId("video-studio");
+      expect(useVideoStudio.getState().watched.map((w) => w.jobId)).toEqual([
+        "job-reuse",
+      ]);
+
+      // Watcher settles the job before fresh RSC props arrive.
+      act(() => {
+        useVideoStudio.getState().unwatch("job-reuse");
+      });
+      expect(useVideoStudio.getState().watched).toEqual([]);
+      expect(useVideoStudio.getState().settled["job-reuse"]).toBe(true);
+
+      // Fresh props confirm the job reached a terminal status.
+      act(() => {
+        useKnownClips.setState({
+          known: {
+            v1: {
+              ...clip,
+              visualizers: [
+                {
+                  ...queued,
+                  status: terminal as VisualizerVideo["status"],
+                },
+              ],
+            } as Clip,
+          },
+        });
+      });
+      expect(useVideoStudio.getState().settled["job-reuse"]).toBeUndefined();
+      expect(useVideoStudio.getState().watched).toEqual([]);
+
+      // Another tab, device or agent re-queues the same job row.
+      act(() => {
+        useKnownClips.setState({
+          known: {
+            v1: {
+              ...clip,
+              visualizers: [{ ...queued, status: "queued" }],
+            } as Clip,
+          },
+        });
+      });
+      expect(useVideoStudio.getState().watched.map((w) => w.jobId)).toEqual([
+        "job-reuse",
+      ]);
+      expect(
+        within(dialog).getByRole("button", { name: /In coda/u }),
+      ).toBeDisabled();
+      unmount();
+    }
+  });
+
   it("cannot render a song without its chosen audio", () => {
     const dialog = studio({ ...clip, status: "takes_review" } as Clip);
     expect(

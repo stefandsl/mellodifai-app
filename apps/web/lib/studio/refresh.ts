@@ -5,21 +5,17 @@ import { refreshStudioData } from "@/app/actions/refresh-studio";
 let inFlight = false;
 let pending = false;
 
+function finishRefresh() {
+  inFlight = false;
+  if (pending) runRefresh();
+}
+
 function runRefresh() {
   inFlight = true;
   pending = false;
-  void refreshStudioData().then(
-    () => {
-      inFlight = false;
-      if (pending) runRefresh();
-    },
-    () => {
-      // Interrupted (for example by document navigation): drop any queued
-      // retry; the new route loads fresh data and polls reconcile if still mounted.
-      inFlight = false;
-      pending = false;
-    },
-  );
+  // Still run a queued refresh once if the in-flight request fails; document
+  // navigation cancels any follow-up request on its own.
+  void refreshStudioData().then(finishRefresh, finishRefresh);
 }
 
 export function refreshStudio() {

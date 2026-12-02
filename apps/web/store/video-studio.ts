@@ -45,6 +45,7 @@ type Actions = {
   update: (change: (params: VisualizerParams) => VisualizerParams) => void;
   watch: (render: WatchedRender) => void;
   unwatch: (jobId: string) => void;
+  clearSettled: (jobId: string) => void;
   report: (
     jobId: string,
     live: Pick<WatchedRender, "status" | "pct" | "queue">,
@@ -102,6 +103,12 @@ export const useVideoStudio = create<State & Actions>()(
           watched: s.watched.filter((item) => item.jobId !== jobId),
           settled: { ...s.settled, [jobId]: true },
         })),
+      clearSettled: (jobId) =>
+        set((s) => {
+          if (!s.settled[jobId]) return s;
+          const { [jobId]: _cleared, ...rest } = s.settled;
+          return { settled: rest };
+        }),
     }),
     {
       name: "mellodifai-video-studio",
