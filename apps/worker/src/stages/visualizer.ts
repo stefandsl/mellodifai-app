@@ -18,6 +18,7 @@ import {
   type VisualizerParams,
   VisualizerParamsSchema,
 } from "@mellodifai/shared";
+import { mediaTool } from "@mellodifai/shared/media-tools";
 import type { Render, Take } from "../db.js";
 import type { StageContext, StageHandler } from "../loop.js";
 import { VISUALIZER_PACKAGE, workerPaths } from "../paths.js";
@@ -253,6 +254,10 @@ export async function upscaleImage(
 
 export const visualizer: StageHandler = async (context) => {
   const { render, take, params } = await wanted(context);
+  const browser =
+    process.env.MDF_DESKTOP === "1" || process.env.REMOTION_BROWSER
+      ? mediaTool("chrome-headless-shell")
+      : undefined;
   const name = `visualizer-${aspectName(params.aspect)}`;
   const dir = join(context.ws.root, "visualizer", render.id);
   const pub = join(dir, "public");
@@ -440,7 +445,10 @@ export const visualizer: StageHandler = async (context) => {
       {
         cwd: VISUALIZER_PACKAGE,
         outputs: [rendered],
-        env: { RENDER_TMP: workerPaths().renderTmp },
+        env: {
+          RENDER_TMP: workerPaths().renderTmp,
+          ...(browser ? { REMOTION_BROWSER: browser } : {}),
+        },
       },
     );
     await pending;

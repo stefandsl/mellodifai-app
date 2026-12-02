@@ -124,7 +124,7 @@ try {
     execFileSync(
       probe,
       ["-v", "error", "-show_streams", "-show_format", "-of", "json", mp4],
-      { encoding: "utf8" },
+      { encoding: "utf8", windowsHide: true },
     ),
   );
   assert(info.format.format_name.split(",").includes("mp4"));
@@ -134,6 +134,33 @@ try {
     ),
   );
   assert(info.streams.some((s) => s.codec_type === "audio"));
+  const stock = await page.request.get(
+    origin + "/media/uploads/stock/visualizer/bg-01.jpg",
+  );
+  assert.equal(stock.status(), 200);
+  assert.equal(stock.headers()["content-type"], "image/jpeg");
+  assert.deepEqual(
+    await stock.body(),
+    readFileSync(join(target, "app/packages/visualizer/stock/bg-01.jpg")),
+  );
+  const manifest = JSON.parse(
+    readFileSync(join(target, "app/ops/lib/native/manifest.json"), "utf8"),
+  );
+  const downloader = manifest.artifacts["yt-dlp"];
+  const executable = join(
+    target,
+    "data/cache/native/yt-dlp",
+    downloader.version,
+    "win32-x64",
+    downloader.entry["win32-x64"],
+  );
+  assert.equal(
+    execFileSync(executable, ["--ignore-config", "--version"], {
+      encoding: "utf8",
+      windowsHide: true,
+    }).trim(),
+    downloader.version,
+  );
 } catch (error) {
   const { data } = await db
     .from("projects")
@@ -147,7 +174,7 @@ try {
           .from("job_events")
           .select("message")
           .eq("job_id", job.id)
-          .order("created_at", { ascending: false })
+          .order("id", { ascending: false })
           .limit(30);
         console.error(
           job.stage,

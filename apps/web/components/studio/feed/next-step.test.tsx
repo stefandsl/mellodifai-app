@@ -381,3 +381,26 @@ it("keeps the kie wording for a kie song whatever the worker reports", async () 
     "kie genera due versioni della canzone: 12 crediti.",
   );
 });
+
+it("keeps the audio choice available on a bundled desktop without the lyric engine", async () => {
+  render(
+    withWorker(
+      <NextStep
+        clip={clip({
+          status: "takes_review",
+          takes: scored(null, null),
+        })}
+      />,
+      { isDesktop: true },
+    ),
+  );
+  await userEvent.click(
+    screen.getByRole("button", { name: /Scegli la take/u }),
+  );
+  const dialog = within(screen.getByRole("dialog"));
+  expect(dialog.getByRole("button", { name: "Crea il video" })).toBeDisabled();
+  expect(dialog.getByText(/workspace_pipeline\.sh/u)).toBeVisible();
+  expect(
+    dialog.getByRole("button", { name: "Tieni solo l'audio" }),
+  ).toBeEnabled();
+});

@@ -102,6 +102,16 @@ describe("formatJobError", () => {
 it("names a missing media tool in both languages and keeps renderer paths private", () => {
   for (const lang of ["it", "en"] as const) {
     expect(formatJobError("spawn ffprobe ENOENT", lang)).toContain("ffprobe");
+    expect(
+      formatJobError(
+        "Missing required Python environment: librosa, numpy",
+        lang,
+      ),
+    ).toContain(
+      lang === "it"
+        ? "Pacchetti Python mancanti: librosa, numpy"
+        : "Missing Python packages: librosa, numpy",
+    );
     const error = formatJobError("C:/Program Files/node.exe exited 2", lang);
     expect(error).not.toMatch(/Program Files|node.exe|exited 2/);
   }

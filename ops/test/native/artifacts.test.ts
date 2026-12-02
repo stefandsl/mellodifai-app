@@ -78,7 +78,7 @@ it("discards interrupted downloads and retries with complete bytes", async () =>
     .mockResolvedValueOnce(new Response(stream))
     .mockResolvedValueOnce(new Response(new Uint8Array(bytes)));
   await expect(obtainArchive(expected, root, { fetchImpl })).rejects.toThrow(
-    "interrupted",
+    "Download failed for pinned.zip: interrupted or incomplete. Check the connection and retry preparation.",
   );
   expect(readdirSync(join(root, "downloads"))).toEqual([]);
   expect(
@@ -97,6 +97,7 @@ it("pins ffmpeg for win32-x64 from GyanD/codexffmpeg with its bin folder and lic
   );
   expect(win?.sha256).toMatch(/^[0-9a-f]{64}$/);
   expect(win?.strip).toBe(1);
+  expect(win?.required).toContain("bin/ffprobe.exe");
   expect(win?.include).toEqual(["bin/", "LICENSE"]);
   expect(win?.notices).toEqual(["LICENSE"]);
 });

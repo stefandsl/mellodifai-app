@@ -40,6 +40,20 @@ export function formatJobError(
     return lang === "it"
       ? `Strumenti multimediali mancanti: ${tool}. Ripeti la preparazione dei componenti.`
       : `Missing media tools: ${tool}. Run component preparation again.`;
+  const component =
+    /Missing required (component|Python environment): ([\w./, -]+)/iu.exec(
+      text,
+    );
+  if (component?.[2]) {
+    const name = component[2].split("/").at(-1)?.trim();
+    if (component[1] === "Python environment")
+      return lang === "it"
+        ? `Pacchetti Python mancanti: ${name}.`
+        : `Missing Python packages: ${name}.`;
+    return lang === "it"
+      ? `Componente richiesto mancante: ${name}.`
+      : `Missing required component: ${name}.`;
+  }
   if (/node(?:\.exe)? exited \d/iu.test(text))
     return lang === "it"
       ? "Il motore video si è fermato. Consulta il registro del worker per i dettagli."

@@ -4,6 +4,7 @@
 // the Chrome Headless Shell the engine repo already downloaded is reused when it is there.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync } from "node:fs";
+import { availableParallelism } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -47,7 +48,7 @@ const args = [
   ...(existsSync(SHELL) ? [`--browser-executable=${SHELL}`] : []),
   ...(rest.some((a) => a.startsWith("--concurrency"))
     ? []
-    : ["--concurrency=8"]),
+    : ["--concurrency=" + Math.min(8, availableParallelism())]),
   ...rest,
 ];
 const r = spawnSync(process.execPath, args, {

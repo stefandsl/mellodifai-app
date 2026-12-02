@@ -82,9 +82,10 @@ function ApproveDialog({
   const [videoOn, setVideoOn] = useState(clip.settings.video !== "off");
   // Switching back on restores the song's own video (a visualizer stays a visualizer), read
   // once so a refresh that brings back "off" does not lose it.
+  const lyricUnavailable = useDesktopFeatureReason("timing", lang);
   const [videoKind] = useState(() =>
-    clip.settings.video && clip.settings.video !== "off"
-      ? clip.settings.video
+    lyricUnavailable || clip.settings.video === "visualizer"
+      ? "visualizer"
       : "lyric",
   );
   const toggleVideo = () =>

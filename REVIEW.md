@@ -62,3 +62,4 @@
 10. Request a bundled stock JPEG on a fresh install and render with that same background.
 11. Inspect accessible close labels in the import dialog in each supported interface language.
 12. Run the backup shortcut through the windowed launcher and present the result in Italian.
+13. Render the installed visualizer on a host with fewer than eight cores. Match the default concurrency to the CPUs available to the process.
