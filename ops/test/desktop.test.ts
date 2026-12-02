@@ -57,6 +57,7 @@ import {
   signInBeacon,
   signInLaunch,
   stopEverything,
+  tsxLoaderUrl,
   usesCustomEngineFolder,
   validOwnerEmail,
   WEB_PORT,
@@ -331,7 +332,14 @@ describe("desktop processes", () => {
       isDesktopProcess("worker", worker.replaceAll("app2", "app"), app),
     ).toBe(true);
   });
-  it("recognises the worker by its entry file, with either slash", () => {
+  it("recognises the worker by its entry file, with either slash or --import loader", () => {
+    expect(
+      isDesktopProcess(
+        "worker",
+        "node --import file:///E:/MellodifAI/app/node_modules/tsx/dist/loader.mjs E:/MellodifAI/app/apps/worker/src/main.ts --stack=desktop",
+        app,
+      ),
+    ).toBe(true);
     expect(
       isDesktopProcess(
         "worker",
@@ -827,7 +835,7 @@ describe("desktop web build", () => {
     expect(source).not.toMatch(/\[\s*next\s*,\s*["']build["']\s*\]/);
 
     const steps = desktopBuildSteps({
-      tsx: "/tsx/cli",
+      tsxLoader: "file:///tsx/dist/loader.mjs",
       webDir: "/app/apps/web",
       next: "/next/bin",
     });
@@ -835,7 +843,8 @@ describe("desktop web build", () => {
       {
         name: "validate-recipes",
         args: [
-          "/tsx/cli",
+          "--import",
+          "file:///tsx/dist/loader.mjs",
           join("/app/apps/web", "scripts", "validate-recipes.ts"),
         ],
       },
@@ -858,13 +867,11 @@ describe("desktop web build", () => {
 
   it("stops before next build when recipe validation fails, and proceeds when valid", async () => {
     const webDir = join(repo, "apps", "web");
-    const tsx = createRequire(join(repo, "ops", "package.json")).resolve(
-      "tsx/cli",
-    );
+    const tsxLoader = tsxLoaderUrl(join(repo, "ops", "package.json"));
     const next = createRequire(join(webDir, "package.json")).resolve(
       "next/dist/bin/next",
     );
-    const steps = desktopBuildSteps({ tsx, webDir, next });
+    const steps = desktopBuildSteps({ tsxLoader, webDir, next });
 
     const base = mkdtempSync(join(tmpdir(), "mdf-desktop-build-"));
     try {

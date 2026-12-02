@@ -247,8 +247,9 @@ function renderDocument(options: {
     `<meta property="og:image" content="${escapeHtml(publicUrl(options.socialImage ?? "/brand/mellodifai-logo.png"))}"/>`,
     '<meta name="twitter:card" content="summary"/>',
     options.extraHead ?? "",
-    // app/favicon.ico on every page: one cached request, off the LCP path.
+    // app/favicon.ico and app/manifest.ts on every page: cached, off the LCP path.
     '<link rel="icon" href="/favicon.ico" sizes="64x64" type="image/x-icon"/>',
+    '<link rel="manifest" href="/manifest.webmanifest"/>',
     `<script>${THEME_INIT_SCRIPT}</script>`,
     `<style>${inlineCss}</style>`,
     `<noscript><link rel="stylesheet" href="${escapeHtml(options.fontsUrl)}"/></noscript>`,

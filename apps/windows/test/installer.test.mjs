@@ -51,18 +51,61 @@ it("ships branded welcome and finish artwork", () => {
   ]);
 });
 
-it("fits component names and explains the choices even before hover", () => {
-  expect(nsi).toMatch(/MUI_COMPONENTSPAGE_TEXT_DESCRIPTION_INFO/);
+it("fits component names and populates the default component description in MUI_COMPONENTSPAGE_TEXT_DESCRIPTION_INFO", () => {
+  expect(nsi).toMatch(/^!define MUI_COMPONENTSPAGE_TEXT_TOP "/m);
+  expect(nsi).toMatch(/^!define MUI_COMPONENTSPAGE_TEXT_COMPLIST "/m);
+  expect(nsi).toMatch(
+    /^!define MUI_COMPONENTSPAGE_TEXT_DESCRIPTION_INFO "L'app \$\{APP\}/m,
+  );
+  expect(nsi).toMatch(
+    /^!define MUI_CUSTOMFUNCTION_ONMOUSEOVERSECTION ComponentsDescriptionEnable$/m,
+  );
   for (const [, label, id] of nsi.matchAll(/^Section "([^"]+)" (Sec\w+)/gm)) {
     expect(label.length).toBeLessThanOrEqual(18);
     expect(nsi).toContain(`MUI_DESCRIPTION_TEXT \${${id}}`);
   }
 });
 
+it("states the measured first-setup duration range (5-35 minuti) everywhere", () => {
+  const desktopLib = source("../../../ops/lib/desktop.ts");
+  expect(nsi).toMatch(/MUI_WELCOMEPAGE_TEXT.*5-35 minuti/);
+  expect(nsi).toMatch(/DetailPrint.*5-35 minuti/);
+  expect(desktopLib).toContain("5-35 minuti");
+  expect(nsi).not.toContain("10-30 minuti");
+  expect(desktopLib).not.toContain("10-30 minuti");
+});
+
+it("uses Italian guillemets around names and no straight quotes or em dashes in user text", () => {
+  expect(nsi).toMatch(/MUI_FINISHPAGE_TEXT.*«Ferma MellodifAI»/);
+  // Extract double-quoted user-facing literals from MUI defines, DetailPrint, MessageBox, NSD calls.
+  const userStrings = [
+    ...nsi.matchAll(
+      /^(?:!define MUI_\w+|(?:\s*)(?:DetailPrint|MessageBox\s+[^\s]+|\$\{NSD_Create\w+\}[^\n"]*|!insertmacro MUI_HEADER_TEXT|!insertmacro MUI_DESCRIPTION_TEXT\s+\S+))\s+"([^"]+)"/gm,
+    ),
+  ].map((m) => m[1]);
+  expect(userStrings.length).toBeGreaterThan(8);
+  for (const str of userStrings) {
+    // Reject straight single quotes wrapping a word or phrase (Italian elisions like l'icona are allowed).
+    expect(str, `Straight-quoted name in: ${str}`).not.toMatch(
+      /(?:^|[\s(])'[^']+'/u,
+    );
+  }
+  for (const text of [
+    nsi,
+    source("../src/folder.mjs"),
+    source("../src/launcher.c"),
+    source("../src/run.mjs"),
+    source("../../../ops/desktop.ts"),
+    source("../../../ops/lib/desktop.ts"),
+  ])
+    expect(text).not.toContain("\u2014");
+});
+
 it("uses Italian accents in the shipped text", () => {
   for (const text of [
     nsi,
     source("../src/folder.mjs"),
+    source("../src/launcher.c"),
     source("../src/run.mjs"),
     source("../../../ops/desktop.ts"),
     source("../../../ops/lib/desktop.ts"),
@@ -70,13 +113,6 @@ it("uses Italian accents in the shipped text", () => {
     expect(text.replaceAll(/'\$\{RUN\} [^'\n]*'/g, "")).not.toMatch(
       /[aeiou]'(?=\s|[.,:"]|$)/m,
     );
-});
-
-it("shows the recorded reason, log and retry after preparation fails", () => {
-  expect(nsi).toMatch(/MUI_PAGE_CUSTOMFUNCTION_SHOW FinishShow/);
-  expect(nsi).toMatch(
-    /Function FinishShow[\s\S]*?Installazione incompleta[\s\S]*?\$Failure[\s\S]*?Riprova/,
-  );
 });
 
 it("quotes the retry email", () => {

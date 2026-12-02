@@ -5,7 +5,12 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { runtimePath, SUPABASE_CLI_VERSION, stackDir } from "../lib/envs.js";
 import { readStackPasswords } from "../lib/roles.js";
 import { realRunner } from "../lib/run.js";
-import { planStackCommand, runStackCommand, writeTestEnv } from "../stack.js";
+import {
+  planStackCommand,
+  runStack,
+  runStackCommand,
+  writeTestEnv,
+} from "../stack.js";
 
 const fixtureBase = runtimePath(
   process.env.RUNNER_TEMP ??
@@ -146,4 +151,37 @@ it("concurrent first reads publish one complete password file", async () => {
       (value) => JSON.stringify(value) === JSON.stringify(passwords[0]),
     ),
   ).toBe(true);
+});
+
+it("routes native runStack log messages to the log callback instead of process.stderr", async () => {
+  const stderr = vi
+    .spyOn(process.stderr, "write")
+    .mockImplementation(() => true);
+  try {
+    const captured: string[] = [];
+    await runStack(
+      "start",
+      "desktop",
+      { runtime: "native", log: (message) => captured.push(message) },
+      async (_cmd, _env, _flags, deps) => {
+        deps.log?.("native stack starting");
+        return undefined;
+      },
+    );
+    expect(captured).toEqual(["native stack starting"]);
+    expect(stderr).not.toHaveBeenCalled();
+
+    await runStack(
+      "start",
+      "desktop",
+      { runtime: "native" },
+      async (_cmd, _env, _flags, deps) => {
+        deps.log?.("fallback stderr message");
+        return undefined;
+      },
+    );
+    expect(stderr).toHaveBeenCalledWith("fallback stderr message\n");
+  } finally {
+    stderr.mockRestore();
+  }
 });
