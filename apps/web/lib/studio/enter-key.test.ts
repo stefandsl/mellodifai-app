@@ -1,28 +1,122 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { readdirSync, readFileSync } from "node:fs";
+import { posix, resolve } from "node:path";
+import ts from "typescript";
 import { expect, it } from "vitest";
 
-// Count handlers, not imports: the remake editor has three independent actions.
-it.each([
-  ["components/studio/create/create-panel.tsx", 1],
-  ["components/studio/create/lyrics-ai.tsx", 1],
-  ["components/studio/create/remake-card.tsx", 3],
-  ["components/studio/editor/clock-field.tsx", 1],
-  ["components/studio/feed/title-editor.tsx", 1],
-  ["components/studio/import/import-dialog.tsx", 1],
-  ["components/studio/playlists/playlist-view.tsx", 1],
-  ["components/studio/search/search-view.tsx", 1],
-  ["components/studio/ui.tsx", 1],
-  ["lib/site/islands/home.ts", 1],
-  ["lib/site/islands/shell.ts", 1],
-] as const)(
-  "%s routes every Enter action through the IME guard",
-  (path, count) => {
-    const source = readFileSync(
-      resolve(import.meta.dirname, "../..", path),
-      "utf8",
+const webRoot = resolve(import.meta.dirname, "../..");
+const excludedDirs = new Set([
+  "node_modules",
+  ".next",
+  "build",
+  "dist",
+  "out",
+  "coverage",
+  "playwright-report",
+  "test-results",
+  "__tests__",
+  "e2e",
+  "test",
+  "tests",
+]);
+
+function* webSources(dir = ""): Generator<string> {
+  for (const entry of readdirSync(resolve(webRoot, dir), {
+    withFileTypes: true,
+  })) {
+    const path = posix.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (
+        !excludedDirs.has(entry.name) &&
+        !entry.name.startsWith(".tmp-site-")
+      ) {
+        yield* webSources(path);
+      }
+    } else if (
+      entry.isFile() &&
+      /\.tsx?$/u.test(path) &&
+      !/\.(test|spec)\.tsx?$/u.test(path)
+    ) {
+      yield path;
+    }
+  }
+}
+
+function isRawEnter(field: ts.Expression, value: ts.Expression): boolean {
+  const name = ts.isPropertyAccessExpression(field) ? field.name : field;
+  if (!ts.isIdentifier(name)) return false;
+  if (name.text === "key" || name.text === "code") {
+    return (
+      ts.isStringLiteralLike(value) &&
+      (value.text === "Enter" || value.text === "NumpadEnter")
     );
-    expect(source.match(/\bconsumeSubmitEnter\(/gu) ?? []).toHaveLength(count);
-    expect(source).not.toMatch(/["']Enter["']/u);
-  },
-);
+  }
+  return (
+    (name.text === "keyCode" || name.text === "which") &&
+    ts.isNumericLiteral(value) &&
+    value.text === "13"
+  );
+}
+
+const comparisons = new Set<ts.SyntaxKind>([
+  ts.SyntaxKind.EqualsEqualsToken,
+  ts.SyntaxKind.EqualsEqualsEqualsToken,
+  ts.SyntaxKind.ExclamationEqualsToken,
+  ts.SyntaxKind.ExclamationEqualsEqualsToken,
+]);
+
+function rawEnterLines(path: string, source: string): number[] {
+  const lines: number[] = [];
+  if (!/["'`](?:Numpad)?Enter["'`]|\b(?:keyCode|which)\b/u.test(source))
+    return lines;
+  const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest);
+  function visit(node: ts.Node) {
+    if (
+      ts.isBinaryExpression(node) &&
+      comparisons.has(node.operatorToken.kind) &&
+      (isRawEnter(node.left, node.right) || isRawEnter(node.right, node.left))
+    ) {
+      lines.push(
+        file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1,
+      );
+    }
+    if (ts.isSwitchStatement(node)) {
+      for (const clause of node.caseBlock.clauses) {
+        if (
+          ts.isCaseClause(clause) &&
+          isRawEnter(node.expression, clause.expression)
+        ) {
+          lines.push(
+            file.getLineAndCharacterOfPosition(clause.getStart(file)).line + 1,
+          );
+        }
+      }
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(file);
+  return lines;
+}
+
+it.each([
+  'e.key === "Enter"',
+  '"Enter" == event.key',
+  'code !== "Enter"',
+  'event.code === "NumpadEnter"',
+  "e.keyCode === 13",
+  'switch (e.key) { case "Enter": break; }',
+  'const { key } = e; if (key === "Enter") submit();',
+])("detects raw Enter handling in %s", (source) => {
+  expect(rawEnterLines("handler.ts", source)).toEqual([1]);
+});
+
+it("routes web Enter actions through consumeSubmitEnter", () => {
+  const violations: string[] = [];
+  for (const path of webSources()) {
+    // The IME guard itself must identify Enter.
+    if (path === "lib/studio/enter-key.ts") continue;
+    const source = readFileSync(resolve(webRoot, path), "utf8");
+    for (const line of rawEnterLines(path, source))
+      violations.push(`${path}:${line}`);
+  }
+  expect(violations).toEqual([]);
+});
