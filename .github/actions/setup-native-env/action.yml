@@ -64,6 +64,18 @@ runs:
       shell: pwsh
       run: pnpm install --frozen-lockfile
 
+    - name: Compute native build cache key
+      id: native-built-key
+      shell: pwsh
+      env:
+        NATIVE_BUILD_KEY: >-
+          native-built-win32-x64-${{ hashFiles(
+          'ops/lib/native/**', 'ops/native/**', 'ops/lib/auth-origins.ts',
+          'ops/lib/envs.ts', 'ops/lib/private-file.ts', 'ops/lib/run.ts',
+          'ops/lib/runtime.ts', 'ops/stack.ts', 'ops/package.json',
+          'package.json', 'pnpm-lock.yaml', '.github/actions/setup-native-env/action.yml') }}
+      run: '"key=$env:NATIVE_BUILD_KEY" >> $env:GITHUB_OUTPUT'
+
     - name: Cache built native artifacts (prepare)
       if: inputs.mode == 'prepare'
       id: native-built-prepare
@@ -79,7 +91,7 @@ runs:
           ${{ env.MELLODIFAI_ROOT }}/cache/native/storage
           ${{ env.MELLODIFAI_ROOT }}/cache/native/downloads/auth-*.zip
           ${{ env.MELLODIFAI_ROOT }}/cache/native/downloads/storage-*.zip
-        key: native-built-win32-x64-${{ hashFiles('ops/lib/native/**', 'ops/native/**', 'ops/lib/envs.ts', 'ops/lib/runtime.ts', 'ops/stack.ts') }}
+        key: ${{ steps.native-built-key.outputs.key }}
 
     - name: Restore built native artifacts
       if: inputs.mode != 'prepare'
@@ -96,7 +108,7 @@ runs:
           ${{ env.MELLODIFAI_ROOT }}/cache/native/storage
           ${{ env.MELLODIFAI_ROOT }}/cache/native/downloads/auth-*.zip
           ${{ env.MELLODIFAI_ROOT }}/cache/native/downloads/storage-*.zip
-        key: native-built-win32-x64-${{ hashFiles('ops/lib/native/**', 'ops/native/**', 'ops/lib/envs.ts', 'ops/lib/runtime.ts', 'ops/stack.ts') }}
+        key: ${{ steps.native-built-key.outputs.key }}
 
     - name: Cache pinned native downloads on build miss (prepare)
       if: inputs.mode == 'prepare' && steps.native-built-prepare.outputs.cache-hit != 'true'
