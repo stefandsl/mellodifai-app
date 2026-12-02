@@ -31,7 +31,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(realRunner).mockResolvedValue({
     code: 0,
-    stdout: "12345 creation-time",
+    stdout: "creation-time",
     stderr: "",
   });
   vi.mocked(realRunner).mockResolvedValueOnce({
@@ -202,7 +202,7 @@ it("does not kill a reused supervisor PID after readiness fails", async () => {
   vi.mocked(readFileSync).mockImplementation(() => {
     vi.mocked(realRunner).mockResolvedValue({
       code: 0,
-      stdout: "12345 different-creation-time",
+      stdout: "different-creation-time",
       stderr: "",
     });
     throw new Error("readiness failed");

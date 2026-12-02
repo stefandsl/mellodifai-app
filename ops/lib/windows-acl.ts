@@ -14,14 +14,14 @@ export async function secureWindowsOwnerOnly(
   const ioType = directory ? "System.IO.Directory" : "System.IO.File";
   const inherit = directory ? "ContainerInherit,ObjectInherit" : "None";
   const script =
-    `$ErrorActionPreference='Stop'; $PSModuleAutoLoadingPreference='None'; ` +
+    `$ErrorActionPreference='Stop'; ` +
     `$user=[Security.Principal.WindowsIdentity]::GetCurrent().User; ` +
-    `$sec=[${secType}]::new(); ` +
+    `$sec=New-Object ${secType}; ` +
     // A standard account owns a newly created file but can lack WRITE_OWNER.
     `$current=[${ioType}]::GetAccessControl($env:MDF_PRIVATE_PATH).GetOwner([Security.Principal.SecurityIdentifier]); ` +
     `if ($current -ne $user) { $sec.SetOwner($user) }; ` +
     `$sec.SetAccessRuleProtection($true,$false); ` +
-    `$sec.SetAccessRule([System.Security.AccessControl.FileSystemAccessRule]::new($user,'FullControl','${inherit}','None','Allow')); ` +
+    `$sec.SetAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($user,'FullControl','${inherit}','None','Allow'))); ` +
     `[${ioType}]::SetAccessControl($env:MDF_PRIVATE_PATH,$sec)`;
   const result = await realRunner(
     "powershell.exe",

@@ -19,19 +19,28 @@ it.skipIf(process.platform !== "win32")(
     const root = mkdtempSync(join(testTempBase(), "native-host-test-"));
     vi.stubEnv("MELLODIFAI_ROOT", root);
     vi.stubEnv("MELLODIFAI_RUNTIME", "native");
+    const ready = join(root, "host-observed");
     const witness = join(root, "attempts.txt");
     const entry = join(root, "crash.cjs");
     const stateFile = join(root, "logs/worker.pid.json");
     mkdirSync(join(root, "logs"));
     mkdirSync(join(root, "config"));
     writeFileSync(join(root, "config/worker.env"), "WORKER_FAKE=1\n");
-    // The child crashes 100 ms after start, sooner than a WMI query answers under load: the
-    // host must read what it needs before the child runs, or it dies with its child.
     writeFileSync(
       entry,
       `process.loadEnvFile(process.env.WORKER_ENV_FILES);
        if (process.env.WORKER_FAKE !== '1') process.exit(8);
-       require('node:fs').appendFileSync(${JSON.stringify(witness)}, Date.now() + '\\n'); setTimeout(() => process.exit(7), ${lifeMs});`,
+       const fs = require('node:fs');
+       const witness = ${JSON.stringify(witness)};
+       fs.appendFileSync(witness, Date.now() + '\\n');
+       const finalLaunch = fs.readFileSync(witness, 'utf8').trim().split('\\n').length === 6;
+       // The first five crashes run immediately. Keep the host observable until
+       // the parent has read its PID, even if Windows process inspection is slow.
+       const crash = () => {
+         if (finalLaunch && !fs.existsSync(${JSON.stringify(ready)})) return setTimeout(crash, 25);
+         process.exit(7);
+       };
+       setTimeout(crash, ${lifeMs});`,
     );
     try {
       await launchHostedService({
@@ -45,6 +54,7 @@ it.skipIf(process.platform !== "win32")(
       });
       const state = readFileSync(stateFile, "utf8").replace(/^\uFEFF/, "");
       const host = JSON.parse(state).supervisorPid as number;
+      writeFileSync(ready, "");
       // Wait for the host itself to end, so a crashed host fails at once instead of after a
       // guessed budget. The budget only guards against a hung host.
       expect(await waitFor(async () => !alive(host), 120_000, 200)).toBe(true);

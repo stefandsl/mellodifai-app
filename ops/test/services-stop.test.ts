@@ -23,12 +23,11 @@ const windows = it.skipIf(process.platform !== "win32");
 
 /** Replies of the process inspection and of taskkill, in call order. */
 function processReplies(identities: string[], taskkillCodes: number[]) {
-  vi.mocked(realRunner).mockImplementation(async (cmd) => {
-    if (cmd === "taskkill.exe")
-      return { code: taskkillCodes.shift() ?? 0, stdout: "", stderr: "" };
-    const time = identities.shift();
-    return { code: 0, stdout: time ? `4242 ${time}\r\n` : "", stderr: "" };
-  });
+  vi.mocked(realRunner).mockImplementation(async (cmd) =>
+    cmd === "taskkill.exe"
+      ? { code: taskkillCodes.shift() ?? 0, stdout: "", stderr: "" }
+      : { code: 0, stdout: `${identities.shift() ?? ""}\r\n`, stderr: "" },
+  );
 }
 const taskkills = () =>
   vi.mocked(realRunner).mock.calls.filter(([cmd]) => cmd === "taskkill.exe");

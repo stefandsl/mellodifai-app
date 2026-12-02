@@ -120,7 +120,6 @@ export function writeState(
   const temp = `${path}.${randomUUID()}.tmp`;
   writeFileSync(temp, JSON.stringify(state, null, 2));
   try {
-    const deadline = performance.now() + 1000;
     for (let attempt = 0; ; attempt++) {
       try {
         renameSync(temp, path);
@@ -135,20 +134,14 @@ export function writeState(
         if (
           process.platform !== "win32" ||
           !["EPERM", "EACCES", "EBUSY"].includes(code ?? "") ||
-          attempt >= 20 ||
-          performance.now() >= deadline
+          attempt >= 20
         )
           throw error;
         if (!attempt)
           log(
-            `state: Windows sharing conflict (${code}); retrying publication for at most 1000ms`,
+            `state: Windows sharing conflict (${code}); retrying publication up to 20 times`,
           );
-        Atomics.wait(
-          new Int32Array(new SharedArrayBuffer(4)),
-          0,
-          0,
-          Math.min(50, deadline - performance.now()),
-        );
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
       }
     }
   } finally {

@@ -1,9 +1,13 @@
+import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { configDefaults, defineConfig } from "vitest/config";
 import { testTempBase } from "./test/temp-base.js";
 
+const cacheDir = mkdtempSync(join(testTempBase(), "ops-vitest-"));
+process.once("exit", () => rmSync(cacheDir, { recursive: true, force: true }));
+
 export default defineConfig({
-  cacheDir: join(testTempBase(), "cache/ops-vitest"),
+  cacheDir,
   test: {
     // Reuse a Windows process for multiple files, with a fresh VM per file.
     // Separate process handle tables keep concurrent native helpers isolated.
