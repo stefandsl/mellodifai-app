@@ -341,7 +341,7 @@ it("keys IPv6 clients by /64 prefix for both sends and code verification", async
       "x-forwarded-for": `2001:db8:abcd:12:cafe::${i.toString(16)}`,
     });
     const res = await verifyEmailCode(owner, "000000", "/library");
-    if (res.code === "rate_limited") blockedCodes += 1;
+    if (!res.ok && res.code === "rate_limited") blockedCodes += 1;
   }
   expect(blockedCodes).toBe(3);
   expect(mock.verify).toHaveBeenCalledTimes(5);
@@ -550,8 +550,12 @@ it("reserves code verification attempts before verifyOtp so 10 concurrent guesse
 
   const results = await Promise.all(pending);
   expect(mock.verify).toHaveBeenCalledTimes(5);
-  expect(results.filter((res) => res.code === "unauthorized")).toHaveLength(5);
-  expect(results.filter((res) => res.code === "rate_limited")).toHaveLength(5);
+  expect(
+    results.filter((res) => !res.ok && res.code === "unauthorized"),
+  ).toHaveLength(5);
+  expect(
+    results.filter((res) => !res.ok && res.code === "rate_limited"),
+  ).toHaveLength(5);
 });
 
 it("invalidates the active code after 10 failures across all IPs without blocking new sends", async () => {
