@@ -9,12 +9,28 @@ from pathlib import Path
 import subprocess
 import sys
 import time
+import winreg
 
 user32 = ctypes.windll.user32
 user32.SetProcessDPIAware()
+user32.SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+user32.SendMessageW.restype = ctypes.c_ssize_t
+user32.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+user32.GetClassNameW.restype = ctypes.c_int
 
 BM_GETCHECK = 0x00F0
 BST_CHECKED = 1
+WM_KEYDOWN = 0x0100
+WM_KEYUP = 0x0101
+WM_CHAR = 0x0102
+VK_SPACE = 0x20
+TVM_GETNEXTITEM = 0x110A
+TVM_SELECTITEM = 0x110B
+TVM_GETITEMSTATE = 0x1127
+TVGN_ROOT = 0
+TVGN_NEXT = 1
+TVGN_CARET = 9
+TVIS_STATEIMAGEMASK = 0xF000
 
 
 def windows(pid, parent=None):
@@ -39,6 +55,21 @@ def label(hwnd):
     result = ctypes.create_unicode_buffer(2048)
     user32.GetWindowTextW(hwnd, result, len(result))
     return result.value
+
+
+def class_name(hwnd):
+    result = ctypes.create_unicode_buffer(256)
+    user32.GetClassNameW(hwnd, result, len(result))
+    return result.value
+
+
+def read_reg_value(subkey, name):
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, subkey, 0, winreg.KEY_READ) as key:
+            val, _ = winreg.QueryValueEx(key, name)
+            return val
+    except FileNotFoundError:
+        return None
 
 
 def wait_for(check, seconds=60, interval=0.25):
@@ -77,6 +108,25 @@ fs.statfsSync = function(path, ...args) {{
 }};
 require('node:module').syncBuiltinESMExports();
 """, encoding="utf-8")
+    # Seed a legacy StartupLink shortcut (simulating an older node.exe install) so clearing
+    # "Avvio automatico" on the Components page proves it is removed on update/reinstall.
+    app_key = r"Software\MellodifAI"
+    prev_startup_link = read_reg_value(app_key, "StartupLink")
+    startup_dir = (
+        Path(os.environ["APPDATA"])
+        / "Microsoft"
+        / "Windows"
+        / "Start Menu"
+        / "Programs"
+        / "Startup"
+    )
+    startup_dir.mkdir(parents=True, exist_ok=True)
+    legacy_startup_name = "MellodifAI-legacy-m2.lnk"
+    legacy_startup_path = startup_dir / legacy_startup_name
+    legacy_startup_path.write_bytes(b"legacy-node-shortcut")
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, app_key) as key:
+        winreg.SetValueEx(key, "StartupLink", 0, winreg.REG_SZ, legacy_startup_name)
+
     env = dict(os.environ, NODE_OPTIONS=f'--require "{preload.as_posix()}"')
     proc = subprocess.Popen([exe, "/EMAIL=tester@example.com", f"/D={target}"], env=env)
     uninst_proc = None
@@ -135,6 +185,26 @@ require('node:module').syncBuiltinESMExports();
         if user32.IsWindowEnabled(desc_handle) == 0:
             raise AssertionError("Expected component description text box to be enabled on entry")
         capture("components")
+        # Clear "Avvio automatico" (3rd component) to verify legacy StartupLink removal (M2).
+        tree = next((h for h in comp_handles if class_name(h) == "SysTreeView32"), None)
+        if tree is None:
+            raise AssertionError("Expected SysTreeView32 on Components page")
+        item0 = user32.SendMessageW(tree, TVM_GETNEXTITEM, TVGN_ROOT, 0)
+        item1 = user32.SendMessageW(tree, TVM_GETNEXTITEM, TVGN_NEXT, item0)
+        item2 = user32.SendMessageW(tree, TVM_GETNEXTITEM, TVGN_NEXT, item1)
+        if not item2:
+            raise AssertionError("Expected 3 component items in SysTreeView32")
+        if (user32.SendMessageW(tree, TVM_GETITEMSTATE, item2, TVIS_STATEIMAGEMASK) >> 12) != 2:
+            raise AssertionError('Expected "Avvio automatico" to be checked initially')
+        user32.SendMessageW(tree, TVM_SELECTITEM, TVGN_CARET, item2)
+        user32.SendMessageW(tree, WM_KEYDOWN, VK_SPACE, 0x00390001)
+        user32.SendMessageW(tree, WM_CHAR, VK_SPACE, 0x00390001)
+        user32.SendMessageW(tree, WM_KEYUP, VK_SPACE, 0xC0390001)
+        wait_for(
+            lambda: (user32.SendMessageW(tree, TVM_GETITEMSTATE, item2, TVIS_STATEIMAGEMASK) >> 12) == 1,
+            seconds=10,
+            interval=0.05,
+        )
         advance()
         wait_for(lambda: "Installazione incompleta" in controls(), 480)
         text = "\n".join(controls())
@@ -146,6 +216,12 @@ require('node:module').syncBuiltinESMExports();
         advance()
         if proc.wait(timeout=20) != 2:
             raise AssertionError("Failed graphical installation must return code 2")
+        if legacy_startup_path.exists():
+            raise AssertionError(
+                f'Clearing "Avvio automatico" left legacy startup shortcut behind: {legacy_startup_path}'
+            )
+        if read_reg_value(app_key, "StartupLink") is not None:
+            raise AssertionError('Clearing "Avvio automatico" left StartupLink registry value behind')
 
         # Drive the graphical uninstaller without /S and verify "Mantieni i dati" is selected
         # by default and preserves the data directory.
@@ -178,7 +254,7 @@ require('node:module').syncBuiltinESMExports();
 
         wait_for(
             lambda: (
-                any("Completato" in text for text in controls(uninst_proc.pid, uninst_dialog))
+                any("Disinstallazione completata" in text for text in controls(uninst_proc.pid, uninst_dialog))
                 and user32.IsWindowEnabled(user32.GetDlgItem(uninst_dialog, 1)) != 0
             ),
             seconds=120,
@@ -201,6 +277,11 @@ require('node:module').syncBuiltinESMExports();
             preload.unlink()
         if delay_marker.exists():
             delay_marker.unlink()
+        if legacy_startup_path.exists():
+            legacy_startup_path.unlink()
+        if prev_startup_link is not None:
+            with winreg.CreateKey(winreg.HKEY_CURRENT_USER, app_key) as key:
+                winreg.SetValueEx(key, "StartupLink", 0, winreg.REG_SZ, prev_startup_link)
 
 
 if __name__ == "__main__":

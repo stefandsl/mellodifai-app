@@ -1,4 +1,4 @@
-// Compiles the GUI-subsystem launcher (MellodifAI.exe) with MSVC from VS 2022.
+// Compiles the GUI-subsystem launcher (MellodifAI.exe) with MSVC (/MT static CRT).
 import { execFileSync, spawnSync } from "node:child_process";
 import {
   existsSync,
@@ -16,16 +16,19 @@ const here = dirname(fileURLToPath(import.meta.url));
 export const LAUNCHER_SOURCE = join(here, "launcher.c");
 export const IMAGE_SUBSYSTEM_WINDOWS_GUI = 2;
 
-/** Returns the Visual Studio 2022 installation folder containing x64 VC tools. */
-export function findVs2022(env = process.env) {
-  const vswhere = join(
+function vswherePath(env) {
+  return join(
     env["ProgramFiles(x86)"] ?? "C:\\Program Files (x86)",
     "Microsoft Visual Studio",
     "Installer",
     "vswhere.exe",
   );
-  const folder = execFileSync(
-    vswhere,
+}
+
+/** Returns the Visual Studio 2022 installation folder containing x64 VC tools (for the licensed VC143 release CRT). */
+export function findVs2022(env = process.env, exec = execFileSync) {
+  const folder = exec(
+    vswherePath(env),
     [
       "-latest",
       "-products",
@@ -47,6 +50,65 @@ export function findVs2022(env = process.env) {
   return folder;
 }
 
+/**
+ * Returns any Visual Studio or Build Tools installation folder with x64 VC tools
+ * (any major version, since the launcher links statically with /MT).
+ */
+export function findMsvc(
+  env = process.env,
+  exec = execFileSync,
+  exists = existsSync,
+) {
+  const vswhere = vswherePath(env);
+  const queries = [
+    [
+      "-products",
+      "*",
+      "-requires",
+      "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
+      "-sort",
+      "-property",
+      "installationPath",
+    ],
+    [
+      "-products",
+      "*",
+      "-prerelease",
+      "-requires",
+      "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
+      "-sort",
+      "-property",
+      "installationPath",
+    ],
+  ];
+  for (const args of queries) {
+    let raw = "";
+    try {
+      raw = exec(vswhere, args, { encoding: "utf8", windowsHide: true });
+    } catch {
+      continue;
+    }
+    for (const line of raw.split(/\r?\n/)) {
+      const candidate = line.trim();
+      if (
+        candidate &&
+        exists(join(candidate, "VC", "Auxiliary", "Build", "vcvars64.bat"))
+      ) {
+        return candidate;
+      }
+    }
+  }
+  if (
+    env.VSINSTALLDIR &&
+    exists(join(env.VSINSTALLDIR, "VC", "Auxiliary", "Build", "vcvars64.bat"))
+  ) {
+    return env.VSINSTALLDIR;
+  }
+  throw new Error(
+    "The launcher build requires Visual Studio or Build Tools with x64 VC tools.",
+  );
+}
+
 /** Reads the PE OptionalHeader.Subsystem value from an executable buffer. */
 export function peSubsystem(buffer) {
   if (buffer.length < 64 || buffer.toString("ascii", 0, 2) !== "MZ") {
@@ -66,7 +128,7 @@ export function peSubsystem(buffer) {
  */
 export function buildLauncher(
   outExe,
-  { iconPath, vsFolder = findVs2022(), tempBase = tmpdir() } = {},
+  { iconPath, vsFolder = findMsvc(), tempBase = tmpdir() } = {},
 ) {
   const vcvars = join(vsFolder, "VC", "Auxiliary", "Build", "vcvars64.bat");
   if (!existsSync(vcvars)) {
@@ -88,7 +150,7 @@ export function buildLauncher(
       resArg = ` "${resPath}"`;
     }
     steps.push(
-      `cl /nologo /O2 /W4 /WX /MT /utf-8 /DUNICODE /D_UNICODE "${LAUNCHER_SOURCE}"${resArg} /Fe:"${absOut}" /link /SUBSYSTEM:WINDOWS /ENTRY:wWinMainCRTStartup user32.lib shell32.lib`,
+      `cl /nologo /O2 /W4 /WX /MT /utf-8 /DUNICODE /D_UNICODE "${LAUNCHER_SOURCE}"${resArg} /Fe:"${absOut}" /link /SUBSYSTEM:WINDOWS /ENTRY:wWinMainCRTStartup user32.lib gdi32.lib shell32.lib`,
     );
     const batPath = join(work, "build.cmd");
     writeFileSync(

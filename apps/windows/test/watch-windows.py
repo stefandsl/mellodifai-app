@@ -21,6 +21,16 @@ PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 INVALID_HANDLE_VALUE = ctypes.c_void_p(-1).value
 CONSOLE_HOSTS = frozenset({"conhost.exe", "openconsole.exe", "windowsterminal.exe"})
 SHELL_HOSTS = frozenset({"powershell.exe", "pwsh.exe", "cmd.exe"})
+ALLOWED_LAUNCHER_CLASSES = frozenset(
+    {
+        "MellodifAIStatusWindow",
+        "UAC_InputIndicatorOverlayWnd",
+        "UAC Input Indicator",
+        "MSCTFIME UI",
+        "IME",
+        "CiceroUIWndFrame",
+    }
+)
 
 
 class PROCESSENTRY32W(ctypes.Structure):
@@ -149,6 +159,7 @@ def visible_top_windows():
 def classify_windows(windows, procs, path_lookup, target, now=None):
     target_norm = os.path.abspath(target).rstrip("\\/").lower()
     target_prefix = target_norm + "\\"
+    launcher_image = target_prefix + "mellodifai.exe"
 
     openconsole_under_target = []
     for pid, (_, name) in procs.items():
@@ -167,6 +178,11 @@ def classify_windows(windows, procs, path_lookup, target, now=None):
         client = None
 
         if image.startswith(target_prefix):
+            # Allow only the GUI launcher's own non-console Italian status card (and Windows'
+            # own IME/InputIndicator helper overlays attached to it); any console window,
+            # dialog or other binary under the install still fails.
+            if image == launcher_image and cls in ALLOWED_LAUNCHER_CLASSES:
+                continue
             reason = "installed-process"
             client = image
         elif name in CONSOLE_HOSTS:
@@ -223,7 +239,26 @@ def scan_once(target):
 def write_status(path, status):
     tmp = path.with_suffix(path.suffix + ".tmp")
     tmp.write_text(json.dumps(status), encoding="utf-8")
-    os.replace(tmp, path)
+    for attempt in range(5):
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            if attempt == 4:
+                raise
+            time.sleep(0.02)
+
+
+def parse_iso(value):
+    if not value or not isinstance(value, str):
+        return None
+    try:
+        dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt
+    except ValueError:
+        return None
 
 
 def cmd_probe(args):
@@ -243,40 +278,63 @@ def cmd_watch(args):
     out.write_text("", encoding="utf-8")
 
     started_at = datetime.now(timezone.utc).isoformat()
+    last_poll_at = started_at
     seen = set()
     polls = 0
     total_hits = 0
+    errors = []
     interval = max(0.05, args.interval_ms / 1000.0)
 
+    def save_status(stopped_cleanly=False, stopped_at=None):
+        payload = {
+            "pid": os.getpid(),
+            "target": os.path.abspath(args.target),
+            "polls": polls,
+            "hits": total_hits,
+            "errors": errors,
+            "errorCount": len(errors),
+            "startedAt": started_at,
+            "lastPollAt": last_poll_at,
+            "stoppedCleanly": stopped_cleanly,
+        }
+        if stopped_at is not None:
+            payload["stoppedAt"] = stopped_at
+        write_status(status_file, payload)
+
     def poll():
-        nonlocal polls, total_hits
+        nonlocal polls, total_hits, last_poll_at
         polls += 1
-        hits = scan_once(args.target)
-        for hit in hits:
-            key = (hit["pid"], hit["hwnd"], hit["reason"], hit["title"])
-            if key in seen:
-                continue
-            seen.add(key)
-            total_hits += 1
-            with out.open("a", encoding="utf-8") as fh:
-                fh.write(json.dumps(hit, ensure_ascii=False) + "\n")
-        write_status(
-            status_file,
-            {
-                "pid": os.getpid(),
-                "target": os.path.abspath(args.target),
-                "polls": polls,
-                "hits": total_hits,
-                "startedAt": started_at,
-                "lastPollAt": datetime.now(timezone.utc).isoformat(),
-            },
-        )
+        try:
+            hits = scan_once(args.target)
+            for hit in hits:
+                key = (hit["pid"], hit["hwnd"], hit["reason"], hit["title"])
+                if key in seen:
+                    continue
+                seen.add(key)
+                total_hits += 1
+                with out.open("a", encoding="utf-8") as fh:
+                    fh.write(json.dumps(hit, ensure_ascii=False) + "\n")
+        except Exception as exc:
+            if len(errors) < 50:
+                errors.append(
+                    {
+                        "at": datetime.now(timezone.utc).isoformat(),
+                        "poll": polls,
+                        "error": f"{type(exc).__name__}: {exc}",
+                    }
+                )
+        last_poll_at = datetime.now(timezone.utc).isoformat()
+        save_status(stopped_cleanly=False)
 
     poll()
     while not stop_file.exists():
         time.sleep(interval)
         poll()
-    return 0
+    save_status(
+        stopped_cleanly=True,
+        stopped_at=datetime.now(timezone.utc).isoformat(),
+    )
+    return 1 if errors else 0
 
 
 def read_hits(out_path):
@@ -293,6 +351,22 @@ def cmd_assert(args, expect_hits):
         print(f"Window poller status file missing: {status_path}", file=sys.stderr)
         return 1
     status = json.loads(status_path.read_text(encoding="utf-8"))
+    errors = status.get("errors") or []
+    error_count = int(status.get("errorCount", len(errors)))
+    if error_count > 0 or errors:
+        print(
+            f"Window poller recorded {max(error_count, len(errors))} poll error(s):",
+            file=sys.stderr,
+        )
+        for err in errors:
+            print(f"  - {json.dumps(err, ensure_ascii=False)}", file=sys.stderr)
+        return 1
+    if args.require_clean_stop and status.get("stoppedCleanly") is not True:
+        print(
+            "Window poller did not stop cleanly (possible premature exit or crash)",
+            file=sys.stderr,
+        )
+        return 1
     polls = int(status.get("polls", 0))
     if polls < args.min_polls:
         print(
@@ -300,6 +374,32 @@ def cmd_assert(args, expect_hits):
             file=sys.stderr,
         )
         return 1
+    if args.max_stale_seconds is not None:
+        last_poll = parse_iso(status.get("lastPollAt"))
+        if last_poll is None:
+            print(
+                "Window poller status is missing a valid lastPollAt timestamp",
+                file=sys.stderr,
+            )
+            return 1
+        ref_time = (
+            parse_iso(args.stop_requested_at)
+            if args.stop_requested_at
+            else (parse_iso(status.get("stoppedAt")) or datetime.now(timezone.utc))
+        )
+        if ref_time is None:
+            print(
+                f"Invalid --stop-requested-at timestamp: {args.stop_requested_at}",
+                file=sys.stderr,
+            )
+            return 1
+        stale = (ref_time - last_poll).total_seconds()
+        if stale > args.max_stale_seconds:
+            print(
+                f"Window poller heartbeat is stale: last poll was {stale:.2f}s before stop (max {args.max_stale_seconds}s)",
+                file=sys.stderr,
+            )
+            return 1
     hits = read_hits(args.out)
     if expect_hits:
         if not hits:
@@ -345,6 +445,9 @@ def main(argv=None):
         p_check.add_argument("--out", required=True)
         p_check.add_argument("--status-file", required=True)
         p_check.add_argument("--min-polls", type=int, default=1)
+        p_check.add_argument("--max-stale-seconds", type=float, default=None)
+        p_check.add_argument("--stop-requested-at", default=None)
+        p_check.add_argument("--require-clean-stop", action="store_true")
 
     args = parser.parse_args(argv)
     if args.mode == "probe":

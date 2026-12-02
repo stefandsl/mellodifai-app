@@ -5,6 +5,7 @@ Unicode true
 !include "MUI2.nsh"
 !include "FileFunc.nsh"
 !include "LogicLib.nsh"
+!include "Sections.nsh"
 !include "nsDialogs.nsh"
 
 !ifndef VERSION
@@ -382,6 +383,26 @@ Section "Avvio automatico" SecAutostart
   SetShellVarContext current
   !insertmacro OwnLink "$SMSTARTUP" "StartupLink"
   CreateShortcut "$SMSTARTUP\$3" ${LAUNCHER} 'autostart' "$INSTDIR\mellodifai.ico" 0 SW_SHOWNORMAL "" "Accende MellodifAI all'accesso"
+SectionEnd
+
+; If the owner cleared Desktop or Startup on an update, remove the recorded shortcut so an
+; older node.exe link cannot survive and open a console later.
+Section -CleanClearedShortcuts
+  SetShellVarContext current
+  ${IfNot} ${SectionIsSelected} ${SecDesktop}
+    ReadRegStr $3 HKCU "${APP_KEY}" "DesktopLink"
+    ${If} $3 != ""
+      Delete "$DESKTOP\$3"
+      DeleteRegValue HKCU "${APP_KEY}" "DesktopLink"
+    ${EndIf}
+  ${EndIf}
+  ${IfNot} ${SectionIsSelected} ${SecAutostart}
+    ReadRegStr $3 HKCU "${APP_KEY}" "StartupLink"
+    ${If} $3 != ""
+      Delete "$SMSTARTUP\$3"
+      DeleteRegValue HKCU "${APP_KEY}" "StartupLink"
+    ${EndIf}
+  ${EndIf}
 SectionEnd
 
 !define MUI_CUSTOMFUNCTION_ONMOUSEOVERSECTION ComponentsDescriptionEnable

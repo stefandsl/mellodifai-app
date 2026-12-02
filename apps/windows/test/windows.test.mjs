@@ -6,6 +6,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -17,6 +18,7 @@ import { findMakensis, fontsSource, versionName } from "../src/build.mjs";
 import { decodePng, ICON_SIZES, pngToIco, resize } from "../src/icon.mjs";
 import {
   buildLauncher,
+  findMsvc,
   IMAGE_SUBSYSTEM_WINDOWS_GUI,
   peSubsystem,
 } from "../src/launcher.mjs";
@@ -428,13 +430,48 @@ describe("shortcut shim", () => {
 });
 
 describe("GUI launcher and visible-window poller", () => {
-  it("builds MellodifAI.exe as a GUI-subsystem launcher with no console window, keeping logs and exit codes", () => {
+  it("findMsvc accepts any Visual Studio / Build Tools version with x64 VC tools (not only VS 2022)", () => {
+    const calls = [];
+    const vs18 = "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise";
+    const brokenVs =
+      "C:\\Program Files\\Microsoft Visual Studio\\19\\Incomplete";
+    const found = findMsvc(
+      { "ProgramFiles(x86)": "C:\\Program Files (x86)" },
+      (_bin, args) => {
+        calls.push(args);
+        if (args.includes("-version")) return "";
+        return `${brokenVs}\r\n${vs18}\r\n`;
+      },
+      (p) => p === join(vs18, "VC", "Auxiliary", "Build", "vcvars64.bat"),
+    );
+    expect(found).toBe(vs18);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).not.toContain("-version");
+    expect(calls[0]).toContain(
+      "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
+    );
+
+    const prereleaseVs =
+      "C:\\Program Files\\Microsoft Visual Studio\\18\\Preview";
+    const foundPrerelease = findMsvc(
+      {},
+      (_bin, args) => (args.includes("-prerelease") ? `${prereleaseVs}\n` : ""),
+      (p) =>
+        p === join(prereleaseVs, "VC", "Auxiliary", "Build", "vcvars64.bat"),
+    );
+    expect(foundPrerelease).toBe(prereleaseVs);
+  });
+
+  it("builds MellodifAI.exe as a GUI-subsystem launcher with no console, Italian status feedback, stop confirmation and log rotation", () => {
     const install = mkdtempSync(join(tmpdir(), "mdf-gui-launcher-"));
     const launcherExe = join(install, "MellodifAI.exe");
     const nodeDir = join(install, "node");
     const srcDir = join(install, "app", "apps", "windows", "src");
     mkdirSync(nodeDir, { recursive: true });
     mkdirSync(srcDir, { recursive: true });
+    const watchScript = fileURLToPath(
+      new URL("./watch-windows.py", import.meta.url),
+    );
     try {
       buildLauncher(launcherExe, { tempBase: tmpdir() });
       expect(peSubsystem(readFileSync(launcherExe))).toBe(
@@ -456,31 +493,172 @@ describe("GUI launcher and visible-window poller", () => {
         join(srcDir, "run.mjs"),
         [
           "import { execFileSync } from 'node:child_process';",
+          "import { existsSync } from 'node:fs';",
           "const hwnd = execFileSync('python', ['-B', '-c', 'import ctypes; print(ctypes.windll.kernel32.GetConsoleWindow())'], { encoding: 'utf8' }).trim();",
           "console.log('ARGS=' + process.argv.slice(2).join(' ') + ' HWND=' + hwnd + ' TTY=' + Boolean(process.stdin.isTTY));",
           "console.error('launcher-stderr-line');",
+          "const waitIdx = process.argv.indexOf('--wait-file');",
+          "if (waitIdx >= 0 && process.argv[waitIdx + 1]) {",
+          "  const sentinel = process.argv[waitIdx + 1];",
+          "  const end = Date.now() + 10000;",
+          "  while (!existsSync(sentinel) && Date.now() < end) {",
+          "    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);",
+          "  }",
+          "}",
           "if (process.argv.includes('--fail')) process.exitCode = 42;",
         ].join("\n"),
         "utf8",
       );
 
-      const ok = spawnSync(launcherExe, ["start"], { windowsHide: false });
+      // Unattended start: no console, logs stdout+stderr, preserves exit codes.
+      const ok = spawnSync(launcherExe, ["start", "--unattended"], {
+        windowsHide: false,
+      });
       expect(ok.status).toBe(0);
       const logPath = join(install, "data", "logs", "launcher.log");
       const firstLog = readFileSync(logPath, "utf8");
-      expect(firstLog).toContain("ARGS=start HWND=0 TTY=false");
+      expect(firstLog).toContain("ARGS=start --unattended HWND=0 TTY=false");
       expect(firstLog).toContain("launcher-stderr-line");
 
       const fail = spawnSync(launcherExe, ["start", "--unattended", "--fail"], {
         windowsHide: false,
       });
       expect(fail.status).toBe(42);
+
+      // N1: launcher.log rotates to launcher.log.1 once it reaches the 2 MiB cap.
+      const rotatedLogPath = `${logPath}.1`;
+      const bigHeader = "OLD-LAUNCHER-LOG-HEADER\n";
+      writeFileSync(logPath, bigHeader + "x".repeat(2 * 1024 * 1024), "utf8");
+      const afterRotate = spawnSync(launcherExe, ["start", "--unattended"], {
+        windowsHide: false,
+      });
+      expect(afterRotate.status).toBe(0);
+      expect(existsSync(rotatedLogPath)).toBe(true);
+      expect(statSync(rotatedLogPath).size).toBeGreaterThanOrEqual(
+        2 * 1024 * 1024,
+      );
+      expect(readFileSync(rotatedLogPath, "utf8").startsWith(bigHeader)).toBe(
+        true,
+      );
+      const freshLog = readFileSync(logPath, "utf8");
+      expect(statSync(logPath).size).toBeLessThan(64 * 1024);
+      expect(freshLog).not.toContain("OLD-LAUNCHER-LOG-HEADER");
+      expect(freshLog).toContain("ARGS=start --unattended HWND=0 TTY=false");
+
+      // I2: interactive start shows an Italian status window within 1-2 s, watch-windows.py
+      // allows only MellodifAIStatusWindow (0 console hits), interactive stop shows the
+      // Italian confirmation "MellodifAI è spento." and auto-closes, and autostart stays silent.
+      const inspectScript = [
+        "import ctypes, json, subprocess, sys, time",
+        "from ctypes import wintypes",
+        "from pathlib import Path",
+        "user32 = ctypes.windll.user32",
+        "def win_info(pid):",
+        "    found = []",
+        "    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)",
+        "    def visit(hwnd, _):",
+        "        owner = wintypes.DWORD()",
+        "        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))",
+        "        if owner.value == pid and user32.IsWindowVisible(hwnd):",
+        "            t = ctypes.create_unicode_buffer(512)",
+        "            c = ctypes.create_unicode_buffer(256)",
+        "            user32.GetWindowTextW(hwnd, t, len(t))",
+        "            user32.GetClassNameW(hwnd, c, len(c))",
+        "            children = []",
+        "            @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)",
+        "            def visit_child(ch, __):",
+        "                ct = ctypes.create_unicode_buffer(512)",
+        "                user32.GetWindowTextW(ch, ct, len(ct))",
+        "                if ct.value:",
+        "                    children.append(ct.value)",
+        "                return True",
+        "            user32.EnumChildWindows(hwnd, visit_child, 0)",
+        "            found.append({'class': c.value, 'title': t.value, 'children': children})",
+        "        return True",
+        "    user32.EnumWindows(visit, 0)",
+        "    return found",
+        "exe, install_dir, watch_script = sys.argv[1], sys.argv[2], sys.argv[3]",
+        "sentinel = Path(install_dir) / 'release-start.flag'",
+        "t0 = time.monotonic()",
+        "p_start = subprocess.Popen([exe, 'start', '--wait-file', str(sentinel)])",
+        "start_wins = []",
+        "start_appear_s = None",
+        "probe_hits = None",
+        "try:",
+        "    deadline = time.monotonic() + 2.0",
+        "    while time.monotonic() < deadline:",
+        "        start_wins = win_info(p_start.pid)",
+        "        if start_wins:",
+        "            start_appear_s = time.monotonic() - t0",
+        "            break",
+        "        time.sleep(0.05)",
+        "    probe = subprocess.run([sys.executable, '-B', watch_script, 'probe', '--target', install_dir], capture_output=True, text=True)",
+        "    probe_hits = json.loads(probe.stdout)['hits']",
+        "finally:",
+        "    sentinel.write_text('go', encoding='utf-8')",
+        "    start_exit = p_start.wait(timeout=15)",
+        "p_stop = subprocess.Popen([exe, 'stop'])",
+        "stop_texts = set()",
+        "stop_classes = set()",
+        "deadline = time.monotonic() + 8.0",
+        "while p_stop.poll() is None and time.monotonic() < deadline:",
+        "    for w in win_info(p_stop.pid):",
+        "        stop_classes.add(w['class'])",
+        "        stop_texts.update(w['children'])",
+        "    time.sleep(0.05)",
+        "stop_exit = p_stop.wait(timeout=10)",
+        "auto_sentinel = Path(install_dir) / 'release-auto.flag'",
+        "p_auto = subprocess.Popen([exe, 'autostart', '--wait-file', str(auto_sentinel)])",
+        "auto_wins = []",
+        "try:",
+        "    end_auto = time.monotonic() + 0.6",
+        "    while time.monotonic() < end_auto:",
+        "        auto_wins.extend(win_info(p_auto.pid))",
+        "        time.sleep(0.05)",
+        "finally:",
+        "    auto_sentinel.write_text('go', encoding='utf-8')",
+        "    auto_exit = p_auto.wait(timeout=15)",
+        "print(json.dumps({",
+        "    'startWins': start_wins,",
+        "    'startAppearS': start_appear_s,",
+        "    'startExit': start_exit,",
+        "    'probeHits': probe_hits,",
+        "    'stopClasses': sorted(stop_classes),",
+        "    'stopTexts': sorted(stop_texts),",
+        "    'stopExit': stop_exit,",
+        "    'autoWins': auto_wins,",
+        "    'autoExit': auto_exit,",
+        "}, ensure_ascii=False))",
+      ].join("\n");
+      const uiOut = execFileSync(
+        "python",
+        ["-B", "-c", inspectScript, launcherExe, install, watchScript],
+        { encoding: "utf8", windowsHide: true },
+      );
+      const ui = JSON.parse(uiOut);
+      expect(ui.startExit).toBe(0);
+      expect(ui.startAppearS).not.toBeNull();
+      expect(ui.startAppearS).toBeLessThan(1.5);
+      const startStatusWin = ui.startWins.find(
+        (w) => w.class === "MellodifAIStatusWindow",
+      );
+      expect(startStatusWin).toBeDefined();
+      expect(startStatusWin.title).toBe("MellodifAI");
+      expect(startStatusWin.children).toContain(
+        "MellodifAI si sta avviando...",
+      );
+      expect(ui.probeHits).toEqual([]);
+      expect(ui.stopExit).toBe(0);
+      expect(ui.stopClasses).toContain("MellodifAIStatusWindow");
+      expect(ui.stopTexts).toContain("MellodifAI è spento.");
+      expect(ui.autoExit).toBe(0);
+      expect(ui.autoWins).toEqual([]);
     } finally {
       rmSync(install, { recursive: true, force: true });
     }
   }, 30_000);
 
-  it("watch-windows.py flags direct, conhost, OpenConsole, WindowsTerminal and shell windows but allows Edge and installer", () => {
+  it("watch-windows.py flags consoles/dialogs, allows only MellodifAIStatusWindow, and enforces heartbeat/errors", () => {
     const watchScript = fileURLToPath(
       new URL("./watch-windows.py", import.meta.url),
     );
@@ -500,6 +678,7 @@ describe("GUI launcher and visible-window poller", () => {
           "  101: (100, 'conhost.exe'),",
           "  102: (100, 'openconsole.exe'),",
           "  103: (100, 'powershell.exe'),",
+          "  104: (4, 'mellodifai.exe'),",
           "  200: (1, 'windowsterminal.exe'),",
           "  300: (1, 'msedge.exe'),",
           "  400: (1, 'mellodifai-setup-1.exe'),",
@@ -510,6 +689,7 @@ describe("GUI launcher and visible-window poller", () => {
           "  101: r'c:\\windows\\system32\\conhost.exe',",
           "  102: r'c:\\program files\\windowsapps\\openconsole.exe',",
           "  103: r'c:\\windows\\system32\\windowspowershell\\v1.0\\powershell.exe',",
+          "  104: r'v:\\mellodifai-app\\mellodifai.exe',",
           "  200: r'c:\\program files\\windowsapps\\windowsterminal.exe',",
           "  300: r'c:\\program files (x86)\\microsoft\\edge\\application\\msedge.exe',",
           "  400: r'd:\\runner\\build\\mellodifai-setup-1.exe',",
@@ -524,6 +704,9 @@ describe("GUI launcher and visible-window poller", () => {
           "  (6, 300, 'MellodifAI', 'Chrome_WidgetWin_1'),",
           "  (7, 400, 'Installazione di MellodifAI', '#32770'),",
           "  (8, 500, 'Windows PowerShell', 'CASCADIA_HOSTING_WINDOW_CLASS'),",
+          "  (9, 104, 'MellodifAI', 'MellodifAIStatusWindow'),",
+          "  (10, 104, 'MellodifAI', 'ConsoleWindowClass'),",
+          "  (11, 100, 'spoof', 'MellodifAIStatusWindow'),",
           "]",
           "hits_with_oc = w.classify_windows(wins, procs, lambda p: paths.get(p, ''), target)",
           "# Without openconsole under target, unrelated WindowsTerminal (500) must not match.",
@@ -536,26 +719,39 @@ describe("GUI launcher and visible-window poller", () => {
       { encoding: "utf8", windowsHide: true },
     );
     const { with_oc: withOc, no_oc: noOc } = JSON.parse(probe);
-    expect(withOc.map((h) => [h.pid, h.reason])).toEqual([
-      [100, "installed-process"],
-      [101, "console-ancestor"],
-      [102, "console-ancestor"],
-      [103, "shell-ancestor"],
-      [200, "console-title-target"],
-      [500, "windows-terminal-openconsole"],
+    expect(withOc.map((h) => [h.pid, h.reason, h.class])).toEqual([
+      [100, "installed-process", "ConsoleWindowClass"],
+      [101, "console-ancestor", "ConsoleWindowClass"],
+      [102, "console-ancestor", "PseudoConsoleWindow"],
+      [103, "shell-ancestor", "ConsoleWindowClass"],
+      [200, "console-title-target", "CASCADIA_HOSTING_WINDOW_CLASS"],
+      [500, "windows-terminal-openconsole", "CASCADIA_HOSTING_WINDOW_CLASS"],
+      [104, "installed-process", "ConsoleWindowClass"],
+      [100, "installed-process", "MellodifAIStatusWindow"],
     ]);
-    expect(noOc.map((h) => [h.pid, h.reason])).toEqual([
-      [100, "installed-process"],
-      [101, "console-ancestor"],
-      [103, "shell-ancestor"],
-      [200, "console-title-target"],
+    expect(noOc.map((h) => [h.pid, h.reason, h.class])).toEqual([
+      [100, "installed-process", "ConsoleWindowClass"],
+      [101, "console-ancestor", "ConsoleWindowClass"],
+      [103, "shell-ancestor", "ConsoleWindowClass"],
+      [200, "console-title-target", "CASCADIA_HOSTING_WINDOW_CLASS"],
+      [104, "installed-process", "ConsoleWindowClass"],
+      [100, "installed-process", "MellodifAIStatusWindow"],
     ]);
 
     const tmp = mkdtempSync(join(tmpdir(), "mdf-watch-cli-"));
     try {
       const hitsFile = join(tmp, "hits.jsonl");
       const statusFile = join(tmp, "status.json");
-      writeFileSync(statusFile, JSON.stringify({ polls: 5, hits: 0 }), "utf8");
+      const freshStatus = {
+        polls: 5,
+        hits: 0,
+        errors: [],
+        errorCount: 0,
+        lastPollAt: "2026-12-02T01:00:00+00:00",
+        stoppedAt: "2026-12-02T01:00:01+00:00",
+        stoppedCleanly: true,
+      };
+      writeFileSync(statusFile, JSON.stringify(freshStatus), "utf8");
       writeFileSync(hitsFile, "", "utf8");
       expect(
         spawnSync(
@@ -570,10 +766,108 @@ describe("GUI launcher and visible-window poller", () => {
             statusFile,
             "--min-polls",
             "5",
+            "--max-stale-seconds",
+            "5",
+            "--stop-requested-at",
+            "2026-12-02T01:00:02+00:00",
+            "--require-clean-stop",
           ],
           { windowsHide: true },
         ).status,
       ).toBe(0);
+
+      // M1: stale heartbeat (> 5 s before stop) must fail assert-clean.
+      expect(
+        spawnSync(
+          "python",
+          [
+            "-B",
+            watchScript,
+            "assert-clean",
+            "--out",
+            hitsFile,
+            "--status-file",
+            statusFile,
+            "--min-polls",
+            "5",
+            "--max-stale-seconds",
+            "5",
+            "--stop-requested-at",
+            "2026-12-02T01:00:12+00:00",
+            "--require-clean-stop",
+          ],
+          { windowsHide: true },
+        ).status,
+      ).toBe(1);
+
+      // M1: unclean stop (crashed before stop file) must fail --require-clean-stop.
+      writeFileSync(
+        statusFile,
+        JSON.stringify({ ...freshStatus, stoppedCleanly: false }),
+        "utf8",
+      );
+      expect(
+        spawnSync(
+          "python",
+          [
+            "-B",
+            watchScript,
+            "assert-clean",
+            "--out",
+            hitsFile,
+            "--status-file",
+            statusFile,
+            "--require-clean-stop",
+          ],
+          { windowsHide: true },
+        ).status,
+      ).toBe(1);
+
+      // M1: poll() catches exceptions, records them in status.json, and assert-clean fails on them.
+      const errOut = join(tmp, "err-hits.jsonl");
+      const errStatus = join(tmp, "err-status.json");
+      const errStop = join(tmp, "err.stop");
+      writeFileSync(errStop, "1", "utf8");
+      const watchCrashRun = spawnSync(
+        "python",
+        [
+          "-B",
+          "-c",
+          [
+            "import importlib.util, types",
+            `spec = importlib.util.spec_from_file_location('w', ${JSON.stringify(watchScript)})`,
+            "w = importlib.util.module_from_spec(spec)",
+            "spec.loader.exec_module(w)",
+            "def boom(_target): raise RuntimeError('injected-poll-boom')",
+            "w.scan_once = boom",
+            `rc = w.cmd_watch(types.SimpleNamespace(target=${JSON.stringify(tmp)}, out=${JSON.stringify(errOut)}, stop_file=${JSON.stringify(errStop)}, status_file=${JSON.stringify(errStatus)}, interval_ms=50))`,
+            "raise SystemExit(rc)",
+          ].join("\n"),
+        ],
+        { windowsHide: true },
+      );
+      expect(watchCrashRun.status).toBe(1);
+      const recordedStatus = JSON.parse(readFileSync(errStatus, "utf8"));
+      expect(recordedStatus.errorCount).toBeGreaterThan(0);
+      expect(recordedStatus.errors[0].error).toContain("injected-poll-boom");
+      expect(
+        spawnSync(
+          "python",
+          [
+            "-B",
+            watchScript,
+            "assert-clean",
+            "--out",
+            errOut,
+            "--status-file",
+            errStatus,
+          ],
+          { windowsHide: true },
+        ).status,
+      ).toBe(1);
+
+      // Reset to clean status to verify assert-detected vs assert-clean.
+      writeFileSync(statusFile, JSON.stringify(freshStatus), "utf8");
       expect(
         spawnSync(
           "python",
@@ -629,6 +923,42 @@ describe("GUI launcher and visible-window poller", () => {
       rmSync(tmp, { recursive: true, force: true });
     }
   });
+
+  it("windows-installer workflow polls through uninstall, checks poller liveness, and resets LASTEXITCODE in negative control", () => {
+    const workflow = readFileSync(
+      new URL(
+        "../../../.github/workflows/windows-installer.yml",
+        import.meta.url,
+      ),
+      "utf8",
+    );
+    const uninstallIdx = workflow.indexOf(
+      "- name: Uninstall and verify data removal",
+    );
+    const stopPollerIdx = workflow.indexOf(
+      "- name: Stop window poller and assert no visible consoles appeared",
+    );
+    const negControlIdx = workflow.indexOf(
+      "- name: Prove the window check fails on a visible console",
+    );
+    const failedPageIdx = workflow.indexOf(
+      "- name: Verify the failed preparation page",
+    );
+    expect(uninstallIdx).toBeGreaterThan(0);
+    expect(stopPollerIdx).toBeGreaterThan(uninstallIdx);
+    expect(negControlIdx).toBeGreaterThan(stopPollerIdx);
+    expect(failedPageIdx).toBeGreaterThan(negControlIdx);
+
+    const stopBlock = workflow.slice(stopPollerIdx, negControlIdx);
+    expect(stopBlock).toContain("Get-Process -Id $pollerPid");
+    expect(stopBlock).toContain("--max-stale-seconds 5");
+    expect(stopBlock).toContain("--stop-requested-at $stopRequestedAt");
+    expect(stopBlock).toContain("--require-clean-stop");
+
+    const negBlock = workflow.slice(negControlIdx, failedPageIdx);
+    expect(negBlock).toContain("assert-clean");
+    expect(negBlock).toMatch(/\$global:LASTEXITCODE\s*=\s*0/);
+  });
 });
 
 describe("installer build", () => {
@@ -676,7 +1006,7 @@ describe("installer build", () => {
     );
   });
 
-  it("points start, stop and autostart shortcuts at the GUI launcher and utility shortcuts at the shim", () => {
+  it("points Start menu, Desktop and Startup shortcuts at the GUI launcher and cleans cleared links on update", () => {
     const script = readFileSync(
       new URL("../installer.nsi", import.meta.url),
       "utf8",
@@ -686,11 +1016,33 @@ describe("installer build", () => {
     expect(script).toContain('Delete "$INSTDIR\\MellodifAI.exe"');
     expect(script).toContain('"$INSTDIR\\app\\apps\\windows\\src\\run.mjs"');
     expect(script).toContain("RequestExecutionLevel user");
-    for (const command of ["start", "stop", "autostart"])
-      expect(script).toContain(`\${LAUNCHER} '${command}'`);
+    // N2: explicitly assert every launch/stop/autostart shortcut target (including Desktop).
+    expect(script).toMatch(
+      /CreateShortcut "\$SMPROGRAMS\\\$\{APP\}\\MellodifAI\.lnk" \$\{LAUNCHER\} 'start'/,
+    );
+    expect(script).toMatch(
+      /CreateShortcut "\$SMPROGRAMS\\\$\{APP\}\\Ferma MellodifAI\.lnk" \$\{LAUNCHER\} 'stop'/,
+    );
+    expect(script).toMatch(
+      /CreateShortcut "\$DESKTOP\\\$3" \$\{LAUNCHER\} 'start'/,
+    );
+    expect(script).toMatch(
+      /CreateShortcut "\$SMSTARTUP\\\$3" \$\{LAUNCHER\} 'autostart'/,
+    );
+    expect(script).not.toMatch(
+      /CreateShortcut[^\r\n]*\$\{NODE\} '\$\{RUN\} (?:start|stop|autostart)'/,
+    );
     expect(script).not.toContain("SW_SHOWMINIMIZED");
     for (const command of ["backup", "restore", "status"])
       expect(script).toContain(`'\${RUN} ${command}'`);
+    // M2: clearing Desktop or Startup on an update removes any recorded legacy link.
+    expect(script).toContain('!include "Sections.nsh"');
+    expect(script).toMatch(
+      /\$\{IfNot\} \$\{SectionIsSelected\} \$\{SecDesktop\}[\s\S]*?Delete "\$DESKTOP\\\$3"[\s\S]*?DeleteRegValue HKCU "\$\{APP_KEY\}" "DesktopLink"/,
+    );
+    expect(script).toMatch(
+      /\$\{IfNot\} \$\{SectionIsSelected\} \$\{SecAutostart\}[\s\S]*?Delete "\$SMSTARTUP\\\$3"[\s\S]*?DeleteRegValue HKCU "\$\{APP_KEY\}" "StartupLink"/,
+    );
     // Data is removed only when the owner explicitly selects delete on the Italian page.
     expect(script).toContain("UninstPage custom un.DataPage un.DataLeave");
     expect(script).not.toContain("MB_YESNO");

@@ -19,10 +19,10 @@ window: the first time it downloads and builds its components (5-35 minutes depe
 and Internet connection), creates the database and your account (the email you wrote, with
 administrator role), then opens MellodifAI in its own window, already signed in.
 
-**Every day.** Double-click the MellodifAI icon on the desktop (or in the Start menu). The app
-starts in the background with no console window and opens in its own window (Microsoft Edge in
-app mode, with its own profile under `<folder>\data\browser`), signed in, at
-`http://127.0.0.1:46300`.
+**Every day.** Double-click the MellodifAI icon on the desktop (or in the Start menu). The
+launcher shows a short Italian status window ("MellodifAI si sta avviando...") with no console
+window until the app opens in its own window (Microsoft Edge in app mode, with its own profile
+under `<folder>\data\browser`), signed in, at `http://127.0.0.1:46300`.
 
 **After a restart of the PC** nothing is needed if you ticked "Avvio automatico":
 MellodifAI starts silently in the background with no console window. The icon then only opens
@@ -33,7 +33,7 @@ the app window.
 | Shortcut | What it does |
 | --- | --- |
 | MellodifAI | Turns the app on if needed and opens it, signed in. |
-| Ferma MellodifAI | Turns the app, its song engine and its database off. Data stays. |
+| Ferma MellodifAI | Turns the app, its song engine and its database off and confirms in Italian ("MellodifAI è spento."). Data stays. |
 | Salva un backup | Saves database and files to `<folder>\data\backups\<date>-desktop`. |
 | Ripristina un backup | Lists the backups and puts one back (it saves the current state first). |
 | Stato di MellodifAI | Shows what is on. |
