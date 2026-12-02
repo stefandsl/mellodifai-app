@@ -1,4 +1,6 @@
 import { beforeEach as beforeDockerCase, vi as legacyRuntime } from "vitest";
+import { createGitHistory } from "./git-history.js";
+import { testTempBase } from "./temp-base.js";
 
 beforeDockerCase(() => legacyRuntime.stubEnv("MELLODIFAI_RUNTIME", "docker"));
 
@@ -67,7 +69,7 @@ vi.mock("../services.js", () => ({
 
 const scratch: string[] = [];
 function temp() {
-  const base = process.env.RUNNER_TEMP ?? "E:/mellodifai/tmp";
+  const base = testTempBase();
   mkdirSync(base, { recursive: true });
   const dir = mkdtempSync(join(base, "deploy-test-"));
   scratch.push(dir);
@@ -113,7 +115,7 @@ it("loads pinned set-owner and deploy tools with only standalone dependencies", 
 }) => {
   // This root holds a full pnpm install. Removing it under load takes longer than the 10 s
   // limit of the shared afterEach, so the test removes it itself, inside its own budget.
-  const base = process.env.RUNNER_TEMP ?? "E:/mellodifai/tmp";
+  const base = testTempBase();
   mkdirSync(base, { recursive: true });
   const root = mkdtempSync(join(base, "deploy-test-"));
   onTestFinished(
@@ -461,47 +463,17 @@ it.each([false, true])(
   },
 );
 
-async function gitRepo() {
-  const repo = temp();
-  const git = async (...args: string[]) => {
-    const r = await realRunner("git", args, { cwd: repo });
-    if (r.code) throw new Error("test git failed");
-    return r.stdout.trim();
-  };
-  await git("init", "-b", "main");
-  await git(
-    "-c",
-    "user.name=Test",
-    "-c",
-    "user.email=test@example.invalid",
-    "commit",
-    "--allow-empty",
-    "-m",
-    "old",
-  );
-  await git("tag", "old");
-  return { repo, git };
-}
 it("refuses every target while the m1-floor tag does not exist", async () => {
-  const { repo } = await gitRepo();
+  const repo = temp();
+  createGitHistory(repo, "old");
   for (const target of ["main", "old"])
     await expect(
       assertAtOrAfterFloor(repo, target, realRunner),
     ).rejects.toThrow("m1-floor");
 }, 20_000);
 it("refuses a tag that does not contain m1-floor", async () => {
-  const { repo, git } = await gitRepo();
-  await git(
-    "-c",
-    "user.name=Test",
-    "-c",
-    "user.email=test@example.invalid",
-    "commit",
-    "--allow-empty",
-    "-m",
-    "floor",
-  );
-  await git("tag", "m1-floor");
+  const repo = temp();
+  createGitHistory(repo, "old", "m1-floor");
   await expect(assertAtOrAfterFloor(repo, "old", realRunner)).rejects.toThrow(
     "m1-floor",
   );

@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Worker } from "node:worker_threads";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { type StackState, writeState } from "../../lib/native/processes.js";
 import { fixture } from "./fixtures.js";
 
@@ -59,6 +59,11 @@ it.skipIf(process.platform !== "win32")(
         stdio: ["pipe", "pipe", "pipe"],
       },
     );
+    const waits = vi.spyOn(Atomics, "wait");
+    // Model a scheduler that resumes the publisher 100 ms after each wait.
+    const clock = vi
+      .spyOn(performance, "now")
+      .mockImplementation(() => waits.mock.calls.length * 100);
     const exited = new Promise<void>((done) =>
       holder.once("exit", () => done()),
     );
@@ -81,6 +86,7 @@ it.skipIf(process.platform !== "win32")(
           (m) => messages.push(m),
         ),
       ).toThrow(/EPERM|EACCES|EBUSY/);
+      expect(waits).toHaveBeenCalledTimes(20);
       expect(Date.now() - start).toBeLessThan(5000);
       expect(messages.some((m) => m.includes("retrying publication"))).toBe(
         true,
@@ -89,6 +95,8 @@ it.skipIf(process.platform !== "win32")(
         previous: true,
       });
     } finally {
+      clock.mockRestore();
+      waits.mockRestore();
       holder.stdin.end("\n");
       await exited;
     }

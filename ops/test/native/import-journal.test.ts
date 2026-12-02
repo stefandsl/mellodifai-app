@@ -5,6 +5,7 @@ import { assertNoMaintenance, journalPath } from "../../lib/native/journal.js";
 import { nativeLayout } from "../../lib/native/layout.js";
 import { nativeBackup } from "../../native-backup.js";
 import { prepareImport } from "../../native-prepare-import.js";
+import { expectPrivateAcl } from "../private-acl.js";
 import { fixture } from "./fixtures.js";
 
 const seeds: Record<string, number> = {
@@ -17,6 +18,12 @@ const seeds: Record<string, number> = {
   "public.stack_settings": 1,
   "storage.buckets": 2,
 };
+// These synthetic fixtures exercise publication and rollback. The Windows ACL
+// itself is exercised against real files in rotate.test.ts and native/logs.test.ts.
+vi.mock("../../lib/windows-acl.js", () => ({
+  secureWindowsOwnerOnly: vi.fn(),
+}));
+
 let tables = seeds;
 const dump = () =>
   Object.entries(tables)
@@ -82,6 +89,7 @@ it("a preparation whose backup fails before any data change leaves no journal", 
 
 it("a completed preparation keeps its journal for the import", async () => {
   await prepare();
+  expectPrivateAcl(journalPath(nativeLayout("e2e")), true);
   expect(() => assertNoMaintenance(nativeLayout("e2e"))).toThrow(
     "maintenance is pending",
   );

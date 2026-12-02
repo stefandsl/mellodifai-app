@@ -1,8 +1,9 @@
 import { link, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { findKeyMaterial } from "../check-no-keys.js";
+import { checkNoKeys, findKeyMaterial } from "../check-no-keys.js";
 import { realRunner } from "../lib/run.js";
+import { testTempBase } from "./temp-base.js";
 
 const canonicalAliases = vi.hoisted(() => new Map<string, string>());
 vi.mock("node:fs/promises", async (importOriginal) => {
@@ -16,7 +17,7 @@ vi.mock("node:fs/promises", async (importOriginal) => {
 
 let root: string;
 beforeEach(async () => {
-  const base = process.env.RUNNER_TEMP ?? "E:/mellodifai/tmp";
+  const base = testTempBase();
   await mkdir(base, { recursive: true });
   root = await mkdtemp(join(base, "ops-test-"));
 });
@@ -92,15 +93,12 @@ it("scans <runtime root>/stacks when given as a root (round-5 Major 1)", async (
   ]);
 });
 
-async function cli(args: string[], runtime = root) {
-  return realRunner(
-    process.execPath,
-    ["--import", "tsx", "check-no-keys.ts", ...args],
-    {
-      cwd: join(import.meta.dirname, ".."),
-      env: { MELLODIFAI_ROOT: runtime },
-    },
-  );
+async function cli(args: string[]) {
+  const repo = join(root, "repo");
+  await mkdir(repo, { recursive: true });
+  const errors: string[] = [];
+  const code = await checkNoKeys(args, repo, root, (line) => errors.push(line));
+  return { code, stderr: errors.join("\n") };
 }
 
 it("CLI lists paths without contents and accepts repeated roots", async () => {
@@ -109,12 +107,19 @@ it("CLI lists paths without contents and accepts repeated roots", async () => {
     '{"kty":"EC","d":"never-print-this"}',
   );
   await fixture("b/ordinary.json");
-  const result = await cli([
-    "--root",
-    join(root, "a"),
-    "--root",
-    join(root, "b"),
-  ]);
+  const result = await realRunner(
+    process.execPath,
+    [
+      "--import",
+      "tsx",
+      "check-no-keys.ts",
+      "--root",
+      join(root, "a"),
+      "--root",
+      join(root, "b"),
+    ],
+    { cwd: join(import.meta.dirname, ".."), env: { MELLODIFAI_ROOT: root } },
+  );
   expect(result.code).toBe(1);
   expect(result.stderr).toContain(path);
   expect(result.stderr + result.stdout).not.toContain("never-print-this");
@@ -123,9 +128,11 @@ it("CLI lists paths without contents and accepts repeated roots", async () => {
 
 it("CLI defaults to the repo and runtime stacks, and allows absent stacks", async () => {
   expect((await cli([])).code).toBe(0);
+  const repoKey = await fixture("repo/private-jwks.json");
   const path = await fixture("stacks/dev/signing_keys.json");
   const result = await cli([]);
   expect(result.code).toBe(1);
+  expect(result.stderr).toContain(repoKey);
   expect(result.stderr).toContain(path);
 });
 

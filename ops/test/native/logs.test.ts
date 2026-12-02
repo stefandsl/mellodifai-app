@@ -8,6 +8,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
+import * as host from "../../lib/native/host.js";
 import {
   assertDataDiskFree,
   RotatingLog,
@@ -82,10 +83,11 @@ it("redacts a supervised service's output before it reaches its log", async () =
   const service = childService(
     {
       id: "storage",
+      ipc: true,
       command: process.execPath,
       args: [
         "-e",
-        `console.log('ready'); console.log('Bearer ${JWT}'); console.error(process.env.MDF_HOP_SECRET); console.log('smtp ready ' + process.env.GOTRUE_SMTP_PASS); setTimeout(() => {}, 60000);`,
+        `console.log('ready'); console.log('Bearer ${JWT}'); console.error(process.env.MDF_HOP_SECRET); console.log('smtp ready ' + process.env.GOTRUE_SMTP_PASS); process.on('disconnect', () => console.log('stopped via IPC'));`,
       ],
       env: {
         ...process.env,
@@ -98,7 +100,11 @@ it("redacts a supervised service's output before it reaches its log", async () =
     },
     file,
   );
-  const running = await service.start();
+  // This child stops over IPC. Avoid an unrelated host process-table query.
+  const lookup = vi
+    .spyOn(host, "processIdentities")
+    .mockResolvedValueOnce(new Map());
+  const running = await service.start().finally(() => lookup.mockRestore());
   try {
     await vi.waitFor(
       () => expect(readFileSync(file, "utf8")).toContain("ready\n"),
@@ -111,10 +117,12 @@ it("redacts a supervised service's output before it reaches its log", async () =
         ),
       { timeout: 10_000 },
     );
+    noLeak(readFileSync(file, "utf8"));
   } finally {
     await running.stop();
   }
-  noLeak(readFileSync(file, "utf8"));
+  await running.exited;
+  expect(readFileSync(file, "utf8")).toContain("stopped via IPC\n");
 }, 30_000);
 
 it("keeps each log under its size with a fixed number of rotated files", () => {

@@ -730,6 +730,7 @@ export const SIGN_IN_WAIT_MS = 60_000;
  */
 export async function signInBeacon(
   timeoutMs: number,
+  ports: readonly number[] = SIGN_IN_PORTS,
 ): Promise<{ url: string; loaded: Promise<boolean> }> {
   const path = `/${randomUUID()}`;
   let settle: (value: boolean) => void = () => {};
@@ -742,7 +743,7 @@ export async function signInBeacon(
     if (request.method === "POST" && request.url === path) settle(true);
   });
   let bound = false;
-  for (const port of SIGN_IN_PORTS) {
+  for (const port of ports) {
     bound = await new Promise<boolean>((done) => {
       server.once("error", () => done(false));
       server.listen(port, WEB_HOST, () => done(true));
