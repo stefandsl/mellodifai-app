@@ -408,6 +408,9 @@ it("keeps the audio choice available on a bundled desktop without the lyric engi
 it("saves a supported output before approving a legacy desktop song", async () => {
   render(withWorker(<NextStep clip={clip()} />, { isDesktop: true }));
   await userEvent.click(screen.getByRole("button", { name: "Approva e crea" }));
+  expect(screen.getByRole("dialog")).toHaveTextContent(
+    "Il video sarà un Visualizer",
+  );
   const approve = screen.getByRole("button", { name: "Approva · 12 crediti" });
   mock.video.mockResolvedValueOnce({ ok: false, error: "save failed" });
   await userEvent.click(approve);

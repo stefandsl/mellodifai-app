@@ -106,13 +106,13 @@ function ApproveDialog({
       }
       router.refresh();
     });
+  const replaceLyricVideo =
+    videoOn &&
+    lyricUnavailable &&
+    resolveSongVideo(clip.settings.video) === "lyric";
   const approve = () =>
     start(async () => {
-      if (
-        videoOn &&
-        lyricUnavailable &&
-        resolveSongVideo(clip.settings.video) === "lyric"
-      ) {
+      if (replaceLyricVideo) {
         const saved = await setSongVideo({
           versionId: clip.id,
           video: "visualizer",
@@ -203,6 +203,13 @@ function ApproveDialog({
               />
             </span>
           </button>
+          {replaceLyricVideo && (
+            <p>
+              {lang === "it"
+                ? "Il video sarà un Visualizer. Puoi disattivare il video per tenere solo l’audio."
+                : "The song will use a Visualizer. Turn video off to keep audio only."}
+            </p>
+          )}
           {valid ? null : (
             <p role="alert" className="text-[13px] text-[var(--danger)]">
               {st(lang, "next.invalid")}
