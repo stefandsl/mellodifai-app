@@ -36,7 +36,13 @@ export async function authorizeStage(
     job.owner_id !== project.owner_id
   )
     throw new AuthorizationDenied("Job ownership mismatch");
-  if (!stageAllowed(version.status, job.stage))
+  // A previous claim can publish the replacement render attempt and stop
+  // before acknowledging its job. A superseded timing job has no work left.
+  const previousTiming =
+    job.stage === "timing" &&
+    job.idempotency_key ===
+      `timing:${version.id}:${(version.render_attempt ?? 1) - 1}`;
+  if (!previousTiming && !stageAllowed(version.status, job.stage))
     throw new AuthorizationDenied(
       `Stage ${job.stage} not allowed for ${version.status}`,
     );
@@ -95,4 +101,5 @@ export async function authorizeStage(
     throw new AuthorizationDenied("Unauthorized payload id");
   };
   await check(job.payload ?? {});
+  if (previousTiming) return "superseded" as const;
 }

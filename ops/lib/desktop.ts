@@ -599,7 +599,8 @@ export function appWindowArgs(url: string, profile: string): string[] {
     "--no-first-run",
     "--no-default-browser-check",
     "--disable-sync",
-    "--window-size=1440,900",
+    // Edge restores profile window placement and constrains it to the monitor work area.
+    "--disable-features=Translate,msEdgeTranslate",
   ];
 }
 

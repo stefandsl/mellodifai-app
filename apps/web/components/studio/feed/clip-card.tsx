@@ -437,7 +437,7 @@ function Actions({ clip }: { clip: Clip }) {
   const button =
     "hidden h-8 items-center gap-1.5 rounded-full bg-[var(--surface-2)] text-[13px] outline-none hover:bg-[color-mix(in_oklab,var(--surface-2),var(--fg)_10%)] focus-visible:ring-2 focus-visible:ring-[var(--brand)] sm:inline-flex";
   return (
-    <div className="flex items-center gap-1.5">
+    <div className="flex flex-wrap items-center gap-1.5">
       <ReactionButtons
         id={clip.id}
         initial={clip.reaction}
@@ -718,7 +718,7 @@ export function ClipCard({
       onClick={onCardClick}
       {...dragProps}
       className={cn(
-        "flex h-[110px] items-center gap-3 rounded-[20px] p-3",
+        "flex min-h-[110px] items-center gap-3 rounded-[20px] p-3",
         card,
       )}
     >
@@ -740,7 +740,7 @@ export function ClipCard({
           <Subtitle clip={clip} className="mt-0.5" />
         </div>
         <div className="flex items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 sm:gap-x-3">
             {trash ? (
               <RestoreButton clip={clip} onMoved={onMoved} />
             ) : (

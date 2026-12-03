@@ -3358,3 +3358,48 @@ it("returns a legacy timing job to take review without losing the paid takes", a
   expect(db.takes.map((take) => take.id)).toEqual(takes);
   expect(db.jobs).toHaveLength(1);
 });
+
+it.each(["interrupted pick", "rerender"] as const)(
+  "recovers a desktop timing job for scenario %s",
+  async (scenario) => {
+    const { ctx, db } = await setup();
+    vi.stubEnv("MDF_DESKTOP", "1");
+    vi.stubEnv("MDF_CUSTOM_ENGINE", "0");
+    ctx.version.status = "producing";
+    ctx.version.render_attempt = 3;
+    ctx.version.chosen_take_id = "selected";
+    ctx.job.stage = "timing";
+    ctx.job.idempotency_key = `timing:${ctx.version.id}:3`;
+    db.jobs.push(ctx.job);
+    const worker = () =>
+      workerWithTestStages({ db, workerId: "worker", stages: {} });
+    const first = worker();
+    if (scenario === "rerender") {
+      db.renders.push({
+        id: "next-master",
+        version_id: ctx.version.id,
+        render_attempt: 3,
+        kind: "master",
+        qa_results: { assets: {} },
+      });
+    } else {
+      const patch = db.patchVersion.bind(db);
+      vi.spyOn(db, "patchVersion").mockImplementationOnce(
+        async (id, fields) => {
+          await patch(id, fields);
+          void first.stop();
+        },
+      );
+    }
+    await first.runOnce();
+    if (scenario === "interrupted pick") {
+      expect(ctx.job.status).toBe("queued");
+      await worker().runOnce();
+    } else {
+      expect(ctx.version.chosen_take_id).toBe("selected");
+    }
+    expect(ctx.job.status).toBe("done");
+    expect(ctx.version.status).toBe("takes_review");
+    expect(ctx.version.render_attempt).toBe(4);
+  },
+);

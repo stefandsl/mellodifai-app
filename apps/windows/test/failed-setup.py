@@ -259,6 +259,8 @@ require('node:module').syncBuiltinESMExports();
             ),
             seconds=120,
         )
+        if "Operazione completata" not in controls(uninst_proc.pid, uninst_dialog):
+            raise AssertionError("Wrong uninstall progress completion label")
         advance(uninst_dialog)
         if uninst_proc.wait(timeout=20) != 0:
             raise AssertionError("Graphical uninstaller must return code 0")

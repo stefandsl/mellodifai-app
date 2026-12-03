@@ -36,7 +36,7 @@ export function RotatingPlaceholder({
 export const PROMPT_EXAMPLES = {
   it: [
     "Chillwave malinconica su uno specchio rotto",
-    "Pop italiano anni 80 sul lunedi mattina in ufficio",
+    "Pop italiano anni 80 sul lunedì mattina in ufficio",
     "Ballata acustica su una partenza senza ritorno",
     "Rap ironico sulle riunioni che potevano essere una mail",
     "Indie rock estivo su un amore sbagliato",

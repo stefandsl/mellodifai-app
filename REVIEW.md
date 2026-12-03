@@ -24,6 +24,11 @@
 20. Keep a single production `signalLauncherReady` implementation in `ops/lib/desktop.ts` and exercise it directly in the GUI launcher E2E test instead of maintaining an unused copy in `apps/windows/src/run.mjs`.
 21. Verify a pipe or object DACL by resolving its ACEs to binary SIDs (exactly one allow ACE, `EqualSid` with the token user), in the launcher after creation and in tests, never by matching SDDL text, because Windows writes well-known accounts as aliases such as `LA` for the built-in Administrator.
 
+22. Let Edge restore its own app window placement and exercise a screen smaller than the former launch size.
+23. Check translation switches on the dedicated Edge launch with an English browser and Italian content.
+24. Inspect the final progress label as well as the uninstaller header.
+25. Measure first preparation from timestamped package, native, database, build and service startup markers.
+
 ## General
 
 1. Route every custom Enter action, including modified shortcuts and menu activation, through the shared IME helper and include its handler in the call-site tests.
@@ -45,6 +50,10 @@
 8. Trigger an audio error before the renewal timer fires and verify the private track resumes at its previous position.
 9. Check notification visibility while each karaoke theme is open.
 
+10. Measure the localized repair link within a real list card at narrow column widths on wide screens.
+11. Render queued audio-only and Visualizer songs alongside deferred lyric songs before changing the repair guard.
+12. Read the rotating creation examples in Italian and check accented weekdays.
+
 ## Auth
 
 1. Keep any app-side non-owner email send cap strictly below GoTrue's configured `auth.rate_limit.email_sent` with reserved owner headroom, and test owner delivery against that GoTrue cap after non-owner sends hit their limit.
@@ -55,6 +64,8 @@
 6. Describe quota guarantees by recipient address. Identify who can exhaust each budget and document recovery with the latest emailed link or the local link generator.
 7. Test successful verification past the per-IP failure threshold with distinct emails from one IP.
 8. Bound the number of active sign-in map entries one IPv6 /48 can create by rotating /64s. Exercise sends, checks, an unrelated /48 and window expiry.
+
+9. Check the registration link on the single-owner desktop login and the hosted login.
 
 ## Installed media workflows
 
@@ -104,6 +115,9 @@
 41. Offer supported output choices on the project page before selecting a paid take for an unsupported lyric video.
 42. Charge missing ffmpeg preparation for both the pinned archive and every file retained during extraction.
 43. Exercise the disk threshold with real artifact markers and required files, including a missing ffprobe in an otherwise installed ffmpeg directory.
+
+44. Stop a worker after recovering a timing job, reclaim the job and verify the replacement render attempt survives.
+45. Exercise bundled timing recovery with the master assets seeded by a rerender and verify the selected take survives.
 
 ## Windows runner
 

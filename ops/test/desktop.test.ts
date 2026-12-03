@@ -1510,3 +1510,20 @@ describe("desktop web key flags and restore safety backup (T48)", () => {
     }
   });
 });
+
+it("lets Edge restore and fit the app window within the work area", () => {
+  expect(
+    appWindowArgs("about:blank", "profile").some((arg) =>
+      arg.startsWith("--window-size="),
+    ),
+  ).toBe(false);
+});
+
+it("disables translation in the dedicated Edge session", () => {
+  const flags = appWindowArgs("about:blank", "profile")
+    .find((arg) => arg.startsWith("--disable-features="))
+    ?.split("=")[1]
+    ?.split(",");
+  expect(flags).toContain("Translate");
+  expect(flags).toContain("msEdgeTranslate");
+});

@@ -338,8 +338,9 @@ export class WorkerLoop {
       signal.throwIfAborted();
       if (!project)
         throw new MissingRecord(`Project ${version.project_id} not found`);
-      await authorizeStage(db, job, version, project);
+      const disposition = await authorizeStage(db, job, version, project);
       authorized = true;
+      if (disposition === "superseded") return {};
       if (
         process.env.MDF_DESKTOP === "1" &&
         process.env.MDF_CUSTOM_ENGINE !== "1"
@@ -360,12 +361,15 @@ export class WorkerLoop {
           };
         }
         if (job.stage === "timing") {
+          const master = await db.getRender(version.id, "master");
+          const rerender = (master?.qa_results as { assets?: unknown } | null)
+            ?.assets;
           // A legacy pick already queued timing. Keep its paid takes and give
           // the next pick a fresh render attempt (part of the timing job key).
           return {
             patch: {
               status: "takes_review",
-              chosen_take_id: null,
+              ...(rerender ? {} : { chosen_take_id: null }),
               render_attempt: (version.render_attempt ?? 1) + 1,
             },
           };

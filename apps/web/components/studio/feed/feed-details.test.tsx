@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -415,3 +417,94 @@ it.each(["drafting", "song_queued"] as const)(
     ).toHaveAttribute("href", song.href);
   },
 );
+
+it.each(["off", "visualizer"] as const)(
+  "keeps the normal queued stage for %s output",
+  (video) => {
+    const song = clip("waiting", {
+      status: "song_queued",
+      settings: { video },
+    });
+    render(
+      <WorkerStateProvider value={{ ...NO_WORKER, isDesktop: true }}>
+        <WorkspaceFeed clips={[song]} />
+      </WorkerStateProvider>,
+    );
+    expect(screen.queryByRole("link", { name: /video con testo/i })).toBeNull();
+  },
+);
+
+it("keeps the deferred repair link inside list cards at desktop window widths", async () => {
+  const song = clip("waiting", { status: "drafting" });
+  render(
+    <WorkerStateProvider value={{ ...NO_WORKER, isDesktop: true }}>
+      <WorkspaceFeed clips={[song]} />
+    </WorkerStateProvider>,
+  );
+  const article = card("Canzone waiting");
+  const require = createRequire(import.meta.url);
+  const { chromium } =
+    require("@playwright/test") as typeof import("@playwright/test");
+  const { compile } = require("tailwindcss") as typeof import("tailwindcss");
+  const css = ["theme", "preflight"]
+    .map((name) =>
+      readFileSync(require.resolve(`tailwindcss/${name}.css`), "utf8"),
+    )
+    .join("\n");
+  const compiler = await compile(`${css}\n@tailwind utilities;`);
+  const classes = [article, ...article.querySelectorAll("[class]")].flatMap(
+    (el) => [...el.classList],
+  );
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    await page.setContent(article.outerHTML);
+    await page.addStyleTag({ content: compiler.build(classes) });
+    for (const windowWidth of [1366, 1920]) {
+      await page.setViewportSize({ width: windowWidth, height: 768 });
+      for (const width of [326, 360, 420, 480]) {
+        const measured = await page.locator("article").evaluate((el, width) => {
+          el.style.width = `${width}px`;
+          const card = el.getBoundingClientRect();
+          const target = el.querySelector("a.underline");
+          if (!target) throw new Error("Missing repair link");
+          const link = target.getBoundingClientRect();
+          return {
+            height: card.height,
+            lines:
+              link.height / parseFloat(getComputedStyle(target).lineHeight),
+            actionClearance:
+              el
+                .querySelector('button[aria-label="Altre opzioni"]')!
+                .getBoundingClientRect().left -
+              el
+                .querySelector('button[aria-label="Aggiungi a playlist"]')!
+                .getBoundingClientRect().right,
+            bottom: link.bottom - card.bottom,
+            right: link.right - card.right,
+            obscured: [...el.querySelectorAll("button")]
+              .filter((button) => {
+                const rect = button.getBoundingClientRect();
+                if (!rect.width) return false;
+                return !button.contains(
+                  document.elementFromPoint(
+                    rect.x + rect.width / 2,
+                    rect.y + rect.height / 2,
+                  ),
+                );
+              })
+              .map((button) => button.getAttribute("aria-label")),
+          };
+        }, width);
+        console.info("deferred card geometry", windowWidth, width, measured);
+        expect.soft(measured.bottom).toBeLessThanOrEqual(0);
+        expect.soft(measured.right).toBeLessThanOrEqual(0);
+        expect.soft(measured.obscured).toEqual([]);
+        expect.soft(measured.lines).toBeLessThanOrEqual(4);
+        expect.soft(measured.actionClearance).toBeGreaterThanOrEqual(0);
+      }
+    }
+  } finally {
+    await browser.close();
+  }
+});
