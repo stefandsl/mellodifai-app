@@ -548,6 +548,7 @@ export function CreatePanel({
           <button
             type="submit"
             aria-label={many ? submitText : st(lang, "create.submitLabel")}
+            disabled={Boolean(block) || pending}
             aria-disabled={Boolean(block) || pending}
             className={cn(
               "inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-full text-[17px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-[var(--fg)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)]",

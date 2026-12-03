@@ -40,8 +40,10 @@ export async function authorizeStage(
   // before acknowledging its job. A superseded timing job has no work left.
   const previousTiming =
     job.stage === "timing" &&
-    job.idempotency_key ===
-      `timing:${version.id}:${(version.render_attempt ?? 1) - 1}`;
+    job.idempotency_key?.replace(
+      /(?::retry:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})+$/iu,
+      "",
+    ) === `timing:${version.id}:${(version.render_attempt ?? 1) - 1}`;
   if (!previousTiming && !stageAllowed(version.status, job.stage))
     throw new AuthorizationDenied(
       `Stage ${job.stage} not allowed for ${version.status}`,

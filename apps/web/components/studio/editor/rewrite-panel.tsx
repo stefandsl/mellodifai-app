@@ -562,7 +562,6 @@ export function RewritePanel({
   const low = balance !== null && balance < KIE_CREDITS.replace;
   return (
     <article className="range-editor contents">
-      <link rel="stylesheet" href="/studio-assets/range.css" />
       <section className={cn(CARD, "space-y-4")}>
         <TakeChips
           takes={takes}

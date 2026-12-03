@@ -1,7 +1,7 @@
 // MellodifAI for Windows: the one controller behind the Start-menu shortcuts.
 // Usage: desktop.ts <setup|start|autostart|open|stop|status|backup|restore|update|remove-data>
 // MELLODIFAI_ROOT is the install's data folder (the shortcuts set it). See docs/windows-app.md.
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import {
   appendFileSync,
   createWriteStream,
@@ -498,6 +498,38 @@ function edgeExe(): string | null {
   return null;
 }
 
+// WPF reports the primary work area in device-independent units, as used by Edge.
+function primaryWorkArea() {
+  if (process.platform !== "win32") return undefined;
+  try {
+    const result = execFileSync(
+      "powershell.exe",
+      [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "Add-Type -AssemblyName PresentationFramework; $area = [System.Windows.SystemParameters]::WorkArea; [int][Math]::Floor($area.Width); [int][Math]::Floor($area.Height); [int]$area.Left; [int]$area.Top",
+      ],
+      { encoding: "utf8", windowsHide: true, timeout: 5000 },
+    );
+    const [width, height, left, top] = result.trim().split(/\s+/u).map(Number);
+    if (
+      width &&
+      height &&
+      width > 0 &&
+      height > 0 &&
+      left !== undefined &&
+      top !== undefined &&
+      Number.isFinite(left) &&
+      Number.isFinite(top)
+    )
+      return { width, height, left, top };
+  } catch {
+    // Edge can still open when Windows cannot provide display metrics.
+  }
+  return undefined;
+}
+
 const SIGN_IN_PAGE = join(P.run, "sign-in.html");
 
 export async function openBrowser(
@@ -525,6 +557,7 @@ export async function openBrowser(
   await launchDesktopSignIn({
     siteUrl: deps.siteUrl ?? SITE_URL,
     browserDir: deps.browserDir ?? P.browser,
+    workArea: primaryWorkArea(),
     signInPagePath: deps.signInPagePath ?? SIGN_IN_PAGE,
     edgeExe: deps.edgeExe !== undefined ? deps.edgeExe : edgeExe(),
     ownerExists: deps.ownerExists ?? existsSync(P.owner),

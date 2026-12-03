@@ -8,6 +8,7 @@ import {
   existsSync,
   openSync,
   readdirSync,
+  readFileSync,
   realpathSync,
   rmSync,
   statfsSync,
@@ -590,16 +591,57 @@ export function validOwnerEmail(email: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= 254;
 }
 
+export type WorkArea = {
+  width: number;
+  height: number;
+  left: number;
+  top: number;
+};
+
+function hasWindowPlacement(profile: string): boolean {
+  try {
+    const { browser } = JSON.parse(
+      readFileSync(join(profile, "Default", "Preferences"), "utf8"),
+    );
+    return [
+      browser?.window_placement,
+      ...Object.values(browser?.app_window_placement ?? {}),
+    ].some(
+      (bounds) =>
+        bounds &&
+        [bounds.left, bounds.top, bounds.right, bounds.bottom].every(
+          Number.isFinite,
+        ) &&
+        bounds.right > bounds.left &&
+        bounds.bottom > bounds.top,
+    );
+  } catch {
+    return false;
+  }
+}
+
 /** Edge (part of Windows 11) as an app window: no tabs or address bar, its own profile
  * under the data folder, so the app's sign-in never mixes with the owner's browser. */
-export function appWindowArgs(url: string, profile: string): string[] {
+export function appWindowArgs(
+  url: string,
+  profile: string,
+  workArea?: WorkArea,
+): string[] {
   return [
     `--app=${url}`,
     `--user-data-dir=${profile}`,
     "--no-first-run",
     "--no-default-browser-check",
     "--disable-sync",
-    // Edge restores profile window placement and constrains it to the monitor work area.
+    ...(workArea && !hasWindowPlacement(profile)
+      ? [
+          "--window-position=" + workArea.left + "," + workArea.top,
+          "--window-size=" +
+            Math.min(1440, Math.floor(workArea.width)) +
+            "," +
+            Math.min(900, Math.floor(workArea.height)),
+        ]
+      : []),
     "--disable-features=Translate,msEdgeTranslate",
   ];
 }
@@ -705,6 +747,7 @@ export function signalLauncherReady(
 export async function launchDesktopSignIn(deps: {
   siteUrl: string;
   browserDir: string;
+  workArea?: WorkArea | undefined;
   signInPagePath: string;
   edgeExe: string | null;
   ownerExists: boolean;
@@ -744,7 +787,7 @@ export async function launchDesktopSignIn(deps: {
       deps.ensureBrowserDir(deps.browserDir);
       deps.spawnBrowser(
         deps.edgeExe,
-        appWindowArgs(targetUrl, deps.browserDir),
+        appWindowArgs(targetUrl, deps.browserDir, deps.workArea),
       );
     } else {
       deps.spawnBrowser("rundll32.exe", defaultBrowserArgs(targetUrl));

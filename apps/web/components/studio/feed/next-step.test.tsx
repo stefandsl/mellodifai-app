@@ -423,13 +423,13 @@ it("saves a supported output before approving a legacy desktop song", async () =
   expect(mock.approve).toHaveBeenCalledOnce();
 });
 
-it("explains the unavailable lyric video action for a desktop audio-ready song", () => {
+it("omits the unavailable lyric video action for a desktop audio-ready song", () => {
   render(
     withWorker(<NextStep clip={clip({ status: "audio_ready" })} />, {
       isDesktop: true,
     }),
   );
-  expect(screen.getByRole("status")).toHaveTextContent("workspace_pipeline.sh");
+  expect(screen.queryByRole("status")).toBeNull();
   expect(screen.queryByRole("button")).toBeNull();
 });
 

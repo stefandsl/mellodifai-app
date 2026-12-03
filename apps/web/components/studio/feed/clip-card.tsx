@@ -281,6 +281,7 @@ export function MoreMenu({
 }) {
   const lang = useLocale();
   const router = useRouter();
+  const stemsUnavailable = useDesktopFeatureReason("stems", lang);
   const enqueue = usePlayer((s) => s.enqueue);
   const showDetails = useDetails((s) => s.show);
   const openStudio = useVideoStudio((s) => s.openFor);
@@ -293,7 +294,7 @@ export function MoreMenu({
       <DropdownMenu>
         <DropdownMenuTrigger
           aria-label={st(lang, "clip.more")}
-          className="inline-flex size-8 items-center justify-center rounded-full bg-[var(--surface-2)] outline-none hover:bg-[color-mix(in_oklab,var(--surface-2),var(--fg)_10%)] focus-visible:ring-2 focus-visible:ring-[var(--brand)]"
+          className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--surface-2)] outline-none hover:bg-[color-mix(in_oklab,var(--surface-2),var(--fg)_10%)] focus-visible:ring-2 focus-visible:ring-[var(--brand)]"
         >
           <MoreHorizontal className="size-4" />
         </DropdownMenuTrigger>
@@ -348,12 +349,21 @@ export function MoreMenu({
             {st(lang, "tool.rewrite")}
           </DropdownMenuItem>
           <DropdownMenuItem
-            disabled={!canSeparate(clip)}
+            disabled={!canSeparate(clip) || Boolean(stemsUnavailable)}
             onClick={() => void openStems(clip, lang, router.push)}
             className="rounded-lg"
           >
             <Layers />
-            {st(lang, "tool.stems")}
+            <span>
+              {st(lang, "tool.stems")}
+              {stemsUnavailable && (
+                <small className="block">
+                  {lang === "it"
+                    ? "Richiede il motore esterno"
+                    : "Requires the external engine"}
+                </small>
+              )}
+            </span>
           </DropdownMenuItem>
           <DropdownMenuItem
             disabled={!canStartFrom(clip)}

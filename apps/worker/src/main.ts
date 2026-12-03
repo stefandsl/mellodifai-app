@@ -61,7 +61,12 @@ export function startPeriodicRefresh(refresh: () => Promise<void>) {
     await pending;
   };
 }
-export const startBalanceRefresh = startPeriodicRefresh;
+export function startBalanceRefresh(
+  refresh: () => Promise<void>,
+  hasKieKey: boolean,
+) {
+  return hasKieKey ? startPeriodicRefresh(refresh) : async () => {};
+}
 
 // The ComfyUI server belongs to the worker process: a local generate_song starts it and stops it
 // at the end of the stage, and a server left by a crashed worker is adopted on start, so its
@@ -228,28 +233,30 @@ async function main() {
     secrets,
     report,
   });
-  const balanceAbort = new AbortController();
-  const stopBalance =
-    process.env.WORKER_FAKE === "1"
-      ? async () => {}
-      : startBalanceRefresh(() =>
-          refreshBalance({
-            engine: engine.withWorkspace(
-              workerRuntimeRoot(),
-              async (line) => report(line),
-              balanceAbort.signal,
-            ),
-            ws: { root: workerRuntimeRoot() },
-            db,
-            secrets,
-            signal: balanceAbort.signal,
-            log: async (line) => report(line),
-          }),
-        );
   const providerKeys = providerKeyAvailability(
     secrets.values,
     process.env.WORKER_FAKE === "1",
   );
+  const balanceAbort = new AbortController();
+  const stopBalance =
+    process.env.WORKER_FAKE === "1"
+      ? async () => {}
+      : startBalanceRefresh(
+          () =>
+            refreshBalance({
+              engine: engine.withWorkspace(
+                workerRuntimeRoot(),
+                async (line) => report(line),
+                balanceAbort.signal,
+              ),
+              ws: { root: workerRuntimeRoot() },
+              db,
+              secrets,
+              signal: balanceAbort.signal,
+              log: async (line) => report(line),
+            }),
+          providerKeys.kie,
+        );
   const customEngine = process.env.MDF_CUSTOM_ENGINE === "1";
   const { comfy, stop: stopLocal } = await localEngines({
     on: localEnginesOn(),

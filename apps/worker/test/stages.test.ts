@@ -806,10 +806,18 @@ describe("round 2 hardening", () => {
     expect((await db.reserveUpload(first, "worker")).kind).toBe("uploading");
     expect((await db.getWorker("worker"))?.youtube_uploads_today).toBe(4);
   });
+  it("does not start a balance refresh without a Kie key", async () => {
+    vi.useFakeTimers();
+    const refresh = vi.fn(async () => {});
+    const stop = startBalanceRefresh(refresh, false);
+    await vi.advanceTimersByTimeAsync(600000);
+    await stop();
+    expect(refresh).not.toHaveBeenCalled();
+  });
   it("refreshes balance at startup so the badge is never blank", async () => {
     vi.useFakeTimers();
     const refresh = vi.fn(async () => {});
-    const stop = startBalanceRefresh(refresh);
+    const stop = startBalanceRefresh(refresh, true);
     expect(refresh).toHaveBeenCalledTimes(1);
     await stop();
   });
@@ -822,7 +830,7 @@ describe("round 2 hardening", () => {
           release = resolve;
         }),
     );
-    const stop = startBalanceRefresh(refresh);
+    const stop = startBalanceRefresh(refresh, true);
     await vi.advanceTimersByTimeAsync(600000);
     expect(refresh).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(600000);
@@ -3339,6 +3347,7 @@ it("returns a legacy timing job to take review without losing the paid takes", a
   ctx.version.status = "producing";
   db.jobs.push(ctx.job);
   const takes = db.takes.map((take) => take.id);
+  const chosen = ctx.version.chosen_take_id;
   const attempt = ctx.version.render_attempt ?? 1;
   const handler = vi.fn(async () => ({}));
   await workerWithTestStages({
@@ -3353,13 +3362,18 @@ it("returns a legacy timing job to take review without losing the paid takes", a
   expect(handler).not.toHaveBeenCalled();
   expect(ctx.job.status).toBe("done");
   expect(ctx.version.status).toBe("takes_review");
-  expect(ctx.version.chosen_take_id).toBeNull();
+  expect(ctx.version.chosen_take_id).toBe(chosen);
   expect(ctx.version.render_attempt).toBe(attempt + 1);
   expect(db.takes.map((take) => take.id)).toEqual(takes);
   expect(db.jobs).toHaveLength(1);
 });
 
-it.each(["interrupted pick", "rerender"] as const)(
+it.each([
+  "interrupted pick",
+  "interrupted retry",
+  "changed take",
+  "rerender",
+] as const)(
   "recovers a desktop timing job for scenario %s",
   async (scenario) => {
     const { ctx, db } = await setup();
@@ -3370,6 +3384,8 @@ it.each(["interrupted pick", "rerender"] as const)(
     ctx.version.chosen_take_id = "selected";
     ctx.job.stage = "timing";
     ctx.job.idempotency_key = `timing:${ctx.version.id}:3`;
+    if (scenario === "interrupted retry")
+      ctx.job.idempotency_key += ":retry:87296ec1-59ff-46af-b5dd-0f8221dcc559";
     db.jobs.push(ctx.job);
     const worker = () =>
       workerWithTestStages({ db, workerId: "worker", stages: {} });
@@ -3382,7 +3398,7 @@ it.each(["interrupted pick", "rerender"] as const)(
         kind: "master",
         qa_results: { assets: {} },
       });
-    } else {
+    } else if (scenario.startsWith("interrupted")) {
       const patch = db.patchVersion.bind(db);
       vi.spyOn(db, "patchVersion").mockImplementationOnce(
         async (id, fields) => {
@@ -3392,13 +3408,12 @@ it.each(["interrupted pick", "rerender"] as const)(
       );
     }
     await first.runOnce();
-    if (scenario === "interrupted pick") {
+    if (scenario.startsWith("interrupted")) {
       expect(ctx.job.status).toBe("queued");
       await worker().runOnce();
-    } else {
-      expect(ctx.version.chosen_take_id).toBe("selected");
     }
     expect(ctx.job.status).toBe("done");
+    expect(ctx.version.chosen_take_id).toBe("selected");
     expect(ctx.version.status).toBe("takes_review");
     expect(ctx.version.render_attempt).toBe(4);
   },

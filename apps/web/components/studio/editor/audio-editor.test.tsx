@@ -1,5 +1,6 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { LocaleProvider } from "@/components/locale-provider";
@@ -134,6 +135,18 @@ const clip = (patch: Partial<Clip> = {}) =>
     ],
     ...patch,
   }) as Clip;
+
+it("sends the rewrite stylesheet with the initial document before the waveform loads", () => {
+  const html = renderToStaticMarkup(
+    <AudioEditor clip={clip()} tab="rewrite" />,
+  );
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  expect(
+    doc
+      .querySelector('link[rel="stylesheet"][href="/studio-assets/range.css"]')
+      ?.getAttribute("data-precedence"),
+  ).toBe("studio");
+});
 
 async function open(c = clip()) {
   render(

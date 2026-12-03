@@ -361,6 +361,21 @@ describe("audio tools from the card menu", () => {
     };
   };
 
+  it("explains unavailable stem extraction only inside the desktop menu", async () => {
+    render(
+      <WorkerStateProvider value={{ ...NO_WORKER, isDesktop: true }}>
+        <WorkspaceFeed clips={[withTake()]} />
+      </WorkerStateProvider>,
+    );
+    expect(card("Canzone a")).not.toHaveTextContent(/Python|Demucs|pipeline/);
+    await userEvent.click(
+      inCard("Canzone a").getByRole("button", { name: "Altre opzioni" }),
+    );
+    const item = await screen.findByRole("menuitem", { name: /Estrai stems/ });
+    expect(item).toHaveAttribute("aria-disabled", "true");
+    expect(item).toHaveTextContent("Richiede il motore esterno");
+  });
+
   it("opens the editor and asks for the stems of a song with a chosen take", async () => {
     feed([withTake()]);
     await userEvent.click((await menu()).edit);

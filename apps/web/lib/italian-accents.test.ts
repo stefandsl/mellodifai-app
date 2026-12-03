@@ -77,6 +77,10 @@ it("has zero Italian apostrophe-accent typos across web, desktop, installer, ops
   for (const rel of files) {
     const content = fs.readFileSync(path.join(REPO_ROOT, rel), "utf8");
     const found = findItalianApostropheAccents(content);
+    for (const match of content.matchAll(
+      /\b(?:piu|puo|cosi|perche|finche|gia|lunedi|martedi|mercoledi|giovedi|venerdi)\b/giu,
+    ))
+      found.push(match[0]);
     for (const hit of found) violations.push(`${rel}: ${hit}`);
   }
   expect(violations).toEqual([]);

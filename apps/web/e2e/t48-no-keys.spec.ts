@@ -73,7 +73,8 @@ test("no-keys desktop flow: create blocks before queuing, failed job hides paths
       .fill("Una canzone pop allegra sul mare d'estate, 30 secondi");
     const submit = page.getByRole("button", { name: "Crea canzone" });
     await expect(submit).toHaveAttribute("aria-disabled", "true");
-    await submit.click({ force: true });
+    await expect(submit).toHaveJSProperty("disabled", true);
+    await submit.evaluate((button: HTMLButtonElement) => button.click());
     await page.waitForTimeout(300);
 
     const { count: afterCount, error: afterErr } = await db

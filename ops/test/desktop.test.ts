@@ -1511,12 +1511,83 @@ describe("desktop web key flags and restore safety backup (T48)", () => {
   });
 });
 
-it("lets Edge restore and fit the app window within the work area", () => {
-  expect(
-    appWindowArgs("about:blank", "profile").some((arg) =>
-      arg.startsWith("--window-size="),
-    ),
-  ).toBe(false);
+const webRequire = createRequire(join(repo, "apps/web/package.json"));
+it.each([
+  [1920, 1080, 1, 1440, 900],
+  [1920, 1080, 1.25, 1440, 832],
+  [1920, 1080, 1.5, 1280, 694],
+  [1280, 720, 1, 1280, 680],
+])(
+  "opens a fresh %i x %i display at scale %f within its work area",
+  async (w, h, scale, width, height) => {
+    const { chromium } = webRequire("@playwright/test");
+    const profile = mkdtempSync(join(tmpdir(), "edge-work-area-"));
+    try {
+      const area = {
+        left: 0,
+        top: 0,
+        width: w / scale,
+        height: (h - 40) / scale,
+      };
+      const args = appWindowArgs("about:blank", profile, area).filter(
+        (arg) => !arg.startsWith("--user-data-dir="),
+      );
+      const browser = await chromium.launchPersistentContext(profile, {
+        channel: "chromium",
+        viewport: null,
+        args: [
+          ...args,
+          "--screen-info={" +
+            w +
+            "x" +
+            h +
+            " workAreaBottom=40 devicePixelRatio=" +
+            scale +
+            "}",
+        ],
+      });
+      try {
+        const session = await browser.newCDPSession(
+          browser.pages()[0] ?? (await browser.newPage()),
+        );
+        const { bounds } = await session.send("Browser.getWindowForTarget");
+        expect([bounds.width, bounds.height]).toEqual([width, height]);
+      } finally {
+        await browser.close();
+      }
+    } finally {
+      rmSync(profile, { recursive: true, force: true });
+    }
+  },
+);
+
+it("keeps the owner's valid placement and replaces invalid bounds", () => {
+  const profile = mkdtempSync(join(tmpdir(), "window-"));
+  try {
+    mkdirSync(join(profile, "Default"));
+    const save = (right: number) =>
+      writeFileSync(
+        join(profile, "Default", "Preferences"),
+        JSON.stringify({
+          browser: {
+            window_placement: { left: 50, top: 60, right, bottom: 670 },
+          },
+        }),
+      );
+    const size = () =>
+      appWindowArgs("about:blank", profile, {
+        left: 0,
+        top: 0,
+        width: 1920,
+        height: 1040,
+      }).find((arg) => arg.startsWith("--window-size="));
+    save(1030);
+    expect(size()).toBeUndefined();
+    save(49);
+    expect(size()).toBe("--window-size=1440,900");
+  } finally {
+    rmSync(profile, { recursive: true, force: true });
+  }
 });
 
 it("disables translation in the dedicated Edge session", () => {
