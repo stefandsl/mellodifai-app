@@ -2,7 +2,7 @@ import type { ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { expect, test } from "@playwright/test";
+import { expect, type Request, test } from "@playwright/test";
 import { createServerClient } from "@supabase/ssr";
 import postgres from "postgres";
 import { localSupabaseUrl } from "./local-env";
@@ -218,11 +218,49 @@ test("two songs keep their own storyboard, thumbnail and publish kit", async ({
       } finally {
         await sql.end();
       }
+      // Start before reload so a background action already in flight at click time
+      // is visible. Never print action bodies, cookies or signed URLs.
+      const actions = new Map<Request, { kind: string; outcome: string }>();
+      page.on("request", (request) => {
+        if (request.headers()["next-action"]) {
+          actions.set(request, {
+            kind: request.postData()?.includes(previous.id)
+              ? "version"
+              : "other",
+            outcome: "pending",
+          });
+        }
+      });
+      page.on("response", (response) => {
+        const action = actions.get(response.request());
+        if (action) action.outcome = String(response.status());
+      });
+      page.on("requestfinished", (request) => {
+        const action = actions.get(request);
+        if (action) action.outcome += " finished";
+      });
+      page.on("requestfailed", (request) => {
+        const action = actions.get(request);
+        if (action) action.outcome = "failed";
+      });
       await page.reload();
       await expect(page.getByLabel("Descrizione")).toHaveCount(0);
       await expect(page.getByText("FR Revisione video")).toBeVisible();
       await page.getByRole("button", { name: "Approva video" }).click();
-      await expect(page.getByText("FR Approvato")).toBeVisible();
+      try {
+        await expect(page.getByText("FR Approvato")).toBeVisible();
+      } catch (error) {
+        const version = await db
+          .from("versions")
+          .select("status")
+          .eq("id", previous.id)
+          .single();
+        console.log("After approval click", {
+          actions: [...actions.values()],
+          versionStatus: version.data?.status ?? "unavailable",
+        });
+        throw error;
+      }
       expect(await page.getByLabel("Descrizione").inputValue()).toContain(
         "La mer chante une autre histoire",
       );
