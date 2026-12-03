@@ -330,7 +330,7 @@ Section "MellodifAI" SecApp
   CreateDirectory "$SMPROGRAMS\${APP}"
   CreateShortcut "$SMPROGRAMS\${APP}\MellodifAI.lnk" ${LAUNCHER} 'start' "$INSTDIR\mellodifai.ico" 0 SW_SHOWNORMAL "" "Apri MellodifAI"
   CreateShortcut "$SMPROGRAMS\${APP}\Ferma MellodifAI.lnk" ${LAUNCHER} 'stop' "$INSTDIR\mellodifai.ico" 0 SW_SHOWNORMAL "" "Spegni MellodifAI"
-  CreateShortcut "$SMPROGRAMS\${APP}\Salva un backup.lnk" ${NODE} '${RUN} backup' "$INSTDIR\mellodifai.ico" 0 SW_SHOWNORMAL "" "Salva database e file in data\backups"
+  CreateShortcut "$SMPROGRAMS\${APP}\Salva un backup.lnk" ${LAUNCHER} 'backup' "$INSTDIR\mellodifai.ico" 0 SW_SHOWNORMAL "" "Salva database e file in data\backups"
   CreateShortcut "$SMPROGRAMS\${APP}\Ripristina un backup.lnk" ${NODE} '${RUN} restore' "$INSTDIR\mellodifai.ico" 0 SW_SHOWNORMAL "" "Torna a un backup salvato"
   CreateShortcut "$SMPROGRAMS\${APP}\Stato di MellodifAI.lnk" ${NODE} '${RUN} status' "$INSTDIR\mellodifai.ico" 0 SW_SHOWNORMAL "" "Cosa è acceso"
   CreateShortcut "$SMPROGRAMS\${APP}\Le tue chiavi.lnk" "$WINDIR\notepad.exe" '"$INSTDIR\data\config\worker.env"' "$INSTDIR\mellodifai.ico" 0 SW_SHOWNORMAL "" "Chiavi kie e OpenRouter"

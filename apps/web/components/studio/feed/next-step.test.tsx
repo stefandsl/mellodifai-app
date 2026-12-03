@@ -381,3 +381,70 @@ it("keeps the kie wording for a kie song whatever the worker reports", async () 
     "kie genera due versioni della canzone: 12 crediti.",
   );
 });
+
+it("keeps the audio choice available on a bundled desktop without the lyric engine", async () => {
+  render(
+    withWorker(
+      <NextStep
+        clip={clip({
+          status: "takes_review",
+          takes: scored(null, null),
+        })}
+      />,
+      { isDesktop: true },
+    ),
+  );
+  await userEvent.click(
+    screen.getByRole("button", { name: /Scegli la take/u }),
+  );
+  const dialog = within(screen.getByRole("dialog"));
+  expect(dialog.getByRole("button", { name: "Crea il video" })).toBeDisabled();
+  expect(dialog.getByText(/workspace_pipeline\.sh/u)).toBeVisible();
+  expect(
+    dialog.getByRole("button", { name: "Tieni solo l'audio" }),
+  ).toBeEnabled();
+});
+
+it("saves a supported output before approving a legacy desktop song", async () => {
+  render(withWorker(<NextStep clip={clip()} />, { isDesktop: true }));
+  await userEvent.click(screen.getByRole("button", { name: "Approva e crea" }));
+  expect(screen.getByRole("dialog")).toHaveTextContent(
+    "Il video sarà un Visualizer",
+  );
+  const approve = screen.getByRole("button", { name: "Approva · 12 crediti" });
+  mock.video.mockResolvedValueOnce({ ok: false, error: "save failed" });
+  await userEvent.click(approve);
+  expect(mock.approve).not.toHaveBeenCalled();
+  await userEvent.click(approve);
+  expect(mock.video).toHaveBeenCalledWith({
+    versionId: "v1",
+    video: "visualizer",
+  });
+  expect(mock.approve).toHaveBeenCalledOnce();
+});
+
+it("explains the unavailable lyric video action for a desktop audio-ready song", () => {
+  render(
+    withWorker(<NextStep clip={clip({ status: "audio_ready" })} />, {
+      isDesktop: true,
+    }),
+  );
+  expect(screen.getByRole("status")).toHaveTextContent("workspace_pipeline.sh");
+  expect(screen.queryByRole("button")).toBeNull();
+});
+
+it("switches video back on as a visualizer on the bundled desktop", async () => {
+  render(
+    withWorker(<NextStep clip={clip({ settings: { video: "off" } })} />, {
+      isDesktop: true,
+    }),
+  );
+  await userEvent.click(screen.getByRole("button", { name: "Approva e crea" }));
+  await userEvent.click(
+    screen.getByRole("switch", { name: "Crea anche il video" }),
+  );
+  expect(mock.video).toHaveBeenLastCalledWith({
+    versionId: "v1",
+    video: "visualizer",
+  });
+});

@@ -17,7 +17,7 @@ import { type Runner, realRunner } from "../run.js";
 import { runtimeRoot } from "../runtime.js";
 import { loadStackSecrets } from "../stack-secrets.js";
 import { assertWindowsPorts } from "../windows-ports.js";
-import { seedDirsFromEnv } from "./artifacts.js";
+import { requireArtifact, seedDirsFromEnv } from "./artifacts.js";
 import { installNative, nativeTools } from "./build.js";
 import { NativeDiagnosticError, redactServiceOutput } from "./diagnostics.js";
 import {
@@ -435,6 +435,25 @@ export function formatStatus(
   return [`native stack ${env}: ${status.phase}`, ...rows].join("\n");
 }
 
+/** An install upgrading the complete previous stack already has its database and build tools. */
+function desktopPreparationBytes(): number {
+  const budget = JSON.parse(
+    readFileSync(new URL("./desktop-space.json", import.meta.url), "utf8"),
+  );
+  try {
+    nativeTools();
+    requireArtifact("go");
+  } catch {
+    return budget.preparationKiB * 1024;
+  }
+  try {
+    requireArtifact("ffmpeg");
+    return budget.mediaPreparationKiB * 1024;
+  } catch {
+    return (budget.mediaPreparationKiB + budget.ffmpegPreparationKiB) * 1024;
+  }
+}
+
 export async function runNativeCommand(
   cmd: string,
   env: StackEnv,
@@ -445,21 +464,17 @@ export async function runNativeCommand(
   if (cmd === "db reset") cmd = "reset";
   const log = dependencies.log ?? (() => {});
   if (cmd === "install") {
-    const preparationBytes =
-      env === "desktop"
-        ? JSON.parse(
-            readFileSync(
-              new URL("./desktop-space.json", import.meta.url),
-              "utf8",
-            ),
-          ).preparationKiB * 1024
-        : 0;
+    const preparationBytes = env === "desktop" ? desktopPreparationBytes() : 0;
     assertNativeDiskFree(
       env,
       runtimeRoot(),
       preparationBytes + dataReserveBytes(),
     );
-    await installNative({ seedDirs: flags.seedDirs ?? seedDirsFromEnv(), log });
+    await installNative({
+      desktopMedia: env === "desktop",
+      seedDirs: flags.seedDirs ?? seedDirsFromEnv(),
+      log,
+    });
     return;
   }
   if (cmd === "env-file")

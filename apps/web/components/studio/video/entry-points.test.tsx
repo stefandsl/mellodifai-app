@@ -258,3 +258,21 @@ describe("Video Studio entry points", () => {
     );
   });
 });
+
+it("localizes the failed videos page tooltip", () => {
+  wrap(
+    <VideosView
+      heading="Video"
+      clips={[
+        clip("failed", {
+          visualizers: [
+            { ...ready, status: "failed", error: "missing_media_tool:ffmpeg" },
+          ],
+        }),
+      ]}
+    />,
+  );
+  expect(
+    screen.getByTitle(/Strumenti multimediali mancanti: ffmpeg/u),
+  ).toBeInTheDocument();
+});

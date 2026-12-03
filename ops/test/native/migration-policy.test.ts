@@ -12,6 +12,8 @@ import {
 const files = readMigrations(
   fileURLToPath(new URL("../../../supabase/migrations", import.meta.url)),
 );
+const latestVersion = BigInt(files.at(-1)!.version);
+const nextVersion = (latestVersion + 1n).toString();
 const applied = files.map(({ version, sha256 }) => ({ version, sha256 }));
 it("preserves the safe lockdown explanation at the operator boundary", () => {
   let message = "no refusal";
@@ -35,7 +37,7 @@ it("preserves the safe lockdown explanation at the operator boundary", () => {
 });
 it("plans a new migration after the applied lockdown and checks the lockdown after it", () => {
   const later = {
-    version: "20261201000001",
+    version: nextVersion,
     name: "additive",
     sql: "select 1",
     sha256: migrationChecksum("select 1"),
@@ -58,14 +60,14 @@ it("refuses a file older than a migration applied after the lockdown", () => {
     sql: "select 1",
     sha256: migrationChecksum("select 1"),
   });
-  const newer = make("20261201000002");
-  const backdated = make("20261201000001");
+  const newer = make((latestVersion + 2n).toString());
+  const backdated = make(nextVersion);
   expect(() =>
     planMigrations(
       [...files, newer, backdated],
       [...applied, { version: newer.version, sha256: newer.sha256 }],
     ),
-  ).toThrow(/20261201000001 before applied migration 20261201000002/);
+  ).toThrow(backdated.version + " before applied migration " + newer.version);
 });
 it("asserts every lockdown guarantee in one block that fails with its own code", () => {
   const sql = lockdownGuarantees();

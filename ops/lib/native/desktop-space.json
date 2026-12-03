@@ -1,5 +1,7 @@
 {
-  "installedKiB": 5033622,
-  "preparationKiB": 3505116,
+  "installedKiB": 5513192,
+  "preparationKiB": 3984686,
+  "mediaPreparationKiB": 479570,
+  "ffmpegPreparationKiB": 441943,
   "reserveKiB": 5242880
 }

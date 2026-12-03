@@ -226,6 +226,7 @@ export interface Db {
     workerId: string,
     notBefore?: string,
     reason?: string,
+    restoreAttempts?: number,
   ): Promise<void>;
   reserveUpload(
     render: Render,
@@ -450,6 +451,7 @@ export class SupabaseDb implements Db {
     workerId: string,
     notBefore?: string,
     reason?: string,
+    restoreAttempts?: number,
   ): Promise<void> {
     const { error } = await this.client
       .from("jobs")
@@ -458,6 +460,7 @@ export class SupabaseDb implements Db {
         worker_id: null,
         heartbeat_at: null,
         started_at: null,
+        ...(restoreAttempts !== undefined ? { attempts: restoreAttempts } : {}),
         ...(notBefore ? { not_before: notBefore, error: reason ?? null } : {}),
       })
       .eq("id", jobId)
@@ -889,12 +892,14 @@ export class InMemoryDb implements Db {
     workerId: string,
     notBefore?: string,
     reason?: string,
+    restoreAttempts?: number,
   ) {
     const job = this.findJob(jobId);
     if (job.worker_id !== workerId || job.status !== "running") return;
     job.status = "queued";
     job.worker_id = null;
     job.heartbeat_at = null;
+    if (restoreAttempts !== undefined) job.attempts = restoreAttempts;
     if (notBefore) {
       job.not_before = notBefore;
       job.error = reason ?? null;

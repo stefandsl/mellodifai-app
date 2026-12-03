@@ -2,7 +2,7 @@ import type { ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { expect, test } from "@playwright/test";
+import { expect, type Request, type Response, test } from "@playwright/test";
 import { createServerClient } from "@supabase/ssr";
 import postgres from "postgres";
 import { localSupabaseUrl } from "./local-env";
@@ -218,11 +218,66 @@ test("two songs keep their own storyboard, thumbnail and publish kit", async ({
       } finally {
         await sql.end();
       }
-      await page.reload();
-      await expect(page.getByLabel("Descrizione")).toHaveCount(0);
-      await expect(page.getByText("FR Revisione video")).toBeVisible();
-      await page.getByRole("button", { name: "Approva video" }).click();
-      await expect(page.getByText("FR Approvato")).toBeVisible();
+      // Start before reload so a background action already in flight at click time
+      // is visible. Never print action bodies, cookies or signed URLs.
+      const actions = new Map<Request, { kind: string; outcome: string }>();
+      const onRequest = (request: Request) => {
+        if (request.headers()["next-action"]) {
+          actions.set(request, {
+            kind: request.postData()?.includes(previous.id)
+              ? "version"
+              : "other",
+            outcome: "pending",
+          });
+        }
+      };
+      const onResponse = (response: Response) => {
+        const action = actions.get(response.request());
+        if (action) action.outcome = String(response.status());
+      };
+      const onFinished = (request: Request) => {
+        const action = actions.get(request);
+        if (action) action.outcome += " finished";
+      };
+      const onFailed = (request: Request) => {
+        const action = actions.get(request);
+        if (action) action.outcome = "failed";
+      };
+      page.on("request", onRequest);
+      page.on("response", onResponse);
+      page.on("requestfinished", onFinished);
+      page.on("requestfailed", onFailed);
+      try {
+        await page.reload();
+        await expect(page.getByLabel("Descrizione")).toHaveCount(0);
+        await expect(page.getByText("FR Revisione video")).toBeVisible();
+        const clickStart = new Date().toISOString();
+        await page.getByRole("button", { name: "Approva video" }).click();
+        try {
+          await expect(page.getByText("FR Approvato")).toBeVisible();
+        } catch (error) {
+          const [version, audit] = await Promise.all([
+            db.from("versions").select("status").eq("id", previous.id).single(),
+            db
+              .from("audit_log")
+              .select("result,error_code")
+              .eq("owner_id", verified.session.user.id)
+              .eq("operation", "video_approve")
+              .gte("at", clickStart),
+          ]);
+          console.log("After approval click", {
+            actions: [...actions.values()],
+            versionStatus: version.data?.status ?? "unavailable",
+            approveAudit: audit.data ?? "unavailable",
+          });
+          throw error;
+        }
+      } finally {
+        page.off("request", onRequest);
+        page.off("response", onResponse);
+        page.off("requestfinished", onFinished);
+        page.off("requestfailed", onFailed);
+      }
       expect(await page.getByLabel("Descrizione").inputValue()).toContain(
         "La mer chante une autre histoire",
       );

@@ -79,17 +79,68 @@ export async function uploadAudio(
 
 export const uploadedAudioUrl = (path: string) => uploadUrlOf(path);
 
-// The length of a recording in seconds, or null when the browser cannot decode it.
+// Read an actual audio packet and the track duration. Import also works in browsers
+// without a playback decoder for the format, for example MP3 in Windows WebKit.
 export async function audioSeconds(file: Blob): Promise<number | null> {
   try {
-    const context = new AudioContext();
+    const { Input, BufferSource, EncodedPacketSink, MP3, WAVE, FLAC } =
+      await import("mediabunny");
+    const input = new Input({
+      formats: [MP3, WAVE, FLAC],
+      source: new BufferSource(await file.arrayBuffer()),
+    });
     try {
-      const buffer = await context.decodeAudioData(await file.arrayBuffer());
-      return Math.round(buffer.duration * 100) / 100;
+      const track = await input.getPrimaryAudioTrack();
+      if (!track) return null;
+      const packet = await new EncodedPacketSink(track).getFirstPacket();
+      if (!packet?.data.byteLength) return null;
+      const seconds = await track.computeDuration();
+      return Number.isFinite(seconds) && seconds > 0
+        ? Math.round(seconds * 100) / 100
+        : null;
     } finally {
-      void context.close();
+      input.dispose();
     }
   } catch {
     return null;
   }
+}
+
+// A browser demuxer can miss a format ffprobe supports. Reject empty files and
+// plain text, and allow binary recordings with unknown duration to reach the worker.
+export async function inspectAudio(
+  file: Blob,
+): Promise<{ seconds: number | null } | null> {
+  const seconds = await audioSeconds(file);
+  if (seconds !== null) return { seconds };
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (!bytes.length) return null;
+  if (
+    (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) ||
+    (bytes.length >= 5 &&
+      "%PDF-" === String.fromCharCode(...bytes.subarray(0, 5))) ||
+    (bytes[0] === 0xff && bytes[1] === 0xfe) ||
+    (bytes[0] === 0xfe && bytes[1] === 0xff)
+  )
+    return null;
+  // A control byte distinguishes unknown binary formats from single-byte text.
+  // MPEG audio (including short ADTS headers) can contain only high bytes.
+  if (bytes[0] === 0xff && ((bytes[1] ?? 0) & 0xe0) === 0xe0)
+    return { seconds: null };
+  if (
+    bytes.length >= 4 &&
+    bytes.length % 2 === 0 &&
+    (bytes[0] === 0 || bytes[1] === 0)
+  ) {
+    const high = bytes[0] === 0 ? 0 : 1;
+    if (
+      bytes.every((byte, i) =>
+        i % 2 === high ? byte === 0 : byte >= 32 || [9, 10, 13].includes(byte),
+      )
+    )
+      return null;
+  }
+  return bytes.some((byte) => byte < 32 && ![9, 10, 12, 13].includes(byte))
+    ? { seconds: null }
+    : null;
 }

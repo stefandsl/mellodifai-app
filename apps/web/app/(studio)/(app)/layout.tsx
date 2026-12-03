@@ -1,3 +1,4 @@
+import { desktopMediaPreflight } from "@mellodifai/shared/media-tools";
 import { StudioShell } from "@/components/studio/studio-shell";
 import { requireProfile } from "@/lib/auth";
 import {
@@ -33,6 +34,7 @@ export default async function PrivateLayout({
         providerKeys: resolveProviderKeys(worker?.engines),
         customEngineFolder: resolveCustomEngineFolder(worker?.engines),
         isDesktop: isDesktopApp(),
+        missingMedia: desktopMediaPreflight(),
         renderedAt: Date.now(),
       }}
       isAdmin={profile.role === "admin"}

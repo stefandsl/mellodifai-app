@@ -10,6 +10,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { LocaleProvider } from "@/components/locale-provider";
 import { usePlayer } from "@/store/player";
 import { KaraokeView } from "./karaoke-view";
+import { NO_WORKER, WorkerStateProvider } from "./worker-state";
 
 type JobRow = {
   id: string;
@@ -606,4 +607,16 @@ it("polls the job of the take when the action response is lost and the job is al
   );
   expect(mocks.single).toHaveBeenCalledWith("jobs", "done-take-job");
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+it("explains desktop alignment before allowing a karaoke request", () => {
+  render(
+    <WorkerStateProvider value={{ ...NO_WORKER, isDesktop: true }}>
+      <KaraokeView />
+    </WorkerStateProvider>,
+  );
+  expect(screen.getByRole("status")).toHaveTextContent("Whisper");
+  expect(
+    screen.queryByRole("button", { name: "Sincronizza testo" }),
+  ).toBeNull();
 });

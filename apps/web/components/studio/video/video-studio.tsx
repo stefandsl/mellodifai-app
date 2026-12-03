@@ -18,8 +18,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-
 import { useLocale } from "@/components/locale-provider";
+import { formatJobError } from "@/lib/job-error";
 import type { Clip } from "@/lib/studio/clips";
 import { type StudioKey, st, stf } from "@/lib/studio/i18n";
 import { canRewrite, rewriteHref } from "@/lib/studio/rewrite";
@@ -35,6 +35,7 @@ import {
 } from "@/store/video-studio";
 import { trackFor } from "../feed/clip-card";
 import { Segmented } from "../ui";
+import { useMissingMedia } from "../worker-state";
 import { EffectsTab } from "./effects-tab";
 import { PresetTab } from "./preset-tab";
 import { StyleTab } from "./style-tab";
@@ -223,6 +224,7 @@ function RenderControl({ clip }: { clip: Clip }) {
     (!settled && (video?.status === "queued" || video?.status === "running")
       ? video.status
       : null);
+  const mediaReason = useMissingMedia("visualizer", lang);
   const allowed = canVisualize(clip);
   const queue = watched?.queue ?? video?.queuePosition ?? null;
   const pct = watched?.pct ?? null;
@@ -236,13 +238,14 @@ function RenderControl({ clip }: { clip: Clip }) {
         : st(lang, "vs.render");
   return (
     <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-x-4 gap-y-2">
+      {mediaReason && <p role="status">{mediaReason}</p>}
       {video?.status === "failed" && !active ? (
         <p
           className="min-w-0 flex-1 truncate text-xs text-[var(--danger)]"
-          title={video.error ?? ""}
+          title={formatJobError(video.error ?? "", lang)}
         >
           {stf(lang, "vs.failed", { title })}
-          {video.error ? `: ${video.error}` : ""}
+          {video.error ? `: ${formatJobError(video.error, lang)}` : ""}
         </p>
       ) : video?.downloadUrl && !active ? (
         <a
@@ -257,7 +260,7 @@ function RenderControl({ clip }: { clip: Clip }) {
       <div className="relative w-full overflow-hidden rounded-full sm:w-auto">
         <button
           type="button"
-          disabled={!allowed || busy || Boolean(active)}
+          disabled={Boolean(mediaReason) || !allowed || busy || Boolean(active)}
           onClick={async () => {
             setBusy(true);
             const id = await startRender(

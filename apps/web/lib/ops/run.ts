@@ -1,5 +1,10 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { OpsResult, SongEngine } from "@mellodifai/shared";
+import {
+  defaultVisualizerParams,
+  desktopFeatureReason,
+  resolveSongVideo,
+} from "@mellodifai/shared";
 import { revalidatePath } from "next/cache";
 import { callOps } from "@/lib/db/ops-client";
 import {
@@ -116,7 +121,37 @@ export async function runOp<I, O>(
     const parsed = def.input.safeParse(input);
     if (!parsed.success)
       return { ok: false, code: "validation", message: "Invalid input" };
-    if (SONG_CREATE_OPS.has(def.name)) {
+    if (isDesktopApp() && process.env.MDF_CUSTOM_ENGINE !== "1") {
+      const value = parsed.data as {
+        video?: string;
+        settings?: { video?: string };
+      };
+      const feature =
+        (
+          {
+            stems_request: "stems",
+            lyric_alignment_request: "align_lyrics",
+            remake_start: "remake_ingest",
+            remake_retry: "remake_ingest",
+            video_make: "timing",
+            video_rerender: "render_master",
+          } as Record<string, string>
+        )[def.name] ??
+        ((SONG_CREATE_OPS.has(def.name) || def.name === "song_video_set") &&
+        resolveSongVideo(value?.settings?.video ?? value?.video) === "lyric"
+          ? "timing"
+          : "");
+      const reason = desktopFeatureReason(feature, "en");
+      if (reason)
+        return {
+          ok: false,
+          code: "validation",
+          message: reason,
+          details: { reason: "desktop_feature", stage: feature },
+        };
+    }
+    const textOp = ["lyrics_assist_request", "remake_start"].includes(def.name);
+    if (SONG_CREATE_OPS.has(def.name) || textOp) {
       const engine = requestedEngine(parsed.data);
       const desktop = isDesktopApp();
       const sessionInfo =
@@ -124,7 +159,11 @@ export async function runOp<I, O>(
           ? await latestWorkerAndRole(ctx.user_id)
           : { engines: undefined, isAdmin: true };
       const keys = resolveProviderKeys(sessionInfo.engines);
-      const missing = missingKeysForEngine(engine, keys);
+      const missing = textOp
+        ? keys?.openrouter === false
+          ? ["openrouter" as const]
+          : []
+        : missingKeysForEngine(engine, keys);
       if (missing.length > 0) {
         const audience = keyNoticeAudience({
           desktop,
@@ -140,6 +179,16 @@ export async function runOp<I, O>(
     }
     const requestCtx = {
       ...ctx,
+      ...(def.name === "take_pick" &&
+      isDesktopApp() &&
+      process.env.MDF_CUSTOM_ENGINE !== "1"
+        ? { desktop_take_defaults: defaultVisualizerParams() }
+        : {}),
+      ...(def.name === "lyrics_approve" &&
+      isDesktopApp() &&
+      process.env.MDF_CUSTOM_ENGINE !== "1"
+        ? { desktop_lyrics_approval: true }
+        : {}),
       request_hash: requestHash(def.name, parsed.data),
     };
     const args = def.args(parsed.data);
@@ -194,6 +243,12 @@ export async function runOp<I, O>(
       result.details.reason === "completion_unknown"
     )
       return uncertain();
+    if (result.message === "invalid desktop lyric video")
+      return {
+        ...result,
+        message: desktopFeatureReason("timing", "en")!,
+        ...(key ? { idempotency_key: key } : {}),
+      };
     return { ...result, ...(key ? { idempotency_key: key } : {}) };
   }
   let data: O;

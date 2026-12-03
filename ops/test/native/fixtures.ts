@@ -1,7 +1,8 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { join, resolve, sep } from "node:path";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve, sep } from "node:path";
 import { crc32, deflateRawSync } from "node:zlib";
 import { afterEach } from "vitest";
+import { artifactDir, loadManifest } from "../../lib/native/artifacts.js";
 import { testTempBase } from "../temp-base.js";
 
 const owned: string[] = [];
@@ -82,4 +83,32 @@ export function zip(
     record,
     end,
   ]);
+}
+
+/** A prepared Windows media cache without downloading or launching any executable. */
+export function installedMedia(cache: string, id: string) {
+  const manifest = loadManifest();
+  const platform = "win32-x64";
+  const artifact = manifest.artifacts[id]!;
+  const pinned = artifact.downloads[platform]!;
+  const dir = artifactDir(id, { cache, platform, manifest });
+  for (const file of [
+    artifact.entry[platform]!,
+    ...pinned.notices,
+    ...(pinned.required ?? []),
+  ]) {
+    const path = join(dir, file);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, "fixture");
+  }
+  writeFileSync(
+    join(dir, ".mdf-artifact.json"),
+    JSON.stringify({
+      id,
+      version: artifact.version,
+      sha256: pinned.sha256,
+      recipe: null,
+    }),
+  );
+  return dir;
 }

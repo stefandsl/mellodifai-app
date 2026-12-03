@@ -312,3 +312,33 @@ describe("Riscrivi una parte", () => {
     expect(mock.refresh).toHaveBeenCalled();
   });
 });
+
+it("localizes the failed rewrite job", async () => {
+  const edit: SectionEditView = {
+    id: "e1",
+    takeId: "t1",
+    engine: "kie",
+    start: 5,
+    end: 20,
+    lines: [1],
+    sectionLyrics: "verse",
+    fullLyrics: LYRICS,
+    alternatives: [],
+    createdAt: "2026-11-01T10:00:00Z",
+    job: {
+      id: "j1",
+      status: "failed",
+      error: "missing_media_tool:ffmpeg",
+      startedAt: null,
+    },
+    queuePosition: null,
+  };
+  render(
+    <LocaleProvider value="it">
+      <RewritePanel clip={clip} data={data(edit)} />
+    </LocaleProvider>,
+  );
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Strumenti multimediali mancanti: ffmpeg",
+  );
+});

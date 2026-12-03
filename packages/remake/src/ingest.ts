@@ -93,6 +93,7 @@ export type IngestOptions = {
   sourceLang?: string;
   engineRoot?: string;
   python?: string;
+  beforeTranscription?: () => void | Promise<void>;
   sceneThreshold?: number;
   force?: boolean;
   env: Env;
@@ -137,7 +138,10 @@ export async function ingest(
       "yt-dlp",
       [
         "--js-runtimes",
-        "node",
+        "node:" + process.execPath,
+        ...(process.env.MDF_FFMPEG
+          ? ["--ffmpeg-location", process.env.MDF_FFMPEG]
+          : []),
         "--no-playlist",
         "--no-progress",
         ...args,
@@ -242,6 +246,7 @@ export async function ingest(
       const key = options.env.get("GROQ_API_KEY");
       if (!key)
         throw new Error("no captions and GROQ_API_KEY is not set for Whisper");
+      await options.beforeTranscription?.();
       await runChecked(
         runner,
         options.python ?? PYTHON,

@@ -23,7 +23,7 @@ import {
   AUDIO_ACCEPT,
   AUDIO_LIMIT_MB,
   audioProblem,
-  audioSeconds,
+  inspectAudio,
   titleFromFile,
   uploadAudio,
   uploadedAudioUrl,
@@ -37,6 +37,7 @@ import { useTranscription } from "@/lib/studio/use-transcription";
 import { createClient } from "@/lib/supabase/browser";
 import { useImportDialog } from "@/store/import-dialog";
 import { languageName } from "../create/language-picker";
+import { useMissingMedia } from "../worker-state";
 
 const FIELD =
   "w-full rounded-xl bg-[var(--surface-2)] px-3 text-[14px] outline-none placeholder:text-[var(--fg-subtle)] focus-visible:ring-2 focus-visible:ring-[var(--brand)]";
@@ -230,6 +231,7 @@ function ItemCard({
 // check title, style, lyrics and licence, and each becomes a song of the library.
 export function ImportDialog() {
   const lang = useLocale();
+  const mediaReason = useMissingMedia("audio", lang);
   const open = useImportDialog((s) => s.open);
   const hide = useImportDialog((s) => s.hide);
   const [items, setItems] = useState<ImportItem[]>([]);
@@ -240,42 +242,51 @@ export function ImportDialog() {
   const picker = useRef<HTMLInputElement>(null);
   const linkId = useId();
 
+  const generation = useRef(0);
+  const [validating, setValidating] = useState(0);
   const add = async (files: FileList | File[]) => {
-    for (const file of Array.from(files)) {
-      const problem = audioProblem(file);
-      if (problem) {
-        toast.error(
-          stf(lang, problem === "tooBig" ? "imp.tooBig" : "imp.wrongType", {
+    const current = generation.current;
+    setValidating((count) => count + 1);
+    try {
+      for (const file of Array.from(files)) {
+        const problem = audioProblem(file);
+        if (problem) {
+          toast.error(
+            stf(lang, problem === "tooBig" ? "imp.tooBig" : "imp.wrongType", {
+              name: file.name,
+              mb: String(AUDIO_LIMIT_MB),
+            }),
+          );
+          continue;
+        }
+        const recording = await inspectAudio(file);
+        if (generation.current !== current) return;
+        if (!recording) {
+          toast.error(stf(lang, "imp.unreadable", { name: file.name }));
+          continue;
+        }
+        const key = crypto.randomUUID();
+        setItems((old) => [
+          ...old,
+          {
+            key,
             name: file.name,
-            mb: String(AUDIO_LIMIT_MB),
-          }),
-        );
-        continue;
+            file,
+            path: null,
+            url: URL.createObjectURL(file),
+            seconds: recording.seconds,
+            title: titleFromFile(file.name),
+            style: "",
+            lyrics: "",
+            lang: lang === "en" ? "en" : "it",
+            licence: "own",
+            author: null,
+            link: null,
+          },
+        ]);
       }
-      const key = crypto.randomUUID();
-      setItems((old) => [
-        ...old,
-        {
-          key,
-          name: file.name,
-          file,
-          path: null,
-          url: URL.createObjectURL(file),
-          seconds: null,
-          title: titleFromFile(file.name),
-          style: "",
-          lyrics: "",
-          lang: lang === "en" ? "en" : "it",
-          licence: "own",
-          author: null,
-          link: null,
-        },
-      ]);
-      void audioSeconds(file).then((seconds) =>
-        setItems((old) =>
-          old.map((item) => (item.key === key ? { ...item, seconds } : item)),
-        ),
-      );
+    } finally {
+      setValidating((count) => count - 1);
     }
   };
 
@@ -328,6 +339,7 @@ export function ImportDialog() {
 
   const close = () => {
     if (busy) return;
+    generation.current++;
     for (const item of items)
       if (item.file && item.url) URL.revokeObjectURL(item.url);
     setItems([]);
@@ -390,7 +402,10 @@ export function ImportDialog() {
 
   return (
     <Dialog open={open} onOpenChange={(next) => (next ? undefined : close())}>
-      <DialogContent className="flex max-h-[92dvh] flex-col gap-0 p-0 sm:max-w-2xl">
+      <DialogContent
+        closeLabel={st(lang, "imp.close")}
+        className="flex max-h-[92dvh] flex-col gap-0 p-0 sm:max-w-2xl"
+      >
         <div className="shrink-0 px-5 pt-5 pb-3">
           <DialogTitle className="text-lg">{st(lang, "imp.title")}</DialogTitle>
           <DialogDescription className="mt-1">
@@ -520,9 +535,15 @@ export function ImportDialog() {
           >
             {st(lang, "imp.close")}
           </button>
+          {mediaReason && <p role="status">{mediaReason}</p>}
           <button
             type="button"
-            disabled={busy || items.length === 0}
+            disabled={
+              Boolean(mediaReason) ||
+              busy ||
+              validating > 0 ||
+              items.length === 0
+            }
             onClick={() => void submit()}
             className={cn(PILL, "bg-cta text-white hover:brightness-110")}
           >

@@ -8,6 +8,7 @@
       "types": "./src/index.ts",
       "default": "./src/index.ts"
     },
+    "./media-tools": "./src/media-tools.ts",
     "./prompt-limits": {
       "types": "./src/prompt-limits.ts",
       "default": "./src/prompt-limits.ts"
@@ -22,5 +23,8 @@
   },
   "dependencies": {
     "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.5"
   }
 }

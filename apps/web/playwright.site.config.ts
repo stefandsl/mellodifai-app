@@ -1,5 +1,9 @@
 import { join } from "node:path";
-import { defineConfig, devices } from "@playwright/test";
+import {
+  defineConfig,
+  devices,
+  type PlaywrightTestConfig,
+} from "@playwright/test";
 import { AUTH_ORIGINS } from "../../ops/lib/auth-origins";
 import { assertTestWebStack } from "../../ops/test-db-guard";
 import { localSupabaseUrl } from "./e2e/local-env";
@@ -53,6 +57,8 @@ const webServer = {
     : `pnpm --workspace-root ops e2e-server.ts ${port}`,
   url: `http://127.0.0.1:${port}/`,
   timeout: 240_000,
+  stdout: process.env.CI === "true" ? "pipe" : "ignore",
+  stderr: "pipe",
   reuseExistingServer: false,
   env: {
     ...process.env,
@@ -66,7 +72,7 @@ const webServer = {
     // Discovery and bearer challenges use the stack's registered origin.
     SITE_URL: AUTH_ORIGINS[stack].siteUrl,
   },
-};
+} satisfies NonNullable<Exclude<PlaywrightTestConfig["webServer"], unknown[]>>;
 export default defineConfig({
   testDir: "./e2e/site",
   outputDir: join(runtime, "test-results/web-site"),

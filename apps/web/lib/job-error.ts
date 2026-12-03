@@ -1,6 +1,10 @@
+import { desktopFeatureReason } from "@mellodifai/shared";
+
 // Maps raw worker errors to plain localized messages and strips any filesystem paths
 // so users never see ENOENT dumps or local directory paths on screen.
-const WINDOWS_PATH_RE = /(?:[A-Za-z]:[\\/]|\\\\[^\s'"]+[\\/])[^\s'",;)\]}]+/gu;
+// An unquoted Windows path can contain spaces. Its next whitespace is not a
+// reliable boundary, so discard the rest of that diagnostic field.
+const WINDOWS_PATH_RE = /(?:[a-z]:[\\/]|\\\\)[^"\r\n]*/giu;
 const POSIX_PATH_RE =
   /(^|[\s('"])\/(?:Users|home|var|tmp|opt|etc|app|srv|mnt|usr|private|Volumes|root|data)\/[^\s'",;)\]}]+/gu;
 
@@ -28,7 +32,34 @@ export function formatJobError(
 ): string {
   const text = raw.trim();
   if (!text) return "";
-
+  const feature = /^desktop_feature:(\w+)$/u.exec(text)?.[1];
+  if (feature) return desktopFeatureReason(feature, lang) ?? "";
+  const tool =
+    /missing_media_tool:([a-z0-9-]+(?:, [a-z0-9-]+)*)/iu.exec(text)?.[1] ??
+    /spawn .*?(ffprobe|ffmpeg|yt-dlp|python)(?:\.exe)? ENOENT/iu.exec(
+      text,
+    )?.[1] ??
+    (/manca il Chrome per i video/iu.test(text)
+      ? "chrome-headless-shell"
+      : undefined);
+  if (tool)
+    return lang === "it"
+      ? `Strumenti multimediali mancanti: ${tool}. Ferma e riapri MellodifAI per ripetere la preparazione dei componenti.`
+      : `Missing media tools: ${tool}. Stop and reopen MellodifAI to retry component preparation.`;
+  const component =
+    /Missing required (component|Python environment): ([\w./, -]+)/iu.exec(
+      text,
+    );
+  if (component?.[2]) {
+    const name = component[2].split("/").at(-1)?.trim();
+    if (component[1] === "Python environment")
+      return lang === "it"
+        ? `Pacchetti Python mancanti: ${name}.`
+        : `Missing Python packages: ${name}.`;
+    return lang === "it"
+      ? `Componente richiesto mancante: ${name}.`
+      : `Missing required component: ${name}.`;
+  }
   if (
     /OPENROUTER_API_KEY|LYRICS_OPENROUTER_KEY|missing_key:openrouter/iu.test(
       text,
@@ -51,6 +82,11 @@ export function formatJobError(
       : "Your Groq key is missing for audio transcription. Add it in Your keys and restart MellodifAI, then try again.";
   }
 
+  if (/\bRemotion\b.*(?:exited|failed)/iu.test(text))
+    return lang === "it"
+      ? "Il motore video si è fermato. Consulta il registro del worker per i dettagli."
+      : "The video engine stopped. See the worker log for details.";
+
   if (
     /missing_engine_files|\bENOENT\b|no such file or directory|MODULE_NOT_FOUND|Cannot find module/iu.test(
       text,
@@ -72,6 +108,23 @@ export function formatJobError(
       : "Spending limit reached. Try again later or check your configured limits.";
   }
 
+  if (
+    /kie_insufficient_credits|HTTP 402|credits insufficient|balance [\d.]+ credits < [\d.]+ needed/iu.test(
+      text,
+    )
+  )
+    return lang === "it"
+      ? "Crediti kie insufficienti."
+      : "Insufficient kie credits.";
+
+  if (/HTTP 429|kie_rate_limited/iu.test(text))
+    return lang === "it"
+      ? "Troppe richieste a kie. Riprova più tardi."
+      : "Too many requests to kie. Try again later.";
+  if (/node(?:\.exe)? exited \d/iu.test(text))
+    return lang === "it"
+      ? "Elaborazione interrotta. Consulta il registro del worker."
+      : "The processing stopped. See the worker log for details.";
   const sanitized = stripFilePaths(text);
   if (!sanitized) {
     return lang === "it"

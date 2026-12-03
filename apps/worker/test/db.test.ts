@@ -62,3 +62,16 @@ it("writes a job's events under the job's owner, not the worker's", async () => 
     progress: 40,
   });
 });
+
+it("returns the unused claim attempt when deferring a desktop song", async () => {
+  const db = new SupabaseDb("http://localhost", "test-key");
+  await db.requeue("job", "worker", "later", "desktop_feature:timing", 0);
+  expect(mocks.update).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      attempts: 0,
+      status: "queued",
+      not_before: "later",
+      error: "desktop_feature:timing",
+    }),
+  );
+});

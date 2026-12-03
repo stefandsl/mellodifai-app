@@ -77,6 +77,17 @@ export async function scoreTakes(
   let ledger: Ledger | undefined;
   let prepared = false;
   try {
+    if (
+      process.env.MDF_DESKTOP === "1" &&
+      process.env.MDF_CUSTOM_ENGINE !== "1"
+    ) {
+      await context.log(
+        language(context) === "it"
+          ? "Valutazione non disponibile: manca score_takes.py."
+          : "Take scoring unavailable: score_takes.py is missing.",
+      );
+      return;
+    }
     if (!groqAvailable(context.secrets.values)) {
       await context.log("Takes not scored: GROQ_API_KEY is not set");
       return;

@@ -174,6 +174,7 @@ function main(argv) {
       "- Microsoft Visual C++ x64 release runtime (node folder), distributed unmodified under the Visual Studio license: https://learn.microsoft.com/visualstudio/releases/2022/redistribution",
       `- pnpm ${pinned} (pnpm\\), MIT licence: pnpm\\LICENSE`,
       "- Japanese, Korean and Chinese lyric fonts (app\\fonts), subsets of Google Fonts, SIL Open Font License 1.1: app\\fonts\\<language>\\LICENSES.txt and OFL-*.txt",
+      "Media downloads: versions, SHA-256, source URLs and licences are recorded in app/ops/lib/native/manifest.json. Upstream notices are kept beside each tool under data/cache/native.",
       "The app's own dependencies are installed from the npm registry at setup; their licences are in app\\node_modules.",
       "",
     ].join("\r\n"),

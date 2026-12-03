@@ -71,6 +71,7 @@ import {
 import { ENV_TABLE, type StackEnv } from "../lib/envs.js";
 import { nativePorts } from "../lib/native/layout.js";
 import { assertTestStack } from "../test-db-guard.js";
+import { fixture, installedMedia } from "./native/fixtures.js";
 
 const passwords = { mdf_web: "web pass/&", mdf_auth: "auth" };
 const secrets = { anon: "anon-key", service: "service-key" };
@@ -261,6 +262,10 @@ describe("desktop env files", () => {
   });
 
   it("gives the worker the fonts the installer ships, never the data folder's", () => {
+    const cache = fixture();
+    vi.stubEnv("MELLODIFAI_NATIVE_CACHE", cache);
+    installedMedia(cache, "ffmpeg");
+    installedMedia(cache, "yt-dlp");
     const paths = {
       root: "D:/data",
       workerKeys: "D:/keys.env",
@@ -280,6 +285,13 @@ describe("desktop env files", () => {
     expect(settings.WORKER_ID).toBe("desktop-PC1");
     expect(settings.WORKER_OWNER_ID).toBe("owner-1");
     // Later files win: the stack's own keys override the owner's file.
+    expect(settings.MDF_FFMPEG?.replaceAll("\\", "/")).toMatch(
+      /\/ffmpeg\/[^/]+\/win32-x64\/bin\/ffmpeg\.exe$/u,
+    );
+    expect(settings.MDF_YTDLP?.replaceAll("\\", "/")).toMatch(
+      /\/yt-dlp\/[^/]+\/win32-x64\/.*yt-dlp\.exe$/u,
+    );
+    expect(MSG.components).toContain("multimediali");
     expect(settings.WORKER_ENV_FILES).toBe("D:/keys.env;D:/stack.env");
     expect(
       workerSettings("I:/app", paths, undefined, engineSettings({}, "I:/app")),

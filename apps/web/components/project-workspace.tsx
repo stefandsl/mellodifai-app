@@ -1,6 +1,7 @@
 "use client";
 import {
   type LyricPack,
+  resolveSongVideo,
   type Stage,
   t,
   type VersionStatus,
@@ -17,6 +18,7 @@ import {
   resolveUpload,
   retryStage,
   setPrivacy,
+  setSongVideo,
   uploadPrivate,
 } from "@/app/actions/checkpoints";
 import { Button } from "@/components/ui/button";
@@ -31,7 +33,7 @@ import { useLocale } from "./locale-provider";
 import { LyricEditor } from "./lyric-editor";
 import { PublishConfirmDialog } from "./publish-confirm-dialog";
 import { pt } from "./studio/publishing/copy";
-import { useLocalCost } from "./studio/worker-state";
+import { useDesktopFeatureReason, useLocalCost } from "./studio/worker-state";
 import { SubmissionResolution } from "./submission-resolution";
 import { type Take, TakePicker } from "./take-picker";
 import { useAction } from "./use-action";
@@ -180,6 +182,51 @@ export function ProjectWorkspace({
     ),
     ...rendered?.metadata,
   };
+  const lyricReason = useDesktopFeatureReason("timing", lang);
+  const retryLyricJob =
+    version.status === "failed" &&
+    failedJob?.error === "desktop_feature:timing" &&
+    (failedJob.stage === "draft_lyrics" || failedJob.stage === "generate_song");
+  if (
+    lyricReason &&
+    ((resolveSongVideo(settings?.video) === "lyric" &&
+      ["lyrics_review", "drafting", "song_queued", "takes_review"].includes(
+        version.status,
+      )) ||
+      retryLyricJob)
+  ) {
+    const saveOutput = (video: "off" | "visualizer") =>
+      run(async () => {
+        const result = await setSongVideo({ versionId: version.id, video });
+        if (!result.ok || !retryLyricJob) return result;
+        return retryStage({ versionId: version.id, jobId: failedJob.id });
+      });
+    return (
+      <section>
+        <p>{lyricReason}</p>
+        <Button disabled={pending} onClick={() => saveOutput("visualizer")}>
+          {retryLyricJob
+            ? lang === "it"
+              ? "Usa Visualizer e riprova"
+              : "Use Visualizer and retry"
+            : lang === "it"
+              ? "Usa Visualizer"
+              : "Use Visualizer"}
+        </Button>
+        <Button
+          variant="outline"
+          disabled={pending}
+          onClick={() => saveOutput("off")}
+        >
+          {retryLyricJob
+            ? lang === "it"
+              ? "Riprova con solo audio"
+              : "Retry with audio only"
+            : st(lang, "stage.audio_ready")}
+        </Button>
+      </section>
+    );
+  }
   if (version.status === "lyrics_review" && version.lyric_pack)
     return (
       <LyricEditor

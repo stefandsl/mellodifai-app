@@ -20,6 +20,7 @@ import { connect } from "node:net";
 import { dirname, join, resolve, win32 } from "node:path";
 import { pathToFileURL } from "node:url";
 import { ENV_TABLE, runtimePath, stackDir } from "./envs.js";
+import { loadManifest, requireArtifact } from "./native/artifacts.js";
 import { redactServiceOutput } from "./native/diagnostics.js";
 import { dataReserveBytes } from "./native/logs.js";
 import { databaseUrl } from "./pg.js";
@@ -165,6 +166,29 @@ export function desktopBaseEnv(
   return { ...env, ...own } as NodeJS.ProcessEnv;
 }
 
+export function desktopMediaEnv(root: string) {
+  const manifest = loadManifest();
+  const options = {
+    manifest,
+    cache: process.env.MELLODIFAI_NATIVE_CACHE ?? join(root, "cache/native"),
+    platform: "win32-x64",
+  };
+  const entry = (id: string) => {
+    try {
+      return requireArtifact(id, options).entry;
+    } catch {
+      return "";
+    }
+  };
+  const ffmpeg = entry("ffmpeg");
+  return {
+    REMOTION_BROWSER: entry("chrome-headless-shell"),
+    MDF_FFMPEG: ffmpeg,
+    MDF_FFPROBE: ffmpeg ? join(dirname(ffmpeg), "ffprobe.exe") : "",
+    MDF_YTDLP: entry("yt-dlp"),
+  };
+}
+
 /**
  * The worker's own settings. Its workspaces copy fonts from MELLODIFAI_FONTS (default
  * `<data>\fonts`, which an install never has), so it gets the fonts the installer ships in
@@ -182,6 +206,7 @@ export function workerSettings(
   computer = process.env.COMPUTERNAME,
 ): Record<string, string> {
   return {
+    MDF_DESKTOP: "1",
     WORKER_ID: `desktop-${computer ?? "pc"}`,
     // The worker creates its own row, owned by the owner's account.
     ...(ownerId ? { WORKER_OWNER_ID: ownerId } : {}),
@@ -209,12 +234,7 @@ export function workerSettings(
     HF_HOME: join(paths.root, "cache", "hf"),
     // Video renders: temp frames and the Chrome the app names (render.mjs refuses a missing one).
     RENDER_TMP: join(paths.root, "render-tmp"),
-    REMOTION_BROWSER: join(
-      paths.root,
-      "browsers",
-      "chrome-headless-shell-win64",
-      "chrome-headless-shell.exe",
-    ),
+    ...desktopMediaEnv(paths.root),
     REMAKE_STEMS_PYTHON: join(
       paths.root,
       "venvs",
@@ -848,7 +868,7 @@ export const MSG = {
   portBusy: (port: number) =>
     `La porta ${port} è usata da un altro programma. Chiudilo o riavvia il PC, poi riprova.`,
   components:
-    "Preparo i componenti del database (solo la prima volta, 5-35 minuti, serve Internet)...",
+    "Preparo i componenti del database e gli strumenti multimediali (5-35 minuti alla prima preparazione, serve Internet)...",
   alreadyStarting:
     "MellodifAI si sta già avviando (per esempio all'accesso a Windows): aspetto che finisca...",
   startBusy:

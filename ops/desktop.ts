@@ -29,6 +29,7 @@ import {
   type DesktopProcess,
   desktopBaseEnv,
   desktopBuildSteps,
+  desktopMediaEnv,
   desktopPaths,
   desktopWebEnvFlags,
   detachedSpawnOptions,
@@ -63,6 +64,7 @@ import {
 } from "./lib/desktop.js";
 import { oneAtATime, StartBusy } from "./lib/desktop-lock.js";
 import { stackContext } from "./lib/envs.js";
+import { requireArtifact } from "./lib/native/artifacts.js";
 import { nativeTools } from "./lib/native/build.js";
 import { nativeLayout, nativePorts } from "./lib/native/layout.js";
 import { witness } from "./lib/native/postgres.js";
@@ -140,9 +142,16 @@ function appVersion(): string {
 /** The stack runs from the app's own artifact cache under the data folder. The first start
  * downloads (or takes from MELLODIFAI_NATIVE_SEED) the pinned, checksummed components and
  * builds Auth and Storage; later starts only check that they are there. */
+function desktopTools() {
+  for (const id of ["ffmpeg", "chrome-headless-shell", "yt-dlp"])
+    requireArtifact(id);
+  return nativeTools();
+}
+
 export async function ensureComponents(
   stack: typeof runStack = runStack,
-  checkTools: typeof nativeTools = nativeTools,
+  checkTools: typeof nativeTools = desktopTools,
+  checkCore = checkTools === desktopTools ? nativeTools : checkTools,
 ) {
   try {
     checkTools();
@@ -151,7 +160,17 @@ export async function ensureComponents(
   say(MSG.components);
   try {
     await stack("install", "desktop", { runtime: "native", log });
-    checkTools();
+  } catch (error) {
+    try {
+      checkCore();
+    } catch {
+      fail(nativeInstallMessage(error));
+    }
+    log(String(error));
+    return;
+  }
+  try {
+    checkCore();
   } catch (error) {
     fail(nativeInstallMessage(error));
   }
@@ -281,11 +300,13 @@ function engine() {
   return settings;
 }
 
-function webEnv(): NodeJS.ProcessEnv {
+export function webEnv(): NodeJS.ProcessEnv {
   const keys = readWorkerKeys();
   return {
     ...baseEnv(),
     ...readEnv(P.webEnv),
+    ...desktopMediaEnv(P.root),
+    MDF_STOCK_DIR: join(app, "packages/visualizer/stock"),
     NODE_ENV: "production",
     ...desktopWebEnvFlags(keys),
     MDF_CUSTOM_ENGINE: usesCustomEngineFolder(keys, app) ? "1" : "0",
@@ -296,7 +317,7 @@ function webEnv(): NodeJS.ProcessEnv {
 
 export async function startStack(
   stack: typeof runStack = runStack,
-  checkTools: typeof nativeTools = nativeTools,
+  checkTools: typeof nativeTools = desktopTools,
 ) {
   await ensureComponents(stack, checkTools);
   say(MSG.dbStarting);

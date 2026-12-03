@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { mediaTool } from "@mellodifai/shared/media-tools";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 
@@ -36,7 +37,7 @@ export async function GET(
     if (!response.ok || !response.body)
       return new Response(null, { status: 502 });
     const child = spawn(
-      "ffmpeg",
+      mediaTool("ffmpeg"),
       [
         "-v",
         "error",

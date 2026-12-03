@@ -8,8 +8,8 @@ import {
   Film,
   Loader2,
 } from "lucide-react";
-
 import { useLocale } from "@/components/locale-provider";
+import { formatJobError } from "@/lib/job-error";
 import type { Clip, VisualizerVideo } from "@/lib/studio/clips";
 import { st, stf } from "@/lib/studio/i18n";
 import { useDetailsClips } from "@/store/details";
@@ -76,7 +76,11 @@ function VisualizerTile({
               ? "text-[var(--danger)]"
               : "text-[var(--fg-muted)]",
           )}
-          title={video.status === "failed" ? (video.error ?? "") : undefined}
+          title={
+            video.status === "failed"
+              ? formatJobError(video.error ?? "", lang)
+              : undefined
+          }
         >
           {name}
         </span>

@@ -31,6 +31,7 @@ export interface ArtifactDownload {
   exclude?: string[];
   /** Licence notices inside the archive, relative to the installed folder. */
   notices: string[];
+  required?: string[];
 }
 
 export interface Artifact {
@@ -56,6 +57,8 @@ export type ArtifactId =
   | "mailpit"
   | "go"
   | "node"
+  | "chrome-headless-shell"
+  | "yt-dlp"
   | "ffmpeg"
   | "auth"
   | "storage";
@@ -207,17 +210,25 @@ export async function obtainArchive(
       }
     }
     options.log?.(`${expected.file}: downloading`);
-    const response = await (options.fetchImpl ?? fetch)(expected.url, {
-      redirect: "follow",
-    });
-    if (!response.ok || !response.body)
-      throw new Error(`Download failed for ${expected.file}`);
-    await pipeline(
-      Readable.fromWeb(
-        response.body as import("node:stream/web").ReadableStream,
-      ),
-      createWriteStream(partial, { flags: "wx" }),
-    );
+    try {
+      const response = await (options.fetchImpl ?? fetch)(expected.url, {
+        redirect: "follow",
+      });
+      if (!response.ok || !response.body)
+        throw new Error(`Download failed for ${expected.file}`);
+      await pipeline(
+        Readable.fromWeb(
+          response.body as import("node:stream/web").ReadableStream,
+        ),
+        createWriteStream(partial, { flags: "wx" }),
+      );
+    } catch (cause) {
+      if ((cause as NodeJS.ErrnoException)?.code === "ENOSPC") throw cause;
+      throw new Error(
+        `Download failed for ${expected.file}: interrupted or incomplete. Check the connection and retry preparation.`,
+        { cause },
+      );
+    }
     if (!(await verified(partial, expected)))
       throw new Error(
         `Checksum mismatch for ${expected.file}; the download was discarded`,
@@ -318,7 +329,20 @@ export async function installArtifact(
     throw new Error(`Native artifact ${id} needs a build recipe`);
   const target = artifactDir(id, { manifest, platform, cache });
   const wanted = expectedMarker(id, artifact, expected, recipe);
-  if (same(marker(target), wanted)) return target;
+  const required = [
+    artifact.entry[platform],
+    ...expected.notices,
+    ...(expected.required ?? []),
+  ];
+  if (
+    same(marker(target), wanted) &&
+    required.every(
+      (file) =>
+        file &&
+        statSync(join(target, file), { throwIfNoEntry: false })?.isFile(),
+    )
+  )
+    return target;
 
   const parent = dirname(target);
   mkdirSync(parent, { recursive: true });
@@ -344,8 +368,8 @@ export async function installArtifact(
         join(nativeAssets, artifact.noticeFile),
         join(staging, "LICENSE.txt"),
       );
-    for (const required of [artifact.entry[platform], ...expected.notices])
-      if (!required || !existsSync(join(staging, required)))
+    for (const file of required)
+      if (!file || !existsSync(join(staging, file)))
         throw new Error(`Native artifact ${id} is incomplete after install`);
     writeFileSync(join(staging, MARKER), JSON.stringify(wanted));
     if (existsSync(target)) {
@@ -380,6 +404,14 @@ export function requireArtifact(
   const found = marker(dir);
   if (
     !found ||
+    ![
+      artifact.entry[platform],
+      ...expected.notices,
+      ...(expected.required ?? []),
+    ].every(
+      (file) =>
+        file && statSync(join(dir, file), { throwIfNoEntry: false })?.isFile(),
+    ) ||
     found.id !== id ||
     found.version !== artifact.version ||
     found.sha256 !== expected.sha256 ||

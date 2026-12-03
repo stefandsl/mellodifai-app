@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { toast } from "sonner";
 import { requestVisualizer } from "@/app/actions/visualizer";
 import { useLocale } from "@/components/locale-provider";
+import { formatJobError } from "@/lib/job-error";
 import { mediaUrl } from "@/lib/media";
 import { downloadName } from "@/lib/studio/clips";
 import { st, stf } from "@/lib/studio/i18n";
@@ -159,7 +160,9 @@ export function VisualizerWatcher() {
             toast.error(stf(lang, "vs.failed", { title: item.title }), {
               id: `visualizer-${item.jobId}`,
               duration: 20000,
-              description: row.error ?? undefined,
+              description: row.error
+                ? formatJobError(row.error, lang)
+                : undefined,
               action: {
                 label: st(lang, "vs.retry"),
                 onClick: () => {

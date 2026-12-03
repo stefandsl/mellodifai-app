@@ -16,8 +16,11 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
 import { LocaleProvider } from "@/components/locale-provider";
+import {
+  NO_WORKER,
+  WorkerStateProvider,
+} from "@/components/studio/worker-state";
 import type { Clip, VisualizerVideo } from "@/lib/studio/clips";
 import { useCreateForm } from "@/store/create-form";
 import { useDetailsClips, useKnownClips } from "@/store/details";
@@ -117,10 +120,12 @@ function FeedHarness({ clips }: { clips: Clip[] }) {
   return <VideoStudio />;
 }
 
-function studio(target: Clip | null = clip) {
+function studio(target: Clip | null = clip, missingMedia: string[] = []) {
   render(
     <LocaleProvider value="it">
-      <VideoStudio />
+      <WorkerStateProvider value={{ ...NO_WORKER, missingMedia }}>
+        <VideoStudio />
+      </WorkerStateProvider>
     </LocaleProvider>,
   );
   act(() => {
@@ -581,13 +586,15 @@ describe("Video Studio", () => {
           v1: {
             ...clip,
             visualizers: [
-              { ...done, status: "failed", error: "Chrome crashed" },
+              { ...done, status: "failed", error: "missing_media_tool:ffmpeg" },
             ],
           } as Clip,
         },
       }),
     );
-    expect(within(dialog).getByText(/Chrome crashed/u)).toBeInTheDocument();
+    expect(
+      within(dialog).getByTitle(/Strumenti multimediali mancanti: ffmpeg/u),
+    ).toBeInTheDocument();
     expect(
       within(dialog).getByRole("button", { name: /Renderizza video \(MP4\)/u }),
     ).toBeEnabled();
@@ -1146,4 +1153,16 @@ describe("the look a song opens with", () => {
     expect(lookFor(own, last).preset).toBe("minimal");
     expect(lookFor(own, { ...last, aspect: "9:16" }).preset).toBe("spectrum");
   });
+});
+
+it("blocks an otherwise renderable video without Chrome", () => {
+  const dialog = studio(clip, ["chrome-headless-shell"]);
+  expect(
+    within(dialog).getByText(
+      /Strumenti multimediali mancanti: chrome-headless-shell/u,
+    ),
+  ).toBeVisible();
+  expect(
+    within(dialog).getByRole("button", { name: /Renderizza video/u }),
+  ).toBeDisabled();
 });

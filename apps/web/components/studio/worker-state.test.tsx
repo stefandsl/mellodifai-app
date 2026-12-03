@@ -1,7 +1,11 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { fakeDb } from "@/test/fake-supabase";
-import { useWorkerState, WorkerProvider } from "./worker-state";
+import {
+  useMissingMedia,
+  useWorkerState,
+  WorkerProvider,
+} from "./worker-state";
 
 const mock = vi.hoisted(() => ({
   client: null as unknown,
@@ -140,4 +144,33 @@ it("resets customEngineFolder to false when the refreshed worker row publishes c
       "false",
     );
   });
+});
+
+function MediaStatus() {
+  const audio = useMissingMedia("audio", "en");
+  const render = useMissingMedia("visualizer", "it");
+  const remake = useMissingMedia("remake", "en");
+  return <p>{JSON.stringify([audio, render, remake])}</p>;
+}
+it("only disables the feature using a quarantined tool, in the chosen language", () => {
+  render(
+    <WorkerProvider
+      isAdmin
+      initial={{
+        id: "pc",
+        lastSeen: null,
+        balance: null,
+        engines: {},
+        renderedAt: 0,
+        missingMedia: ["chrome-headless-shell"],
+      }}
+    >
+      <MediaStatus />
+    </WorkerProvider>,
+  );
+  expect(
+    screen.getByText(
+      /^\[null,"Strumenti multimediali mancanti: chrome-headless-shell.*",null\]$/u,
+    ),
+  ).toBeInTheDocument();
 });

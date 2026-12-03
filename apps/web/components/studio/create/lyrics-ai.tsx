@@ -19,6 +19,7 @@ import { consumeSubmitEnter } from "@/lib/studio/enter-key";
 import { type StudioKey, st, stf } from "@/lib/studio/i18n";
 import { useCreateForm } from "@/store/create-form";
 import { Tip } from "../ui";
+import { useWorkerState } from "../worker-state";
 
 const POLL_MS = 1200;
 const BUTTON =
@@ -57,9 +58,13 @@ export function LyricsAi({
   const before = useRef<{ lyrics: string; title: string } | null>(null);
   const empty = !lyrics.trim();
   const section = empty || caret === null ? null : sectionAt(lyrics, caret);
-  const busy = sending || Boolean(request);
+  const missingKey = useWorkerState().providerKeys?.openrouter === false;
+  const busy = missingKey || sending || Boolean(request);
 
-  useEffect(() => onBusy(busy), [busy, onBusy]);
+  useEffect(
+    () => onBusy(sending || Boolean(request)),
+    [sending, request, onBusy],
+  );
 
   // Follows the request until it is done, failed or cancelled. `apply` reads the store when the
   // result arrives, so it does not need to restart the poll.
@@ -219,7 +224,14 @@ export function LyricsAi({
 
   return (
     <div className="min-w-0 flex-1">
-      {briefOpen ? (
+      {missingKey && (
+        <p role="status">
+          {lang === "it"
+            ? "Serve una chiave OpenRouter per scrivere con AI."
+            : "Writing with AI requires an OpenRouter key."}
+        </p>
+      )}
+      {briefOpen && !missingKey ? (
         // Not a <form>: the lyrics box sits inside the create panel's form.
         <div className="mb-2 space-y-2 rounded-xl bg-[var(--surface-2)] p-2.5">
           <label htmlFor={briefId} className="block text-xs font-medium">

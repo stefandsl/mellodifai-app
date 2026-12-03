@@ -1,4 +1,5 @@
 import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { PRODUCTION } from "./production-paths.js";
 
 // Every on-disk place the worker uses outside a job workspace, from its runtime root
@@ -6,6 +7,10 @@ import { PRODUCTION } from "./production-paths.js";
 // (MELLODIFAI_ENGINE_ROOT). A worker on production's root resolves exactly the paths it always
 // used; any other root (the desktop app, a lab) keeps everything under itself and never
 // reaches production's engine, venvs, ComfyUI or state files.
+export const VISUALIZER_PACKAGE = fileURLToPath(
+  new URL("../../../packages/visualizer", import.meta.url),
+);
+
 export type WorkerPaths = {
   root: string;
   production: boolean;

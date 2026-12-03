@@ -21,7 +21,7 @@ it("oauth_upsert accepts AccessToken only through grant -> agent_tokens -> used 
       grantId: g.grant_id,
       jti: "must-not-be-stored",
     };
-    const upsert = (value: object, grantId = g.grant_id) =>
+    const upsert = (value: object, grantId: string = g.grant_id) =>
       call(tx, "mdf_auth", "oauth_upsert", [
         "AccessToken",
         hash("access"),

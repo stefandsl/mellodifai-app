@@ -56,7 +56,10 @@ const nextConfig: NextConfig = {
     },
   },
   // Confirmation URLs carry single-use sign-in credentials.
-  logging: { incomingRequests: { ignore: [/^\/auth\/confirm(?:\?|$)/] } },
+  logging:
+    process.env.CI === "true" && process.env.WORKER_FAKE === "1"
+      ? false
+      : { incomingRequests: { ignore: [/^\/auth\/confirm(?:\?|$)/] } },
   // The floating dev badge sits on the player bar; build errors still show as an overlay.
   devIndicators: false,
   transpilePackages: ["@mellodifai/shared"],
@@ -82,6 +85,7 @@ const nextConfig: NextConfig = {
       "./schema.js": "../../packages/shared/src/recipes/schema.ts",
       "./search.js": "../../packages/shared/src/recipes/search.ts",
       "./start.js": "../../packages/shared/src/recipes/start.ts",
+      "./desktop-features.js": "../../packages/shared/src/desktop-features.ts",
       "./i18n.js": "../../packages/shared/src/i18n.ts",
       "./lyric-pack.js": "../../packages/shared/src/lyric-pack.ts",
       "./prompt-limits.js": "../../packages/shared/src/prompt-limits.ts",

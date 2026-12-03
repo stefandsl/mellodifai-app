@@ -41,6 +41,7 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { formatJobError } from "@/lib/job-error";
 import { computePeaks, formatClock } from "@/lib/studio/audio-edit";
 import type { Clip } from "@/lib/studio/clips";
 import { st, stf } from "@/lib/studio/i18n";
@@ -894,7 +895,7 @@ export function RewritePanel({
         <section className={cn(CARD, "space-y-3")}>
           <p role="alert" className="text-[14px] text-[var(--danger)]">
             {st(lang, "rw.failed")}
-            {edit?.job?.error ? ` ${edit.job.error}` : ""}
+            {edit?.job?.error ? ` ${formatJobError(edit.job.error, lang)}` : ""}
           </p>
           <div className="flex flex-wrap gap-2">
             <button
