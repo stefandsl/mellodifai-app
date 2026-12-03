@@ -8,6 +8,7 @@ import { useDetails, useKnownClips } from "@/store/details";
 import { usePlayer } from "@/store/player";
 import { useReactions } from "@/store/reactions";
 import { PlaylistsProvider } from "../playlists-context";
+import { NO_WORKER, WorkerStateProvider } from "../worker-state";
 import { WorkspaceFeed } from "./workspace-feed";
 
 const mock = vi.hoisted(() => ({
@@ -397,3 +398,20 @@ describe("audio tools from the card menu", () => {
     ).toHaveAttribute("href", "/stems/a");
   });
 });
+
+it.each(["drafting", "song_queued"] as const)(
+  "links a deferred %s song to its output repair",
+  (status) => {
+    const song = clip("waiting", { status });
+    render(
+      <WorkerStateProvider value={{ ...NO_WORKER, isDesktop: true }}>
+        <WorkspaceFeed clips={[song]} />
+      </WorkerStateProvider>,
+    );
+    expect(
+      screen.getByRole("link", {
+        name: /video con testo.*scegli.*audio.*Visualizer/i,
+      }),
+    ).toHaveAttribute("href", song.href);
+  },
+);

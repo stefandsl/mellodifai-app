@@ -443,9 +443,14 @@ function desktopPreparationBytes(): number {
   try {
     nativeTools();
     requireArtifact("go");
-    return budget.mediaPreparationKiB * 1024;
   } catch {
     return budget.preparationKiB * 1024;
+  }
+  try {
+    requireArtifact("ffmpeg");
+    return budget.mediaPreparationKiB * 1024;
+  } catch {
+    return (budget.mediaPreparationKiB + budget.ffmpegPreparationKiB) * 1024;
   }
 }
 

@@ -97,6 +97,14 @@
 35. Remove a required tool after ledger authorization and verify zero settlement, cleared submission markers and safe retry.
 36. Exercise media-only repair below the full preparation budget with ffmpeg absent.
 
+37. Reject a paid generate call with an ordinary subprocess error and check the unsettled ledger, submission state and on-disk marker.
+38. Exercise both project output buttons during lyric review, drafting and queued generation. Refuse retry when saving the replacement fails.
+39. Follow the repair link from a deferred feed card and identify the supported outputs in the interface language.
+40. Claim a legacy timing job on the bundled engine and verify that the paid takes return to review with a fresh render attempt.
+41. Offer supported output choices on the project page before selecting a paid take for an unsupported lyric video.
+42. Charge missing ffmpeg preparation for both the pinned archive and every file retained during extraction.
+43. Exercise the disk threshold with real artifact markers and required files, including a missing ffprobe in an otherwise installed ffmpeg directory.
+
 ## Windows runner
 
 1. Exercise the effective Playwright server configurations for CI and verify each forwards stdout and stderr during startup, including the rollback site server.

@@ -359,6 +359,17 @@ export class WorkerLoop {
             },
           };
         }
+        if (job.stage === "timing") {
+          // A legacy pick already queued timing. Keep its paid takes and give
+          // the next pick a fresh render attempt (part of the timing job key).
+          return {
+            patch: {
+              status: "takes_review",
+              chosen_take_id: null,
+              render_attempt: (version.render_attempt ?? 1) + 1,
+            },
+          };
+        }
         if (desktopFeatureReason(job.stage, "it"))
           throw new Error("desktop_feature:" + job.stage);
       }

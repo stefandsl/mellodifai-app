@@ -190,7 +190,9 @@ export function ProjectWorkspace({
   if (
     lyricReason &&
     ((resolveSongVideo(settings?.video) === "lyric" &&
-      ["lyrics_review", "drafting", "song_queued"].includes(version.status)) ||
+      ["lyrics_review", "drafting", "song_queued", "takes_review"].includes(
+        version.status,
+      )) ||
       retryLyricJob)
   ) {
     const saveOutput = (video: "off" | "visualizer") =>
@@ -220,7 +222,7 @@ export function ProjectWorkspace({
             ? lang === "it"
               ? "Riprova con solo audio"
               : "Retry with audio only"
-            : st(lang, "video.off")}
+            : st(lang, "stage.audio_ready")}
         </Button>
       </section>
     );
