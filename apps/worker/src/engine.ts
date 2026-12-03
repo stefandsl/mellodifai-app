@@ -2,6 +2,8 @@ import { spawn as nodeSpawn, type SpawnOptions } from "node:child_process";
 import { rename, rm } from "node:fs/promises";
 import { join, parse, win32 } from "node:path";
 import { StringDecoder } from "node:string_decoder";
+import { mediaTool } from "@mellodifai/shared/media-tools";
+import { preflightPaidJob } from "./job-tools.js";
 import { FREE_KEY_CALLS } from "./providers/paid.js";
 import { workerTempDir } from "./runtime.js";
 import { childEnvironment, type Secrets } from "./secrets.js";
@@ -14,6 +16,8 @@ const paidProviders: Record<string, string> = {
   HIGGSFIELD_API_KEY: "higgsfield",
 };
 export const PAID_SECRET_NAMES = Object.keys(paidProviders);
+
+export class EnginePreflightError extends Error {}
 
 export class EngineAuthorizationError extends Error {}
 
@@ -42,6 +46,8 @@ export type EngineOptions = {
   outputs?: string[];
   cwd?: string;
 };
+const spawnTool: Spawn = (command, args, options) =>
+  nodeSpawn(mediaTool(command, options.env), args, options);
 type Dependencies = {
   validateEntries?: (
     entries: string[],
@@ -159,6 +165,7 @@ export class Engine {
         }),
       ),
     ];
+    let paidChild = false;
     if (providers.length) {
       const freeOperation =
         options.freeCall === "kie:balance-refresh"
@@ -173,6 +180,7 @@ export class Engine {
         ["credit", "job", "wait", "lyrics-ts"].includes(freeOperation ?? "") &&
         args[1] === freeOperation;
       if (!free) {
+        paidChild = true;
         let authorized = false;
         try {
           if (
@@ -216,7 +224,17 @@ export class Engine {
     ])
       await rm(file, { force: true });
     signal?.throwIfAborted();
-    const child = (this.dependencies.spawn ?? nodeSpawn)(command, staged, {
+    if (paidChild) {
+      try {
+        await preflightPaidJob();
+      } catch (cause) {
+        throw new EnginePreflightError(
+          cause instanceof Error ? cause.message : String(cause),
+          { cause },
+        );
+      }
+    }
+    const child = (this.dependencies.spawn ?? spawnTool)(command, staged, {
       shell: false,
       windowsHide: true,
       ...(options.cwd ? { cwd: options.cwd } : {}),
@@ -290,7 +308,9 @@ export class Engine {
       signal?.throwIfAborted();
       if (logError) throw new Error("Engine log delivery failed");
       if (code !== 0 && !options.allowNonZero)
-        throw new Error(`${command} exited ${code}\n${tail.join("\n")}`);
+        throw new Error(
+          `${staged[0]?.endsWith("render.mjs") ? "Remotion" : command} exited ${code}\n${tail.join("\n")}`,
+        );
       if (code === 0)
         for (const [file, part] of parts) await rename(part, file);
       return { code };

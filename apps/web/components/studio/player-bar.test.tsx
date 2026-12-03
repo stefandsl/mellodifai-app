@@ -268,18 +268,20 @@ it("falls back to the normal error path if currentTime stalls for 1 s after OnMe
 });
 
 it("does not skip the play() rejection path on private media when el.error is the ignored sink error", async () => {
+  vi.useFakeTimers();
   const path = "/media/previews/sink.wav";
-  const resolve = vi.fn().mockResolvedValue({
-    ok: true,
-    url: "https://storage.test/sink.wav",
-  });
-  vi.stubGlobal("fetch", resolve);
+  const signed = Promise.withResolvers<Response>();
+  vi.stubGlobal("fetch", vi.fn().mockReturnValue(signed.promise));
   try {
     usePlayer.setState({ queue: [track({ audioUrl: path })] });
     const audio = bar();
-    await waitFor(() =>
-      expect(audio.src).toBe("https://storage.test/sink.wav"),
-    );
+    await act(async () => {
+      signed.resolve({
+        ok: true,
+        url: "https://storage.test/sink.wav",
+      } as Response);
+    });
+    expect(audio.src).toBe("https://storage.test/sink.wav");
 
     const sinkError = { code: 3, message: "OnMediaSinkAudioError" };
     Object.defineProperty(audio, "paused", {
@@ -294,21 +296,27 @@ it("does not skip the play() rejection path on private media when el.error is th
       at(audio, 0.1);
       fireEvent.error(audio);
       at(audio, 0.5);
+      vi.advanceTimersByTime(1000);
     });
+    expect(usePlayer.getState().playing).toBe(true);
 
     // Later play() rejection while the ignored sinkError is still on the element
     // must not be mistaken for an in-flight private media recovery.
     act(() => usePlayer.setState({ playing: false }));
     const blocked = new DOMException("blocked", "NotAllowedError");
-    HTMLMediaElement.prototype.play = vi.fn(() => Promise.reject(blocked));
+    const playback = Promise.withResolvers<void>();
+    HTMLMediaElement.prototype.play = vi.fn(() => playback.promise);
     act(() => usePlayer.setState({ playing: true }));
-    await waitFor(() => expect(usePlayer.getState().playing).toBe(false));
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalledOnce();
+    await act(async () => playback.reject(blocked));
+    expect(usePlayer.getState().playing).toBe(false);
     expect(mock.toast).toHaveBeenCalledWith(
       "Premi Riproduci per avviare l'audio.",
       { id: "player-load" },
     );
   } finally {
     vi.unstubAllGlobals();
+    vi.useRealTimers();
   }
 });
 

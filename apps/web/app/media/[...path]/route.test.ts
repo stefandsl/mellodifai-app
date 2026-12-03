@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import { NextRequest } from "next/server";
 import { beforeEach, expect, it, vi } from "vitest";
 
@@ -64,4 +65,22 @@ it("signs Video Studio uploads from the uploads bucket", async () => {
   expect(response.status).toBe(307);
   await call(mediaUrl(path));
   expect(bucket).toHaveBeenLastCalledWith("previews");
+});
+
+it("serves the installed stock JPEG before trying private storage", async () => {
+  vi.stubEnv(
+    "MDF_STOCK_DIR",
+    resolve(import.meta.dirname, "../../../../../packages/visualizer/stock"),
+  );
+  try {
+    const response = await call("/media/uploads/stock/visualizer/bg-01.jpg");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("image/jpeg");
+    expect(
+      Array.from(new Uint8Array(await response.arrayBuffer()).slice(0, 2)),
+    ).toEqual([255, 216]);
+    expect(sign).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });

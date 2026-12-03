@@ -492,7 +492,7 @@ it("price uses an exact model before the provider fallback and ledger functions 
 async function entry(
   tx: TransactionSql,
   reservation: string | null,
-  key = randomUUID(),
+  key: string = randomUUID(),
   hours = 0.1,
 ) {
   const [r] =

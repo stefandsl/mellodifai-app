@@ -1,5 +1,6 @@
 import { mkdir } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
+import { desktopMediaPreflight } from "@mellodifai/shared/media-tools";
 import { createClient } from "@supabase/supabase-js";
 import {
   type EngineAvailability,
@@ -206,6 +207,8 @@ export async function reportStartupFailure(error: unknown, secrets?: Secrets) {
 }
 
 async function main() {
+  const missing = desktopMediaPreflight();
+  if (missing.length) console.warn("missing_media_tool:" + missing.join(", "));
   const secrets = await loadSecrets();
   startupSecrets = secrets;
   const report = (line: string) => console.error(secrets.redact(line));

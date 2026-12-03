@@ -48,6 +48,7 @@ import { type RemakeView, useRemake } from "@/lib/studio/use-remake";
 import { useCreateForm } from "@/store/create-form";
 import { useVideoStudio } from "@/store/video-studio";
 import { PanelCard, Tip } from "../ui";
+import { useMissingMedia, useWorkerState } from "../worker-state";
 import { payloadFor } from "./create-panel";
 import { languageName } from "./language-picker";
 import { useEngineChoice } from "./use-engine";
@@ -93,6 +94,10 @@ function StartForm({ onStarted }: { onStarted: () => Promise<void> }) {
   const [country, setCountry] = useState<string>("");
   const [invalid, setInvalid] = useState(false);
   const { pending, act } = useAct(onStarted);
+  const worker = useWorkerState();
+  const mediaReason = useMissingMedia("remake", lang);
+  const missingKey = worker.providerKeys?.openrouter === false;
+  const missingAnalysis = worker.isDesktop && !worker.customEngineFolder;
   const urlId = useId();
   const langId = useId();
   const countryId = useId();
@@ -101,7 +106,7 @@ function StartForm({ onStarted }: { onStarted: () => Promise<void> }) {
     [lang],
   );
   const submit = () => {
-    if (pending) return;
+    if (pending || missingKey || mediaReason || missingAnalysis) return;
     if (!youtubeVideoId(url)) {
       setInvalid(true);
       return;
@@ -119,7 +124,17 @@ function StartForm({ onStarted }: { onStarted: () => Promise<void> }) {
   return (
     <div className="space-y-2.5">
       <p className="text-[13px] leading-5 text-[var(--fg-muted)]">
-        {st(lang, "remake.hint")}
+        {missingKey
+          ? lang === "it"
+            ? "Serve una chiave OpenRouter per analizzare il brano."
+            : "Song analysis requires an OpenRouter key."
+          : mediaReason
+            ? mediaReason
+            : missingAnalysis
+              ? lang === "it"
+                ? "Analisi non disponibile: mancano Python, Demucs, librosa e LaBSE."
+                : "Analysis unavailable: Python, Demucs, librosa and LaBSE are missing."
+              : st(lang, "remake.hint")}
       </p>
       <div
         className={cn(
@@ -199,7 +214,13 @@ function StartForm({ onStarted }: { onStarted: () => Promise<void> }) {
         <button
           type="button"
           onClick={submit}
-          disabled={pending || !url.trim()}
+          disabled={
+            pending ||
+            missingKey ||
+            Boolean(mediaReason) ||
+            missingAnalysis ||
+            !url.trim()
+          }
           className={cn(
             PILL,
             "h-9 w-full justify-center bg-[var(--fg)] px-4 text-[var(--bg)] hover:opacity-90 min-[420px]:w-auto",

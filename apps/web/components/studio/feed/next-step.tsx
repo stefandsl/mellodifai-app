@@ -2,6 +2,7 @@
 
 import {
   normalizeVisualizerParams,
+  resolveSongVideo,
   suggestTake,
   validateLyricPack,
 } from "@mellodifai/shared";
@@ -29,7 +30,10 @@ import {
 } from "@/app/actions/checkpoints";
 import { keepAudioWithVisualizer } from "@/app/actions/visualizer";
 import { useLocale } from "@/components/locale-provider";
-import { useSongEngine } from "@/components/studio/worker-state";
+import {
+  useDesktopFeatureReason,
+  useSongEngine,
+} from "@/components/studio/worker-state";
 import {
   Dialog,
   DialogContent,
@@ -76,12 +80,15 @@ function ApproveDialog({
           m: minutesPhrase(lang, minutes),
         });
   // R31: the video choice is saved at once; take_pick reads it after the song is made.
-  const [videoOn, setVideoOn] = useState(clip.settings.video !== "off");
+  const [videoOn, setVideoOn] = useState(
+    resolveSongVideo(clip.settings.video) !== "off",
+  );
   // Switching back on restores the song's own video (a visualizer stays a visualizer), read
   // once so a refresh that brings back "off" does not lose it.
+  const lyricUnavailable = useDesktopFeatureReason("timing", lang);
   const [videoKind] = useState(() =>
-    clip.settings.video && clip.settings.video !== "off"
-      ? clip.settings.video
+    lyricUnavailable || resolveSongVideo(clip.settings.video) === "visualizer"
+      ? "visualizer"
       : "lyric",
   );
   const toggleVideo = () =>
@@ -99,8 +106,22 @@ function ApproveDialog({
       }
       router.refresh();
     });
+  const replaceLyricVideo =
+    videoOn &&
+    lyricUnavailable &&
+    resolveSongVideo(clip.settings.video) === "lyric";
   const approve = () =>
     start(async () => {
+      if (replaceLyricVideo) {
+        const saved = await setSongVideo({
+          versionId: clip.id,
+          video: "visualizer",
+        });
+        if (!saved.ok) {
+          toast.error(saved.error);
+          return;
+        }
+      }
       const result = await approveLyrics({
         versionId: clip.id,
         pack: clip.pack,
@@ -182,6 +203,13 @@ function ApproveDialog({
               />
             </span>
           </button>
+          {replaceLyricVideo && (
+            <p>
+              {lang === "it"
+                ? "Il video sarà un Visualizer. Puoi disattivare il video per tenere solo l’audio."
+                : "The song will use a Visualizer. Turn video off to keep audio only."}
+            </p>
+          )}
           {valid ? null : (
             <p role="alert" className="text-[13px] text-[var(--danger)]">
               {st(lang, "next.invalid")}
@@ -241,8 +269,9 @@ function TakesDialog({
   const playing = usePlayer((s) => s.playing);
   const play = usePlayer((s) => s.play);
   const toggle = usePlayer((s) => s.toggle);
-  const videoOff = clip.settings.video === "off";
-  const visualizer = clip.settings.video === "visualizer";
+  const lyricReason = useDesktopFeatureReason("timing", lang);
+  const videoOff = resolveSongVideo(clip.settings.video) === "off";
+  const visualizer = resolveSongVideo(clip.settings.video) === "visualizer";
   type Action = "audio" | "video" | "visualizer";
   const run = (action: Action) =>
     start(async () => {
@@ -276,12 +305,13 @@ function TakesDialog({
       router.refresh();
     });
   // The form's video choice decides which action is the primary one.
-  const first: Action = videoOff
-    ? "audio"
-    : visualizer
-      ? "visualizer"
-      : "video";
-  const second: Action = videoOff ? "video" : "audio";
+  const first: Action =
+    videoOff || (lyricReason && !visualizer)
+      ? "audio"
+      : visualizer
+        ? "visualizer"
+        : "video";
+  const second: Action = first === "audio" ? "video" : "audio";
   const label = (action: Action) =>
     st(
       lang,
@@ -401,6 +431,9 @@ function TakesDialog({
             );
           })}
         </div>
+        {lyricReason && second === "video" ? (
+          <p role="status">{lyricReason}</p>
+        ) : null}
         {videoOff ? (
           <p className="mt-4 text-[13px] text-[var(--fg-muted)]">
             {st(lang, "next.videoOff")}
@@ -409,7 +442,9 @@ function TakesDialog({
         <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <button
             type="button"
-            disabled={!chosen || pending}
+            disabled={
+              !chosen || pending || (second === "video" && Boolean(lyricReason))
+            }
             onClick={() => run(second)}
             className={cn(
               PILL,
@@ -441,6 +476,8 @@ function MakeVideoButton({ clip }: { clip: Clip }) {
   const lang = useLocale();
   const router = useRouter();
   const [pending, start] = useTransition();
+  const reason = useDesktopFeatureReason("timing", lang);
+  if (reason) return <p role="status">{reason}</p>;
   return (
     <button
       type="button"

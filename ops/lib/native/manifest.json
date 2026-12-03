@@ -110,8 +110,47 @@
           "sha256": "b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd",
           "size": 119467219,
           "strip": 1,
+          "required": ["bin/ffprobe.exe"],
           "include": ["bin/", "LICENSE"],
           "notices": ["LICENSE"]
+        }
+      }
+    },
+    "chrome-headless-shell": {
+      "version": "158.0.8127.91",
+      "kind": "binary",
+      "licence": "Google Chrome Terms of Service; Chromium BSD and bundled third-party licences",
+      "project": "https://github.com/GoogleChromeLabs/chrome-for-testing",
+      "entry": {
+        "win32-x64": "chrome-headless-shell.exe"
+      },
+      "downloads": {
+        "win32-x64": {
+          "url": "https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.91/win64/chrome-headless-shell-win64.zip",
+          "file": "chrome-headless-shell-158.0.8127.91-win64.zip",
+          "sha256": "e0ab6037cf978b9638e99dfb090dc30fdaa25d3ce596ad7eebe875a100825f3b",
+          "size": 127879312,
+          "strip": 1,
+          "notices": ["ABOUT", "LICENSE.headless_shell"]
+        }
+      }
+    },
+    "yt-dlp": {
+      "version": "2026.11.23",
+      "kind": "binary",
+      "licence": "GPL-3.0+ (bundled executable)",
+      "project": "https://github.com/yt-dlp/yt-dlp/releases/tag/2026.11.23",
+      "entry": {
+        "win32-x64": "yt-dlp.exe"
+      },
+      "downloads": {
+        "win32-x64": {
+          "url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.23/yt-dlp_win.zip",
+          "file": "yt-dlp-2026.11.23-win64.zip",
+          "sha256": "824860984b96ca01de09f98f7bfd74ed7bbdce72a3340b51af8b9dc5ee037a5f",
+          "size": 23918721,
+          "strip": 0,
+          "notices": ["_internal/THIRD_PARTY_LICENSES.txt"]
         }
       }
     },

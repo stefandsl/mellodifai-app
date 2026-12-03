@@ -1820,7 +1820,8 @@ describe("installer build", () => {
       /CreateShortcut[^\r\n]*\$\{NODE\} '\$\{RUN\} (?:start|stop|autostart)'/,
     );
     expect(script).not.toContain("SW_SHOWMINIMIZED");
-    for (const command of ["backup", "restore", "status"])
+    expect(script).toMatch(/Salva un backup\.lnk" \x24\{LAUNCHER\} 'backup'/);
+    for (const command of ["restore", "status"])
       expect(script).toContain(`'\${RUN} ${command}'`);
     // M2: clearing Desktop or Startup on an update removes any recorded legacy link.
     expect(script).toContain('!include "Sections.nsh"');

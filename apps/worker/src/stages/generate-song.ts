@@ -15,6 +15,7 @@ import {
   readControls,
   withMusicTags,
 } from "@mellodifai/shared";
+import { EnginePreflightError } from "../engine.js";
 import { assertKieAllowed } from "../kie/guard.js";
 import type { StageContext, StageHandler } from "../loop.js";
 import { readKieDelivery } from "../providers/kie-client.js";
@@ -27,7 +28,7 @@ import { callKey, openPaidEntry } from "../providers/paid.js";
 import { decodedFrames } from "./audio-util.js";
 import { generateLocal, songEngine } from "./local-engine.js";
 import { scoreTakes } from "./score-takes.js";
-import { songSource, submitSourceTask } from "./source-audio.js";
+import { inspectSource, songSource, submitSourceTask } from "./source-audio.js";
 import { ENGINE_ROOT, key, language, upload, writePack } from "./utils.js";
 
 async function exists(path: string): Promise<boolean> {
@@ -223,6 +224,8 @@ export const generateSong: StageHandler = async (context) => {
   )
     throw new Error("kie submission state unknown, check the kie dashboard");
   if (!taskId && !(await exists(taskFile))) {
+    const source = songSource(context.project.song_settings);
+    const audio = source ? await inspectSource(context, source) : undefined;
     const ledger = kieLedger(context);
     await ensureReservation(ledger, context.job);
     if ((context.job.attempts ?? 1) > 1) {
@@ -234,7 +237,6 @@ export const generateSong: StageHandler = async (context) => {
       secretEnv: ["KIE_API_KEY"],
       freeCall: "kie:job",
     });
-    const source = songSource(context.project.song_settings);
     const operation =
       source?.mode === "extend" ? "extend" : source ? "cover" : "generate";
     const estimate = { credit: KIE_CREDITS[operation] };
@@ -258,16 +260,23 @@ export const generateSong: StageHandler = async (context) => {
       { flag: "wx" },
     );
     let stderr = "";
+    let preflightError: EnginePreflightError | undefined;
     // A cover, reference or extension starts from audio: kie's upload endpoints instead of
     // `kie.mjs generate`, the same task.json and the same two outcomes on a failure.
     const submit = source
-      ? await submitSourceTask(context, source, {
-          ...pack,
-          style: withMusicTags(
-            pack.style,
-            readControls(context.project.song_settings),
-          ),
-        }).then(
+      ? await submitSourceTask(
+          context,
+          source,
+          {
+            ...pack,
+            style: withMusicTags(
+              pack.style,
+              readControls(context.project.song_settings),
+            ),
+          },
+          undefined,
+          audio,
+        ).then(
           () => ({ code: 0 }),
           (error: unknown) => {
             const message =
@@ -276,15 +285,21 @@ export const generateSong: StageHandler = async (context) => {
             return { code: /not charged/u.test(message) ? 4 : 1 };
           },
         )
-      : await context.engine.run("node", ["tools/kie.mjs", "generate", lang], {
-          cwd: ENGINE_ROOT,
-          secretEnv: ["KIE_API_KEY"],
-          entryIds: [entry],
-          allowNonZero: true,
-          onStderr: (line) => {
-            stderr += `${line}\n`;
-          },
-        });
+      : await context.engine
+          .run("node", ["tools/kie.mjs", "generate", lang], {
+            cwd: ENGINE_ROOT,
+            secretEnv: ["KIE_API_KEY"],
+            entryIds: [entry],
+            allowNonZero: true,
+            onStderr: (line) => {
+              stderr += `${line}\n`;
+            },
+          })
+          .catch((error: unknown) => {
+            if (!(error instanceof EnginePreflightError)) throw error;
+            preflightError = error;
+            return { code: 4 };
+          });
     if (submit.code !== 0) {
       const response =
         /HTTP (\d{3}) \/api\/v1\/jobs\/createTask: ([^\r\n]*)/u.exec(stderr);
@@ -312,6 +327,21 @@ export const generateSong: StageHandler = async (context) => {
       });
       context.version.kie_submit_state = null;
       await rm(marker, { force: true });
+      if (preflightError) throw preflightError;
+      if (
+        apiCode === 402 ||
+        httpCode === 402 ||
+        /balance [\d.]+ credits < [\d.]+ needed|HTTP 402 \/api\/v1\/chat\/credit/iu.test(
+          stderr,
+        )
+      )
+        throw new Error("kie_insufficient_credits");
+      if (
+        httpCode === 429 ||
+        apiCode === 429 ||
+        /HTTP 429 \/api\/v1\/chat\/credit/u.test(stderr)
+      )
+        throw new Error("kie_rate_limited");
       throw new Error(
         "kie submission was not charged; correct the issue and generate again",
       );

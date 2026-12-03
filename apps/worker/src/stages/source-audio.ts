@@ -62,6 +62,56 @@ export async function fetchSource(
   return file;
 }
 
+// Inspect the stored bytes before opening a paid entry. A video-only container
+// can have a positive duration, so require a readable audio stream as well.
+export async function inspectSource(
+  context: StageContext,
+  source: AudioSource,
+) {
+  const file = await fetchSource(
+    context,
+    source,
+    join(context.ws.root, "source"),
+  );
+  let codec = "";
+  try {
+    await context.engine
+      .withWorkspace(
+        context.ws.root,
+        async (line) => {
+          codec += line;
+        },
+        context.signal,
+      )
+      .run("ffprobe", [
+        "-v",
+        "error",
+        "-select_streams",
+        "a:0",
+        "-show_entries",
+        "stream=codec_name",
+        "-of",
+        "csv=p=0",
+        file,
+      ]);
+    if (!codec.trim()) throw new Error(SOURCE_TEXT.invalid);
+    const seconds = await probeSeconds(context, file);
+    if (!seconds) throw new Error(SOURCE_TEXT.invalid);
+    if (seconds > KIE_SOURCE_MAX_SECONDS)
+      throw new KieRefused(SOURCE_TEXT.tooLong);
+  } catch (error) {
+    if (
+      error instanceof KieRefused ||
+      (error instanceof Error &&
+        error.message.startsWith("missing_media_tool:"))
+    )
+      throw error;
+    context.signal.throwIfAborted();
+    throw new Error(SOURCE_TEXT.invalid);
+  }
+  return { file, codec: codec.trim() };
+}
+
 // The kie request for a song made from audio: upload-and-cover-audio (cover, or reference with a
 // low audio weight) or upload-and-extend-audio, with the song's lyric pack.
 export function kieSourceTask(
@@ -111,23 +161,22 @@ export async function submitSourceTask(
   source: AudioSource,
   pack: LyricPack,
   client = new KieClient(kieKey(context.secrets.values)),
+  prepared?: Awaited<ReturnType<typeof inspectSource>>,
 ): Promise<string> {
   const dir = join(context.ws.root, "source");
   let file: string;
   let url: string;
   try {
-    file = await fetchSource(context, source, dir);
-    const seconds = await probeSeconds(context, file);
-    if (seconds > KIE_SOURCE_MAX_SECONDS)
-      throw new KieRefused(SOURCE_TEXT.tooLong);
+    const audio = prepared ?? (await inspectSource(context, source));
+    file = audio.file;
     const credits = await freeCall("kie:credit", () => client.credits());
     if (credits < KIE_CREDITS.cover)
       throw new KieRefused(
         `balance ${credits} credits < ${KIE_CREDITS.cover} needed for one call`,
       );
     // kie reads mp3; a FLAC or WAV upload goes as a 320k copy.
-    if (!/\.mp3$/iu.test(file)) {
-      const mp3 = join(dir, "source.mp3");
+    if (audio.codec !== "mp3") {
+      const mp3 = join(dir, "encoded.mp3");
       await encode(context, file, mp3, { mp3: 320 });
       file = mp3;
     }

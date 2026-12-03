@@ -1,8 +1,11 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
 import { LocaleProvider } from "@/components/locale-provider";
+import {
+  NO_WORKER,
+  WorkerStateProvider,
+} from "@/components/studio/worker-state";
 import type { Clip } from "@/lib/studio/clips";
 import type { StemsPage } from "@/lib/studio/stems";
 import { usePlayer } from "@/store/player";
@@ -341,4 +344,14 @@ describe("the separated tracks", () => {
     ).toBeEnabled();
     vi.unstubAllGlobals();
   });
+});
+
+it("explains the unavailable desktop stems action", () => {
+  render(
+    <WorkerStateProvider value={{ ...NO_WORKER, isDesktop: true }}>
+      <StemsView page={page()} />
+    </WorkerStateProvider>,
+  );
+  expect(screen.getByRole("status")).toHaveTextContent("Demucs");
+  expect(screen.queryByRole("button", { name: "Separa le tracce" })).toBeNull();
 });

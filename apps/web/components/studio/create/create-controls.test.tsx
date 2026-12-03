@@ -715,3 +715,24 @@ describe("Formatta con AI", () => {
     expect(button()).not.toBeDisabled();
   });
 });
+
+it("disables the desktop lyric option in advanced video settings", () => {
+  render(panel(worker({ isDesktop: true })));
+  expect(
+    screen.getByRole("radio", { name: /Video con testo/u }),
+  ).toHaveAttribute("aria-disabled", "true");
+});
+it("restores visualizer when desktop video is enabled in Simple", async () => {
+  useCreateForm.setState({ mode: "simple" });
+  useCreateForm.getState().setVideo({ mode: "off" });
+  const set = vi.spyOn(useCreateForm.getState(), "setVideo");
+  try {
+    render(panel(worker({ isDesktop: true })));
+    await userEvent.click(
+      screen.getByRole("switch", { name: /Crea anche un video/u }),
+    );
+    expect(set).toHaveBeenNthCalledWith(1, { mode: "visualizer" });
+  } finally {
+    set.mockRestore();
+  }
+});

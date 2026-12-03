@@ -20,7 +20,10 @@ it("checks measured space on the selected volume before copying", () => {
   const budget = JSON.parse(
     source("../../../ops/lib/native/desktop-space.json"),
   );
-  expect(budget.installedKiB).toBe(Math.ceil(5154428352 / 1024));
+  expect(budget.installedKiB).toBe(
+    Math.ceil(5154428352 / 1024) + Math.ceil(491079087 / 1024),
+  );
+  expect(budget.mediaPreparationKiB).toBe(Math.ceil(491079087 / 1024));
   expect(budget.preparationKiB).toBeLessThan(budget.installedKiB);
   expect(nsi).toMatch(/^\s*AddSize \$\{ADDITIONAL_KIB\}/m);
   expect(nsi).not.toMatch(/disco diverso da C:|disco di sistema/);
@@ -122,4 +125,22 @@ it("quotes the retry email", () => {
 it("shows only the reserve-inclusive directory space requirement", () => {
   expect(nsi).toMatch(/MUI_DIRECTORYPAGE_TEXT_TOP.*REQUIRED_GB/);
   expect(nsi).toMatch(/^SpaceTexts none$/m);
+});
+
+it("backs up through the windowed launcher", () => {
+  const launcher = source("../src/launcher.c");
+  expect(launcher).toContain('L"Backup salvato');
+  const beforeLaunch = launcher.slice(
+    launcher.indexOf("int WINAPI wWinMain"),
+    launcher.indexOf("BOOL started = CreateProcessW"),
+  );
+  expect(beforeLaunch).toContain(
+    'CreateMutexW(NULL, FALSE, L"MellodifAI-DesktopBackup")',
+  );
+  expect(beforeLaunch).toMatch(
+    /if \(cmd == CMD_BACKUP\) \{[^}]*CreateMutexW[\s\S]*?ERROR_ALREADY_EXISTS[^}]*return 0/u,
+  );
+  expect(launcher).toMatch(
+    /else if \(!silent && cmd == CMD_BACKUP\) \{\s*create_status_window\([^;]*Salvataggio del backup/u,
+  );
 });

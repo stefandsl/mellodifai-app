@@ -56,6 +56,55 @@
 7. Test successful verification past the per-IP failure threshold with distinct emails from one IP.
 8. Bound the number of active sign-in map entries one IPv6 /48 can create by rotating /64s. Exercise sends, checks, an unrelated /48 and window expiry.
 
+## Installed media workflows
+
+1. Import a real WAV with only Windows directories on PATH, wait for audio_ready and verify the worker used the installed ffmpeg and ffprobe.
+2. Run a real Visualizer render using the pinned browser from desktop preparation and probe both streams of the result.
+3. Pin the yt-dlp archive with its notices and pass its Node and ffmpeg locations to the downloader.
+4. Audit each stage through its child processes, scripts, Python packages, models and assets. Explain unavailable desktop workflows in Italian and English before dispatch.
+5. Check dependencies again at paid submission. Remove a later tool in a test and count both reservations and provider calls.
+6. Name the missing tool in the localized job error, including for errors from older workers.
+7. Exercise both the rendering notification and the studio error panel with a subprocess failure containing a private path.
+8. Try a text file named like audio and verify the import dialog refuses it before creating a song.
+9. Exercise analysis and AI writing with a valid input and a missing OpenRouter key.
+10. Request a bundled stock JPEG on a fresh install and render with that same background.
+11. Inspect accessible close labels in the import dialog in each supported interface language.
+12. Run the backup shortcut through the windowed launcher and present the result in Italian.
+13. Render the installed visualizer on a host with fewer than eight cores. Match the default concurrency to the CPUs available to the process.
+14. Exercise an MP3 with embedded artwork on Windows WebKit. Validate the encoded audio even when the browser lacks a playback decoder.
+
+15. Remove each optional media tool and fail its verified download on a fresh install and an upgrade. Start core services, exercise unaffected jobs, then retry preparation. Withhold executable paths when the artifact marker or required files fail verification.
+16. Feed provider key and credit errors through the Node subprocess wrapper. Identify the renderer before showing a video failure.
+17. Check failed-job text and hover titles in the library, Video Studio and rewrite editor in each interface language.
+18. Disable each dispatch, key, artifact-file and executable-path guard independently and require its regression test to fail.
+19. Submit a song without a video choice through every paid entry point and exercise take selection for audio and visualizer songs.
+20. Store language-independent worker failure codes and translate them once in the reader’s interface language.
+21. Submit disguised text through both audio pickers and probe the stored recording before the first paid draft or generation.
+22. Compare browser admission with ffprobe on padded MP3, ADPCM, zero-size WAV data chunks and renamed MP2 and AAC. Check duration rounding.
+23. Run waveform extraction with an empty PATH using the executable supplied to the installed web process.
+24. Launch a real backup twice while observing its status window, console visibility and the completed database dump.
+25. Stall a Python capability check and exercise concurrent calls, time limits, cached success and retry after failure. Verify Bash resolution with an empty PATH.
+26. Read the preparation message during media-only repair as well as first installation.
+
+27. Compare the database health version with the newest migration in the checkout. Record the seed and elapsed time for an intermittent CI failure.
+28. Follow a legacy lyric song through approval, deferred generation, video repair and same-stage retry, including an already failed version.
+29. Disable each media guard independently at its real caller, including keyboard submission, layout propagation and localized failure notifications.
+30. Exercise renderer failures containing missing-file and missing-module diagnostics.
+31. Exercise the shipped Kie balance and throttling messages through submission, settlement and the localized reader.
+32. Check that a Windows account name containing spaces is fully removed from unexpected errors.
+33. Read the bundled take-scoring notice in each supported interface language.
+34. Reject renamed documents, images and legacy encoded text while admitting unfamiliar binary audio to the server probe.
+35. Remove a required tool after ledger authorization and verify zero settlement, cleared submission markers and safe retry.
+36. Exercise media-only repair below the full preparation budget with ffmpeg absent.
+
+37. Reject a paid generate call with an ordinary subprocess error and check the unsettled ledger, submission state and on-disk marker.
+38. Exercise both project output buttons during lyric review, drafting and queued generation. Refuse retry when saving the replacement fails.
+39. Follow the repair link from a deferred feed card and identify the supported outputs in the interface language.
+40. Claim a legacy timing job on the bundled engine and verify that the paid takes return to review with a fresh render attempt.
+41. Offer supported output choices on the project page before selecting a paid take for an unsupported lyric video.
+42. Charge missing ffmpeg preparation for both the pinned archive and every file retained during extraction.
+43. Exercise the disk threshold with real artifact markers and required files, including a missing ffprobe in an otherwise installed ffmpeg directory.
+
 ## Windows runner
 
 1. Exercise the effective Playwright server configurations for CI and verify each forwards stdout and stderr during startup, including the rollback site server.

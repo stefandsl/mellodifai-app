@@ -16,6 +16,7 @@ import {
 import { createClient } from "@/lib/supabase/browser";
 import { formatTime, type TrackDetail, usePlayer } from "@/store/player";
 import { useGlass } from "./ambient-backdrop";
+import { useDesktopFeatureReason } from "./worker-state";
 
 const MAX_POLL_FAILURES = 5;
 
@@ -60,6 +61,7 @@ function KaraokeSession({
   take: TrackDetail["takes"][number] | undefined;
 }) {
   const lang = useLocale();
+  const reason = useDesktopFeatureReason("align_lyrics", lang);
   const { enabled: glassEnabled } = useGlass();
   const p = usePlayer();
   const track = p.queue[p.index];
@@ -271,7 +273,9 @@ function KaraokeSession({
                   <p className="mb-3 text-sm text-[var(--fg-muted)]">
                     {st(lang, "karaoke.unsynced")}
                   </p>
-                  {track?.audioUrl ? (
+                  {reason ? (
+                    <p role="status">{reason}</p>
+                  ) : track?.audioUrl ? (
                     <button
                       type="button"
                       disabled={requesting || Boolean(job)}

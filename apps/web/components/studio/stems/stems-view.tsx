@@ -13,7 +13,6 @@ import {
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-
 import { requestStems } from "@/app/actions/audio-tools";
 import { ErrorDetails } from "@/components/error-details";
 import { useLocale } from "@/components/locale-provider";
@@ -48,6 +47,7 @@ import { zipStored } from "@/lib/studio/zip";
 import { usePlayer } from "@/store/player";
 import { useLiveRefresh } from "../feed/use-live-refresh";
 import { ToolPage } from "../tool-page";
+import { useDesktopFeatureReason } from "../worker-state";
 
 const CARD = "rounded-2xl bg-[var(--surface-1)] p-4 sm:p-5";
 const PILL =
@@ -136,6 +136,7 @@ function Status({ page, events }: { page: StemsPage; events: JobEvent[] }) {
   const lang = useLocale();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
+  const reason = useDesktopFeatureReason("stems", lang);
   const job = page.job;
   const running = job?.status === "running";
   const elapsed = useElapsed(job?.startedAt ?? null, running);
@@ -149,6 +150,7 @@ function Status({ page, events }: { page: StemsPage; events: JobEvent[] }) {
     if (!result.ok) toast.error(st(lang, "tool.stemsFailed"));
     router.refresh();
   };
+  if (reason) return <p role="status">{reason}</p>;
   if (!job || job.status === "done") {
     if (!canSeparate(page.clip))
       return (

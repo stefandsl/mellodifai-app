@@ -1,5 +1,7 @@
 import {
+  desktopFeatureReason,
   keepsStatusOnFailure,
+  resolveSongVideo,
   type Stage,
   type VersionStatus,
 } from "@mellodifai/shared";
@@ -11,6 +13,7 @@ import {
 import type { LocalRuntime } from "./comfy/runtime.js";
 import type { Db, Job, Project, Version } from "./db.js";
 import type { Engine } from "./engine.js";
+import { withJobTools } from "./job-tools.js";
 import {
   ensureReservation,
   isCapRefusal,
@@ -49,7 +52,7 @@ export type StageResult = {
     stage: Stage;
     idempotencyKey: string;
   }[];
-  retryLater?: { reason: string; notBefore: string };
+  retryLater?: { reason: string; notBefore: string; restoreAttempts?: number };
 };
 export type StageHandler = (context: StageContext) => Promise<StageResult>;
 export type StageRegistry = Partial<Record<Stage, StageHandler>>;
@@ -309,17 +312,19 @@ export class WorkerLoop {
       authorized = true;
       const { secrets } = this.options;
       if (!secrets) throw new Error("Worker dependencies are not configured");
-      return handler({
-        job,
-        db,
-        secrets,
-        signal,
-        log,
-        progress,
-        ...(this.options.providerLedger
-          ? { providerLedger: this.options.providerLedger }
-          : {}),
-      });
+      return withJobTools(job.stage, null, () =>
+        handler({
+          job,
+          db,
+          secrets,
+          signal,
+          log,
+          progress,
+          ...(this.options.providerLedger
+            ? { providerLedger: this.options.providerLedger }
+            : {}),
+        }),
+      );
     };
     const execute = async (): Promise<StageResult> => {
       signal.throwIfAborted();
@@ -335,6 +340,39 @@ export class WorkerLoop {
         throw new MissingRecord(`Project ${version.project_id} not found`);
       await authorizeStage(db, job, version, project);
       authorized = true;
+      if (
+        process.env.MDF_DESKTOP === "1" &&
+        process.env.MDF_CUSTOM_ENGINE !== "1"
+      ) {
+        const lyric =
+          resolveSongVideo(
+            (project.song_settings as { video?: string } | null)?.video,
+          ) === "lyric";
+        if (lyric && ["generate_song", "draft_lyrics"].includes(job.stage)) {
+          return {
+            retryLater: {
+              // Saving a supported output wakes the job immediately. A bounded delay
+              // also covers a save racing this claim or a changed desktop engine.
+              notBefore: new Date(Date.now() + 60000).toISOString(),
+              restoreAttempts: Math.max(0, (job.attempts ?? 1) - 1),
+              reason: "desktop_feature:timing",
+            },
+          };
+        }
+        if (job.stage === "timing") {
+          // A legacy pick already queued timing. Keep its paid takes and give
+          // the next pick a fresh render attempt (part of the timing job key).
+          return {
+            patch: {
+              status: "takes_review",
+              chosen_take_id: null,
+              render_attempt: (version.render_attempt ?? 1) + 1,
+            },
+          };
+        }
+        if (desktopFeatureReason(job.stage, "it"))
+          throw new Error("desktop_feature:" + job.stage);
+      }
       const handler = (
         useFakes(job) ? this.options.fakeStages : this.options.stages
       )?.[job.stage];
@@ -350,30 +388,33 @@ export class WorkerLoop {
         version.render_attempt ?? 1,
       );
       signal.throwIfAborted();
-      active.engine = engine.withWorkspace(ws.root, log, signal);
-      return handler({
-        job,
-        version,
-        project,
-        ws,
-        engine: active.engine,
-        storage,
-        secrets,
-        db,
-        signal,
-        log,
-        progress,
-        ...(this.options.providerLedger
-          ? { providerLedger: this.options.providerLedger }
-          : {}),
-        ...(this.options.groqLedger
-          ? { groqLedger: this.options.groqLedger }
-          : {}),
-        ...(this.options.kieLedger
-          ? { kieLedger: this.options.kieLedger }
-          : {}),
-        ...(this.options.comfy ? { comfy: this.options.comfy } : {}),
-      });
+      const jobEngine = engine.withWorkspace(ws.root, log, signal);
+      active.engine = jobEngine;
+      return withJobTools(job.stage, project.song_settings, () =>
+        handler({
+          job,
+          version,
+          project,
+          ws,
+          engine: jobEngine,
+          storage,
+          secrets,
+          db,
+          signal,
+          log,
+          progress,
+          ...(this.options.providerLedger
+            ? { providerLedger: this.options.providerLedger }
+            : {}),
+          ...(this.options.groqLedger
+            ? { groqLedger: this.options.groqLedger }
+            : {}),
+          ...(this.options.kieLedger
+            ? { kieLedger: this.options.kieLedger }
+            : {}),
+          ...(this.options.comfy ? { comfy: this.options.comfy } : {}),
+        }),
+      );
     };
     // Keep the render lock until child termination and pending log delivery complete.
     const operation = async () => {
@@ -400,6 +441,7 @@ export class WorkerLoop {
           workerId,
           result.retryLater.notBefore,
           result.retryLater.reason,
+          result.retryLater.restoreAttempts,
         );
         return;
       }

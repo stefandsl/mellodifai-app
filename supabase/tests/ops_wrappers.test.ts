@@ -12,6 +12,7 @@ import {
   SongDetail,
   SongSummary,
 } from "../../packages/shared/src/ops/reads";
+import { defaultVisualizerParams } from "../../packages/shared/src/visualizer/viz-params";
 import { withRealCaps } from "./helpers/caps";
 import { ownerSql } from "./helpers/pg";
 import { actor, call, fixture, hash } from "./helpers/token-fixture";
@@ -601,3 +602,99 @@ it("token create rejects uploads while cookie schema preserves the existing crea
     });
   });
 });
+
+it.each(["off", "visualizer", "lyric", null])(
+  "selects only the saved bundled desktop output %s",
+  async (video) => {
+    await fixture(async (tx) => {
+      const a = await actor(tx);
+      const v = await song(tx, a.user_id, "takes_review");
+      if (video)
+        await tx`update public.projects set song_settings=jsonb_build_object('video',${video}::text) where id=(select project_id from public.versions where id=${v})`;
+      const [take] =
+        await tx`insert into public.takes(owner_id,version_id,audio_preview_path) values(${a.user_id},${v},'fixture.mp3') returning id`;
+      const result = await call(tx, "mdf_web", "take_pick", [
+        { ...a, desktop_take_defaults: defaultVisualizerParams() },
+        v,
+        take.id,
+      ]);
+      if (video === "off" || video === "visualizer") {
+        expect(result).toMatchObject({
+          ok: true,
+          data: { jobs: video === "off" ? [] : [{ stage: "visualizer" }] },
+        });
+        expect(
+          (await tx`select status from public.versions where id=${v}`)[0]
+            .status,
+        ).toBe("audio_ready");
+      } else {
+        expect(result).toMatchObject({
+          ok: false,
+          code: "validation",
+          details: { stage: "timing" },
+        });
+        expect(
+          await tx`select id from public.jobs where version_id=${v}`,
+        ).toHaveLength(0);
+      }
+    });
+  },
+);
+
+it("guards legacy desktop approval and reserves generation after the owner changes output", async () => {
+  await fixture(async (tx) => {
+    const a = await actor(tx);
+    const v = await song(tx, a.user_id, "lyrics_review");
+    const approve = () =>
+      call(tx, "mdf_web", "lyrics_approve", [
+        { ...a, desktop_lyrics_approval: true },
+        v,
+        { title: "Test", lyrics: "Test" },
+      ]);
+    expect(await approve()).toMatchObject({
+      ok: false,
+      details: { stage: "timing" },
+    });
+    expect(
+      await tx`select id from public.jobs where version_id=${v}`,
+    ).toHaveLength(0);
+    expect(
+      await call(tx, "mdf_web", "song_video_set", [a, v, "visualizer"]),
+    ).toMatchObject({ ok: true });
+    expect(await approve()).toMatchObject({
+      ok: true,
+      data: { jobs: [{ stage: "generate_song" }] },
+    });
+  });
+});
+it.each(["draft_lyrics", "generate_song"])(
+  "repairs both waiting and already failed desktop %s",
+  async (stage) => {
+    await fixture(async (tx) => {
+      const a = await actor(tx);
+      const v = await song(
+        tx,
+        a.user_id,
+        stage === "draft_lyrics" ? "drafting" : "song_queued",
+      );
+      const [job] =
+        await tx`insert into public.jobs(owner_id,version_id,stage,status,error,not_before,idempotency_key)
+    values(${a.user_id},${v},${stage},'queued','desktop_feature:timing',now()+interval '1 hour',${randomUUID()}) returning id`;
+      expect(
+        await call(tx, "mdf_web", "song_video_set", [a, v, "off"]),
+      ).toMatchObject({ ok: true });
+      expect(
+        (await tx`select not_before from public.jobs where id=${job.id}`)[0]
+          .not_before,
+      ).toBeNull();
+      await tx`update public.jobs set status='failed',error='desktop_feature:timing' where id=${job.id}`;
+      await tx`update public.versions set status='failed' where id=${v}`;
+      expect(
+        await call(tx, "mdf_web", "song_video_set", [a, v, "visualizer"]),
+      ).toMatchObject({ ok: true });
+      expect(
+        await call(tx, "mdf_web", "stage_retry", [a, job.id]),
+      ).toMatchObject({ ok: true, data: { jobs: [{ stage }] } });
+    });
+  },
+);

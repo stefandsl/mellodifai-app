@@ -98,3 +98,51 @@ describe("formatJobError", () => {
     assertNoDeveloperInternals(envLeak);
   });
 });
+
+it("names a missing media tool in both languages and keeps renderer paths private", () => {
+  for (const lang of ["it", "en"] as const) {
+    expect(formatJobError("spawn ffprobe ENOENT", lang)).toContain("ffprobe");
+    expect(
+      formatJobError(
+        "Missing required Python environment: librosa, numpy",
+        lang,
+      ),
+    ).toContain(
+      lang === "it"
+        ? "Pacchetti Python mancanti: librosa, numpy"
+        : "Missing Python packages: librosa, numpy",
+    );
+    const error = formatJobError("C:/Program Files/node.exe exited 2", lang);
+    expect(error).not.toMatch(/Program Files|node.exe|exited 2/);
+  }
+});
+
+it.each([
+  ["node exited 1\ntools/kie.mjs KIE_API_KEY missing", "kie key"],
+  ["node exited 2\ntools/kie.mjs HTTP 402 Credits insufficient", "credits"],
+  ["node exited 2\nRemotion renderer failed", "video engine"],
+  ["Remotion exited 1: ENOENT", "video engine"],
+  ["Remotion exited 1: Cannot find module render.js", "video engine"],
+  [
+    "node exited 2\nbalance 5 credits < 12 needed for one call: top up at kie.ai first",
+    "credits",
+  ],
+  [
+    "node exited 2\nError: HTTP 429 /api/v1/chat/credit: too many requests",
+    "later",
+  ],
+  ["kie_insufficient_credits", "credits."],
+  ["kie_rate_limited", "later"],
+  ["node exited 2", "processing"],
+])("explains the subprocess failure %s", (error, expected) => {
+  expect(formatJobError(error, "en")).toContain(expected);
+});
+
+it.each([
+  String.raw`C:\Users\Mario Rossi\x.wav`,
+  String.raw`C:\Users\Mario Rossi\take one.wav`,
+])("removes complete paths containing spaces: %s", (path) => {
+  expect(stripFilePaths(`Cannot read ${path} during render`)).toBe(
+    "Cannot read",
+  );
+});

@@ -940,6 +940,8 @@ const it = {
   "imp.linkHint":
     "Una sola richiesta alla pagina pubblica del brano e al suo audio, solo quando premi Recupera. Niente automazioni su suno.com: i suoi termini vietano robot e scraping.",
   "imp.wrongType": "{name}: solo MP3, WAV o FLAC.",
+  "imp.unreadable":
+    "Impossibile leggere l’audio di {name}. Scegli un file MP3, WAV o FLAC valido.",
   "imp.tooBig": "{name}: più di {mb} MB.",
   "imp.songTitle": "Titolo",
   "imp.style": "Stile",
@@ -2098,6 +2100,8 @@ const en: Record<StudioKey, string> = {
   "imp.linkHint":
     "One request for the track's public page and its audio, only when you press Fetch. No automation of suno.com: its terms forbid robots and scraping.",
   "imp.wrongType": "{name}: MP3, WAV or FLAC only.",
+  "imp.unreadable":
+    "Unable to read audio from {name}. Choose a valid MP3, WAV or FLAC file.",
   "imp.tooBig": "{name}: more than {mb} MB.",
   "imp.songTitle": "Title",
   "imp.style": "Style",

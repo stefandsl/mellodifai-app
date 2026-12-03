@@ -15,6 +15,7 @@ import {
   loadManifest,
   type Manifest,
   obtainArchive,
+  requireArtifact,
 } from "../../lib/native/artifacts.js";
 import { fixture, zip } from "./fixtures.js";
 
@@ -78,7 +79,7 @@ it("discards interrupted downloads and retries with complete bytes", async () =>
     .mockResolvedValueOnce(new Response(stream))
     .mockResolvedValueOnce(new Response(new Uint8Array(bytes)));
   await expect(obtainArchive(expected, root, { fetchImpl })).rejects.toThrow(
-    "interrupted",
+    "Download failed for pinned.zip: interrupted or incomplete. Check the connection and retry preparation.",
   );
   expect(readdirSync(join(root, "downloads"))).toEqual([]);
   expect(
@@ -97,6 +98,7 @@ it("pins ffmpeg for win32-x64 from GyanD/codexffmpeg with its bin folder and lic
   );
   expect(win?.sha256).toMatch(/^[0-9a-f]{64}$/);
   expect(win?.strip).toBe(1);
+  expect(win?.required).toContain("bin/ffprobe.exe");
   expect(win?.include).toEqual(["bin/", "LICENSE"]);
   expect(win?.notices).toEqual(["LICENSE"]);
 });
@@ -272,4 +274,56 @@ it("does not retry ENOENT on rename", async () => {
   expect((thrown as NodeJS.ErrnoException).code).toBe("ENOENT");
   expect(renameImpl).toHaveBeenCalledTimes(1);
   expect(waits).toEqual([]);
+});
+
+it("refuses an entry quarantined after successful verification", async () => {
+  const options = {
+    cache: fixture(),
+    platform: "win32-x64",
+    manifest: installManifest,
+    fetchImpl: vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(new Response(new Uint8Array(bytes))),
+  };
+  const dir = await installArtifact("tool", options);
+  expect(requireArtifact("tool", options).dir).toBe(dir);
+  renameSync(join(dir, "file"), join(dir, "quarantined"));
+  expect(() => requireArtifact("tool", options)).toThrow("not installed");
+  await installArtifact("tool", options);
+  expect(readFileSync(requireArtifact("tool", options).entry, "utf8")).toBe(
+    "verified bytes",
+  );
+});
+
+it("preserves ENOSPC for the volume-specific preparation message", async () => {
+  const full = Object.assign(new Error("disk full"), { code: "ENOSPC" });
+  await expect(
+    obtainArchive(expected, fixture(), {
+      fetchImpl: vi.fn().mockRejectedValue(full),
+    }),
+  ).rejects.toBe(full);
+});
+it("requires auxiliary media files before completing installation", async () => {
+  const manifest = structuredClone(installManifest);
+  manifest.artifacts.tool!.downloads["win32-x64"]!.required = ["ffprobe.exe"];
+  await expect(
+    installArtifact("tool", {
+      manifest,
+      cache: fixture(),
+      platform: "win32-x64",
+      fetchImpl: vi.fn().mockResolvedValue(new Response(new Uint8Array(bytes))),
+    }),
+  ).rejects.toThrow("incomplete after install");
+});
+
+it("rejects an error response even if the body contains the pinned bytes", async () => {
+  await expect(
+    obtainArchive(expected, fixture(), {
+      fetchImpl: vi
+        .fn()
+        .mockResolvedValue(
+          new Response(new Uint8Array(bytes), { status: 404 }),
+        ),
+    }),
+  ).rejects.toThrow("Download failed");
 });

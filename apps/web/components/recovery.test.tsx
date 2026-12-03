@@ -1,9 +1,11 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 
 const actions = vi.hoisted(() => ({
   resolveUpload: vi.fn(async () => ({ ok: true })),
   resolveKieSubmission: vi.fn(async () => ({ ok: true })),
+  setSongVideo: vi.fn(async () => ({ ok: true })),
   retryStage: vi.fn(async () => ({ ok: true })),
 }));
 vi.mock("@/app/actions/checkpoints", () => ({ ...actions }));
@@ -14,6 +16,7 @@ import {
   type PublicationView,
   PublishPanel,
 } from "./project-workspace";
+import { NO_WORKER, WorkerStateProvider } from "./studio/worker-state";
 
 beforeEach(() => vi.clearAllMocks());
 it("localizes the current privacy in the Italian publication panel", () => {
@@ -250,3 +253,106 @@ it.each([false, true])(
     );
   },
 );
+
+it.each([
+  ["draft_lyrics", "Usa Visualizer e riprova", "visualizer"],
+  ["generate_song", "Riprova con solo audio", "off"],
+])(
+  "repairs a failed desktop %s before retrying the same stage",
+  async (stage, button, video) => {
+    render(
+      <WorkerStateProvider value={{ ...NO_WORKER, isDesktop: true }}>
+        <ProjectWorkspace
+          version={{
+            id: "version",
+            status: "failed",
+            lang: "it",
+            lyric_pack: null,
+            generation_count: 1,
+            render_attempt: 1,
+          }}
+          takes={[]}
+          renders={[]}
+          publication={null}
+          failedJob={{ id: "job", stage, error: "desktop_feature:timing" }}
+        />
+      </WorkerStateProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: button }));
+    await waitFor(() =>
+      expect(actions.retryStage).toHaveBeenCalledWith({
+        versionId: "version",
+        jobId: "job",
+      }),
+    );
+    expect(actions.setSongVideo).toHaveBeenCalledWith({
+      versionId: "version",
+      video,
+    });
+    expect(actions.setSongVideo.mock.invocationCallOrder[0]).toBeLessThan(
+      actions.retryStage.mock.invocationCallOrder[0]!,
+    );
+  },
+);
+
+function repairPage(
+  status:
+    | "lyrics_review"
+    | "drafting"
+    | "song_queued"
+    | "takes_review"
+    | "failed",
+) {
+  return render(
+    <WorkerStateProvider value={{ ...NO_WORKER, isDesktop: true }}>
+      <ProjectWorkspace
+        version={{
+          id: "v",
+          status,
+          lang: "it",
+          lyric_pack: null,
+          generation_count: 1,
+          render_attempt: 1,
+        }}
+        takes={[{ id: "paid" }]}
+        renders={[]}
+        publication={null}
+        failedJob={
+          status === "failed"
+            ? {
+                id: "job",
+                stage: "generate_song",
+                error: "desktop_feature:timing",
+              }
+            : undefined
+        }
+      />
+    </WorkerStateProvider>,
+  );
+}
+
+it.each(["lyrics_review", "drafting", "song_queued", "takes_review"] as const)(
+  "offers both supported outputs during %s without retrying",
+  async (status) => {
+    repairPage(status);
+    await userEvent.click(
+      screen.getByRole("button", { name: "Usa Visualizer" }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Solo audio" }));
+    expect(actions.setSongVideo.mock.calls).toEqual([
+      [{ versionId: "v", video: "visualizer" }],
+      [{ versionId: "v", video: "off" }],
+    ]);
+    expect(actions.retryStage).not.toHaveBeenCalled();
+  },
+);
+
+it("does not retry after saving the replacement output fails", async () => {
+  actions.setSongVideo.mockResolvedValueOnce({ ok: false });
+  repairPage("failed");
+  await userEvent.click(
+    screen.getByRole("button", { name: "Usa Visualizer e riprova" }),
+  );
+  expect(actions.setSongVideo).toHaveBeenCalledOnce();
+  expect(actions.retryStage).not.toHaveBeenCalled();
+});

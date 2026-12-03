@@ -6,8 +6,7 @@ import {
   stat,
   writeFile,
 } from "node:fs/promises";
-import { dirname, extname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { basename, dirname, extname, join } from "node:path";
 import {
   ANALYSIS_RATE,
   analyseSong,
@@ -19,17 +18,17 @@ import {
   type VisualizerParams,
   VisualizerParamsSchema,
 } from "@mellodifai/shared";
+import { mediaTool } from "@mellodifai/shared/media-tools";
 import type { Render, Take } from "../db.js";
 import type { StageContext, StageHandler } from "../loop.js";
-import { workerPaths } from "../paths.js";
+import { VISUALIZER_PACKAGE, workerPaths } from "../paths.js";
 import { takeAudio } from "./take-audio.js";
 import { posterOf, upload } from "./utils.js";
 
 // The Video Studio's render (ace-ui-replica-prompt.md item G): the chosen take, drawn by the
 // Remotion composition in packages/visualizer with the parameters stored on the render row.
 // Local and free: no kie credits, no GPU model, only Chrome drawing frames.
-const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..");
-export const VISUALIZER_PACKAGE = join(REPO, "packages", "visualizer");
+export { VISUALIZER_PACKAGE };
 // The bucket holds 1 GB in all: the delivered video is kept under this size.
 export const DELIVERY_LIMIT = 45 * 1024 * 1024;
 
@@ -255,6 +254,10 @@ export async function upscaleImage(
 
 export const visualizer: StageHandler = async (context) => {
   const { render, take, params } = await wanted(context);
+  const browser =
+    process.env.MDF_DESKTOP === "1" || process.env.REMOTION_BROWSER
+      ? mediaTool("chrome-headless-shell")
+      : undefined;
   const name = `visualizer-${aspectName(params.aspect)}`;
   const dir = join(context.ws.root, "visualizer", render.id);
   const pub = join(dir, "public");
@@ -314,14 +317,24 @@ export const visualizer: StageHandler = async (context) => {
     const owner = context.job.owner_id;
     const bg = params.background;
     if (bg.mode === "random") {
-      const file = await fetchStored(
-        context,
-        stockBackground(bg.seed),
-        pub,
-        "background",
-        "uploads",
-      );
-      if (file) background = { file: local(file) as string, kind: "image" };
+      const stock = stockBackground(bg.seed);
+      if (process.env.MDF_DESKTOP === "1") {
+        const name = "background.jpg";
+        await copyFile(
+          join(VISUALIZER_PACKAGE, "stock", basename(stock)),
+          join(pub, name),
+        );
+        background = { file: name, kind: "image" };
+      } else {
+        const file = await fetchStored(
+          context,
+          stock,
+          pub,
+          "background",
+          "uploads",
+        );
+        if (file) background = { file: local(file) as string, kind: "image" };
+      }
     } else {
       const candidate = uploadPathOf(bg.assetUrl);
       const path =
@@ -432,7 +445,10 @@ export const visualizer: StageHandler = async (context) => {
       {
         cwd: VISUALIZER_PACKAGE,
         outputs: [rendered],
-        env: { RENDER_TMP: workerPaths().renderTmp },
+        env: {
+          RENDER_TMP: workerPaths().renderTmp,
+          ...(browser ? { REMOTION_BROWSER: browser } : {}),
+        },
       },
     );
     await pending;
