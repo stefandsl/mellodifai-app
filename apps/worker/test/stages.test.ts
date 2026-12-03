@@ -3281,3 +3281,40 @@ it("requires the stems Python modules for lyric timing", async () => {
     "Missing required Python environment: demucs",
   );
 });
+
+it.each([
+  ["stems", "audio_ready"],
+  ["align_lyrics", "takes_review"],
+  ["remake_ingest", "analysing"],
+  ["remake_analyse", "analysing"],
+  ["remake_rewrite", "analysing"],
+  ["timing", "producing"],
+  ["storyboard", "producing"],
+  ["render_master", "producing"],
+  ["render_hook", "producing"],
+  ["art", "producing"],
+  ["publish", "approved"],
+  ["set_privacy", "approved"],
+] as const)(
+  "checks bundled desktop support before the %s handler",
+  async (stage, status) => {
+    const { ctx, db } = await setup();
+    vi.stubEnv("MDF_DESKTOP", "1");
+    vi.stubEnv("MDF_CUSTOM_ENGINE", "0");
+    ctx.job.stage = stage;
+    ctx.version.status = status;
+    db.jobs.push(ctx.job);
+    const handler = vi.fn(async () => ({}));
+    await workerWithTestStages({
+      db,
+      workerId: "worker",
+      stages: { [stage]: handler },
+      engine: ctx.engine,
+      storage: ctx.storage,
+      secrets: ctx.secrets,
+      workspace: { forVersion: async () => ctx.ws },
+    }).runOnce();
+    expect(handler).not.toHaveBeenCalled();
+    expect(db.jobs[0]?.error).toBe("desktop_feature:" + stage);
+  },
+);
