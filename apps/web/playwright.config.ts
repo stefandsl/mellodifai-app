@@ -68,6 +68,8 @@ export default defineConfig({
       command: `pnpm --filter @mellodifai/auth exec node --env-file="${authSecrets}/auth.env" --import tsx src/main.ts`,
       url: `http://127.0.0.1:${authPort}/oauth/.well-known/openid-configuration`,
       timeout: 60_000,
+      stdout: process.env.CI === "true" ? "pipe" : "ignore",
+      stderr: "pipe",
       reuseExistingServer: false,
       env: {
         ...serverEnv,
@@ -82,6 +84,8 @@ export default defineConfig({
       command: `pnpm --workspace-root ops edge-proxy.ts --mode local --listen ${edge.port} --next ${base} --auth http://127.0.0.1:${authPort}`,
       url: `${edge.origin}/.well-known/oauth-authorization-server/oauth`,
       timeout: 60_000,
+      stdout: process.env.CI === "true" ? "pipe" : "ignore",
+      stderr: "pipe",
       reuseExistingServer: false,
       env: serverEnv,
     },
@@ -89,6 +93,8 @@ export default defineConfig({
       command: `pnpm --workspace-root ops e2e-server.ts ${port}`,
       url: base,
       timeout: 240_000,
+      stdout: process.env.CI === "true" ? "pipe" : "ignore",
+      stderr: "pipe",
       reuseExistingServer: false,
       env: {
         ...serverEnv,
