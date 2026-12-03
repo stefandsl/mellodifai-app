@@ -115,15 +115,32 @@ export async function inspectAudio(
   if (seconds !== null) return { seconds };
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (!bytes.length) return null;
-  try {
-    const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-    for (let i = 0; i < text.length; i++) {
-      if (text.charCodeAt(i) < 32 && !/\s/u.test(text.charAt(i)))
-        return { seconds: null };
-    }
+  if (
+    (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) ||
+    (bytes.length >= 5 &&
+      "%PDF-" === String.fromCharCode(...bytes.subarray(0, 5))) ||
+    (bytes[0] === 0xff && bytes[1] === 0xfe) ||
+    (bytes[0] === 0xfe && bytes[1] === 0xff)
+  )
     return null;
-  } catch {
-    /* Binary data with an unknown codec. */
+  // A control byte distinguishes unknown binary formats from single-byte text.
+  // MPEG audio (including short ADTS headers) can contain only high bytes.
+  if (bytes[0] === 0xff && ((bytes[1] ?? 0) & 0xe0) === 0xe0)
+    return { seconds: null };
+  if (
+    bytes.length >= 4 &&
+    bytes.length % 2 === 0 &&
+    (bytes[0] === 0 || bytes[1] === 0)
+  ) {
+    const high = bytes[0] === 0 ? 0 : 1;
+    if (
+      bytes.every((byte, i) =>
+        i % 2 === high ? byte === 0 : byte >= 32 || [9, 10, 13].includes(byte),
+      )
+    )
+      return null;
   }
-  return { seconds: null };
+  return bytes.some((byte) => byte < 32 && ![9, 10, 12, 13].includes(byte))
+    ? { seconds: null }
+    : null;
 }

@@ -184,6 +184,11 @@ export async function runOp<I, O>(
       process.env.MDF_CUSTOM_ENGINE !== "1"
         ? { desktop_take_defaults: defaultVisualizerParams() }
         : {}),
+      ...(def.name === "lyrics_approve" &&
+      isDesktopApp() &&
+      process.env.MDF_CUSTOM_ENGINE !== "1"
+        ? { desktop_lyrics_approval: true }
+        : {}),
       request_hash: requestHash(def.name, parsed.data),
     };
     const args = def.args(parsed.data);

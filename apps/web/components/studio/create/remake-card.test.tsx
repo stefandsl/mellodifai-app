@@ -96,13 +96,15 @@ function remake(patch: Record<string, unknown> = {}, job: unknown = null) {
   };
 }
 
-function card(openrouter = true) {
+function card(openrouter = true, desktop = false, missingMedia: string[] = []) {
   return render(
     <LocaleProvider value="it">
       <WorkerStateProvider
         value={{
           ...NO_WORKER,
           isAdmin: true,
+          isDesktop: desktop,
+          missingMedia,
           providerKeys: { kie: true, openrouter },
         }}
       >
@@ -319,7 +321,25 @@ it("keeps analysis disabled for a valid link without an OpenRouter key", async (
   const input = await screen.findByPlaceholderText(
     "Incolla il link di un video",
   );
-  await userEvent.type(input, "https://youtu.be/49rDdMbXd_w");
+  await userEvent.type(input, "https://youtu.be/49rDdMbXd_w{Enter}");
+  expect(mock.start).not.toHaveBeenCalled();
   expect(screen.getByRole("button", { name: "Analizza" })).toBeDisabled();
   expect(screen.getByText(/chiave OpenRouter/)).toBeVisible();
 });
+
+it.each([
+  [true, [], "LaBSE"],
+  [false, ["yt-dlp"], "yt-dlp"],
+] as const)(
+  "blocks remake click and Enter for missing capability %s %j",
+  async (desktop, tools, reason) => {
+    card(true, desktop, [...tools]);
+    const link = await screen.findByPlaceholderText(
+      "Incolla il link di un video",
+    );
+    await userEvent.type(link, "https://youtu.be/49rDdMbXd_w{Enter}");
+    expect(screen.getByText(new RegExp(reason))).toBeVisible();
+    expect(screen.getByRole("button", { name: "Analizza" })).toBeDisabled();
+    expect(mock.start).not.toHaveBeenCalled();
+  },
+);

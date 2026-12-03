@@ -443,7 +443,6 @@ function desktopPreparationBytes(): number {
   try {
     nativeTools();
     requireArtifact("go");
-    requireArtifact("ffmpeg");
     return budget.mediaPreparationKiB * 1024;
   } catch {
     return budget.preparationKiB * 1024;

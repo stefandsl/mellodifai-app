@@ -2,7 +2,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Env } from "./env.js";
 import { ingest, parseShowinfo, parseVideoId, pickCaptions } from "./ingest.js";
 import type { Run } from "./run.js";
@@ -182,4 +182,36 @@ describe("ingest", () => {
       }),
     ).rejects.toThrow(/not a YouTube/u);
   });
+});
+
+it("refuses Whisper before the child starts when the final transcription check fails", async () => {
+  const outRoot = mkdtempSync(join(tmpdir(), "remake-ingest-"));
+  const { runner, calls } = fakeRunner({ captions: false });
+  await expect(
+    ingest("abc123def45", {
+      outRoot,
+      env: ENV,
+      run: runner,
+      beforeTranscription: () => {
+        throw new Error("tools unavailable");
+      },
+    }),
+  ).rejects.toThrow("tools unavailable");
+  expect(calls.some((c) => c.command === "python")).toBe(false);
+});
+
+it("gives every yt-dlp call the installed ffmpeg location", async () => {
+  const outRoot = mkdtempSync(join(tmpdir(), "remake-ingest-"));
+  const ffmpeg = join(outRoot, "media tools", "ffmpeg.exe");
+  const { runner, calls } = fakeRunner({ captions: true });
+  vi.stubEnv("MDF_FFMPEG", ffmpeg);
+  try {
+    await ingest("abc123def45", { outRoot, env: ENV, run: runner });
+    const downloads = calls.filter((c) => c.command === "yt-dlp");
+    expect(downloads.length).toBeGreaterThan(0);
+    for (const { args } of downloads)
+      expect(args.slice(2, 4)).toEqual(["--ffmpeg-location", ffmpeg]);
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });

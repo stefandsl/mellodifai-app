@@ -982,7 +982,7 @@ it("publishes a completed landscape visualizer only after master approval", asyn
     .insert({ owner_id: owner, version_id: version, kind: "master" })
     .select("id")
     .single();
-  expect(master.error).toBeNull();
+  if (master.error) throw master.error;
   const visualizer = await service
     .from("renders")
     .insert({
@@ -996,7 +996,7 @@ it("publishes a completed landscape visualizer only after master approval", asyn
     })
     .select("id")
     .single();
-  expect(visualizer.error).toBeNull();
+  if (visualizer.error) throw visualizer.error;
   const input = {
     p_render: visualizer.data.id,
     p_metadata: { title: "Branded video" },
@@ -1023,7 +1023,7 @@ it("publishes a completed landscape visualizer only after master approval", asyn
     })
     .select("id")
     .single();
-  expect(portrait.error).toBeNull();
+  if (portrait.error) throw portrait.error;
   expect(
     (
       await opsRpc(client, "enqueue_publish", {
@@ -1125,7 +1125,7 @@ it("publishes a completed landscape visualizer only after master approval", asyn
     })
     .select("id")
     .single();
-  expect(next.error).toBeNull();
+  if (next.error) throw next.error;
   expect(
     (
       await opsRpc(client, "enqueue_publish", {

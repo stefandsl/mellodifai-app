@@ -132,15 +132,17 @@ it.each([
     "later",
   ],
   ["kie_insufficient_credits", "credits."],
+  ["kie_rate_limited", "later"],
   ["node exited 2", "processing"],
 ])("explains the subprocess failure %s", (error, expected) => {
   expect(formatJobError(error, "en")).toContain(expected);
 });
 
-it("removes complete paths containing spaces", () => {
-  expect(
-    stripFilePaths(
-      String.raw`Cannot read C:\Users\Mario Rossi\x.wav during render`,
-    ),
-  ).toBe("Cannot read during render");
+it.each([
+  String.raw`C:\Users\Mario Rossi\x.wav`,
+  String.raw`C:\Users\Mario Rossi\take one.wav`,
+])("removes complete paths containing spaces: %s", (path) => {
+  expect(stripFilePaths(`Cannot read ${path} during render`)).toBe(
+    "Cannot read",
+  );
 });

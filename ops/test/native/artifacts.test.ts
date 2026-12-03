@@ -294,3 +294,36 @@ it("refuses an entry quarantined after successful verification", async () => {
     "verified bytes",
   );
 });
+
+it("preserves ENOSPC for the volume-specific preparation message", async () => {
+  const full = Object.assign(new Error("disk full"), { code: "ENOSPC" });
+  await expect(
+    obtainArchive(expected, fixture(), {
+      fetchImpl: vi.fn().mockRejectedValue(full),
+    }),
+  ).rejects.toBe(full);
+});
+it("requires auxiliary media files before completing installation", async () => {
+  const manifest = structuredClone(installManifest);
+  manifest.artifacts.tool!.downloads["win32-x64"]!.required = ["ffprobe.exe"];
+  await expect(
+    installArtifact("tool", {
+      manifest,
+      cache: fixture(),
+      platform: "win32-x64",
+      fetchImpl: vi.fn().mockResolvedValue(new Response(new Uint8Array(bytes))),
+    }),
+  ).rejects.toThrow("incomplete after install");
+});
+
+it("rejects an error response even if the body contains the pinned bytes", async () => {
+  await expect(
+    obtainArchive(expected, fixture(), {
+      fetchImpl: vi
+        .fn()
+        .mockResolvedValue(
+          new Response(new Uint8Array(bytes), { status: 404 }),
+        ),
+    }),
+  ).rejects.toThrow("Download failed");
+});

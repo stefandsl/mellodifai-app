@@ -560,3 +560,19 @@ it.each(["mp3", "pcm_s16le"])(
     );
   },
 );
+
+it("rejects a source stream with unknown duration", async () => {
+  const { ctx } = await setup({}, 0, true, "mp3");
+  await expect(
+    inspectSource(ctx, { mode: "cover", upload: UPLOAD }),
+  ).rejects.toThrow(SOURCE_TEXT.invalid);
+});
+it("preserves the missing audio probe diagnostic while inspecting stored bytes", async () => {
+  const { ctx } = await setup();
+  vi.spyOn(ctx.engine, "withWorkspace").mockImplementation(() => {
+    throw new Error("missing_media_tool:ffprobe");
+  });
+  await expect(
+    inspectSource(ctx, { mode: "cover", upload: UPLOAD }),
+  ).rejects.toThrow("missing_media_tool:ffprobe");
+});

@@ -360,6 +360,16 @@ it.each([
     "balance 5 credits < 12 needed for one call: top up at kie.ai first",
     true,
   ],
+  [
+    1,
+    'Error: HTTP 429 /api/v1/chat/credit: {"code":429,"msg":"Too many requests"}',
+    true,
+  ],
+  [
+    1,
+    'Error: HTTP 200 /api/v1/jobs/createTask: {"code":429,"msg":"Too many requests"}',
+    true,
+  ],
   [1, "Error: HTTP 503 /api/v1/chat/credit: unavailable", true],
   [1, "Error: HTTP 500 /api/v1/jobs/createTask: internal error", false],
   [1, "Error: HTTP 502 /api/v1/jobs/createTask: bad gateway", false],
@@ -396,11 +406,13 @@ it.each([
     output.submitCode = code;
     output.submitError = stderr;
     await expect(stages.generate_song?.(ctx)).rejects.toThrow(
-      code === 4
+      code === 4 || (notCharged && stderr.includes('"code":402'))
         ? "kie_insufficient_credits"
-        : notCharged
-          ? "not charged"
-          : "unknown",
+        : stderr.includes("429")
+          ? "kie_rate_limited"
+          : notCharged
+            ? "not charged"
+            : "unknown",
     );
     expect(ctx.version.kie_submit_state).toBe(notCharged ? null : "submitting");
     if (notCharged)
@@ -3205,6 +3217,7 @@ it.each(["draft_lyrics", "generate_song"] as const)(
     ctx.job.stage = stage;
     ctx.version.status = stage === "draft_lyrics" ? "drafting" : "song_queued";
     db.jobs.push(ctx.job);
+    const previousAttempts = ctx.job.attempts ?? 0;
     const generate = vi.fn(async () => ({}));
     const worker = workerWithTestStages({
       db,
@@ -3220,6 +3233,7 @@ it.each(["draft_lyrics", "generate_song"] as const)(
     expect(generate).not.toHaveBeenCalled();
     expect(db.jobs[0]?.error).toContain("desktop_feature:timing");
     expect(db.jobs[0]?.status).toBe("queued");
+    expect(db.jobs[0]?.attempts).toBe(previousAttempts);
     expect(ctx.version.status).not.toBe("failed");
     ctx.project.song_settings = { video: "off" };
     ctx.job.not_before = null;

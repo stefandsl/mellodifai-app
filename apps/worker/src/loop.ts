@@ -52,7 +52,7 @@ export type StageResult = {
     stage: Stage;
     idempotencyKey: string;
   }[];
-  retryLater?: { reason: string; notBefore: string };
+  retryLater?: { reason: string; notBefore: string; restoreAttempts?: number };
 };
 export type StageHandler = (context: StageContext) => Promise<StageResult>;
 export type StageRegistry = Partial<Record<Stage, StageHandler>>;
@@ -348,12 +348,19 @@ export class WorkerLoop {
           resolveSongVideo(
             (project.song_settings as { video?: string } | null)?.video,
           ) === "lyric";
-        const stage =
-          lyric && ["generate_song", "draft_lyrics"].includes(job.stage)
-            ? "timing"
-            : job.stage;
-        const reason = desktopFeatureReason(stage, "it");
-        if (reason) throw new Error("desktop_feature:" + stage);
+        if (lyric && ["generate_song", "draft_lyrics"].includes(job.stage)) {
+          return {
+            retryLater: {
+              // Saving a supported output wakes the job immediately. A bounded delay
+              // also covers a save racing this claim or a changed desktop engine.
+              notBefore: new Date(Date.now() + 60000).toISOString(),
+              restoreAttempts: Math.max(0, (job.attempts ?? 1) - 1),
+              reason: "desktop_feature:timing",
+            },
+          };
+        }
+        if (desktopFeatureReason(job.stage, "it"))
+          throw new Error("desktop_feature:" + job.stage);
       }
       const handler = (
         useFakes(job) ? this.options.fakeStages : this.options.stages
@@ -423,6 +430,7 @@ export class WorkerLoop {
           workerId,
           result.retryLater.notBefore,
           result.retryLater.reason,
+          result.retryLater.restoreAttempts,
         );
         return;
       }

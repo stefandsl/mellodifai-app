@@ -282,7 +282,7 @@ it("publication and quota reservations are serialized for the same render", asyn
     .insert({ owner_id: owner, topic: `${prefix}-reservation` })
     .select("id")
     .single();
-  expect(project.error).toBeNull();
+  if (project.error) throw project.error;
   const fresh = await service
     .from("versions")
     .insert({
@@ -293,7 +293,7 @@ it("publication and quota reservations are serialized for the same render", asyn
     })
     .select("id")
     .single();
-  expect(fresh.error).toBeNull();
+  if (fresh.error) throw fresh.error;
   const r = await service
     .from("renders")
     .insert({

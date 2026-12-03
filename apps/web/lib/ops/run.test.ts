@@ -674,3 +674,27 @@ it("translates a desktop feature refusal in the session action", async () => {
     error: expect.stringContaining("Questa funzione richiede"),
   });
 });
+
+it.each([
+  ["stems_request", "stems"],
+  ["lyric_alignment_request", "align_lyrics"],
+  ["remake_start", "remake_ingest"],
+  ["remake_retry", "remake_ingest"],
+  ["video_make", "timing"],
+  ["video_rerender", "render_master"],
+  ["admin_project_create", "timing"],
+])("guards bundled desktop dispatch of %s", async (name, stage) => {
+  vi.stubEnv("MDF_DESKTOP", "1");
+  try {
+    const { runOp } = await import("./run");
+    expect(
+      await runOp({ ...def, name }, keyedCtx, { value: "v" }),
+    ).toMatchObject({
+      ok: false,
+      details: { reason: "desktop_feature", stage },
+    });
+    expect(mocks.callOps).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});

@@ -108,6 +108,20 @@ function ApproveDialog({
     });
   const approve = () =>
     start(async () => {
+      if (
+        videoOn &&
+        lyricUnavailable &&
+        resolveSongVideo(clip.settings.video) === "lyric"
+      ) {
+        const saved = await setSongVideo({
+          versionId: clip.id,
+          video: "visualizer",
+        });
+        if (!saved.ok) {
+          toast.error(saved.error);
+          return;
+        }
+      }
       const result = await approveLyrics({
         versionId: clip.id,
         pack: clip.pack,

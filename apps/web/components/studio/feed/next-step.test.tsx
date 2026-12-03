@@ -419,3 +419,29 @@ it("saves a supported output before approving a legacy desktop song", async () =
   });
   expect(mock.approve).toHaveBeenCalledOnce();
 });
+
+it("explains the unavailable lyric video action for a desktop audio-ready song", () => {
+  render(
+    withWorker(<NextStep clip={clip({ status: "audio_ready" })} />, {
+      isDesktop: true,
+    }),
+  );
+  expect(screen.getByRole("status")).toHaveTextContent("workspace_pipeline.sh");
+  expect(screen.queryByRole("button")).toBeNull();
+});
+
+it("switches video back on as a visualizer on the bundled desktop", async () => {
+  render(
+    withWorker(<NextStep clip={clip({ settings: { video: "off" } })} />, {
+      isDesktop: true,
+    }),
+  );
+  await userEvent.click(screen.getByRole("button", { name: "Approva e crea" }));
+  await userEvent.click(
+    screen.getByRole("switch", { name: "Crea anche il video" }),
+  );
+  expect(mock.video).toHaveBeenLastCalledWith({
+    versionId: "v1",
+    video: "visualizer",
+  });
+});

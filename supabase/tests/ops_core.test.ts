@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import postgres, { type TransactionSql } from "postgres";
 import { afterAll, expect, it } from "vitest";
 import { callOps, opsSql } from "../../apps/web/lib/db/ops-client";
@@ -81,7 +81,12 @@ it("health as mdf_web writes and reads back the heartbeat", async () => {
       ok: true,
       data: { db: "ok", ops: "ok" },
     });
-    expect(row.result.data.schema).toMatch(/^202611/);
+    const newest = readdirSync(new URL("../migrations/", import.meta.url))
+      .filter((name) => /^\d+_.*\.sql$/u.test(name))
+      .sort()
+      .at(-1);
+    expect(newest).toBeDefined();
+    expect(row.result.data.schema).toBe(newest?.split("_")[0]);
     await tx`reset role`;
     const [heartbeat] = await tx`select at from public.ops_health`;
     expect(heartbeat.at.toISOString()).toBe(

@@ -86,6 +86,17 @@
 25. Stall a Python capability check and exercise concurrent calls, time limits, cached success and retry after failure. Verify Bash resolution with an empty PATH.
 26. Read the preparation message during media-only repair as well as first installation.
 
+27. Compare the database health version with the newest migration in the checkout. Record the seed and elapsed time for an intermittent CI failure.
+28. Follow a legacy lyric song through approval, deferred generation, video repair and same-stage retry, including an already failed version.
+29. Disable each media guard independently at its real caller, including keyboard submission, layout propagation and localized failure notifications.
+30. Exercise renderer failures containing missing-file and missing-module diagnostics.
+31. Exercise the shipped Kie balance and throttling messages through submission, settlement and the localized reader.
+32. Check that a Windows account name containing spaces is fully removed from unexpected errors.
+33. Read the bundled take-scoring notice in each supported interface language.
+34. Reject renamed documents, images and legacy encoded text while admitting unfamiliar binary audio to the server probe.
+35. Remove a required tool after ledger authorization and verify zero settlement, cleared submission markers and safe retry.
+36. Exercise media-only repair below the full preparation budget with ffmpeg absent.
+
 ## Windows runner
 
 1. Exercise the effective Playwright server configurations for CI and verify each forwards stdout and stderr during startup, including the rollback site server.

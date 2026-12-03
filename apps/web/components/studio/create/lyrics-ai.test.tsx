@@ -183,3 +183,18 @@ it("disables AI writing before a song is created when OpenRouter is missing", ()
   expect(screen.getByRole("status")).toHaveTextContent("OpenRouter");
   expect(mock.request).not.toHaveBeenCalled();
 });
+
+it("closes access to an open writing brief if the worker loses its key", async () => {
+  const editor = (openrouter: boolean) => (
+    <WorkerStateProvider
+      value={{ ...NO_WORKER, providerKeys: { kie: true, openrouter } }}
+    >
+      <LyricsAi caret={null} onBusy={() => {}} />
+    </WorkerStateProvider>
+  );
+  const view = render(editor(true));
+  await userEvent.click(screen.getByRole("button", { name: "Scrivi con AI" }));
+  expect(screen.getByLabelText("Di cosa parla la canzone?")).toBeVisible();
+  view.rerender(editor(false));
+  expect(screen.queryByLabelText("Di cosa parla la canzone?")).toBeNull();
+});

@@ -253,9 +253,12 @@ it.each([false, true])(
   },
 );
 
-it.each(["draft_lyrics", "generate_song"])(
+it.each([
+  ["draft_lyrics", "Usa Visualizer e riprova", "visualizer"],
+  ["generate_song", "Riprova con solo audio", "off"],
+])(
   "repairs a failed desktop %s before retrying the same stage",
-  async (stage) => {
+  async (stage, button, video) => {
     render(
       <WorkerStateProvider value={{ ...NO_WORKER, isDesktop: true }}>
         <ProjectWorkspace
@@ -274,9 +277,7 @@ it.each(["draft_lyrics", "generate_song"])(
         />
       </WorkerStateProvider>,
     );
-    fireEvent.click(
-      screen.getByRole("button", { name: "Usa Visualizer e riprova" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: button }));
     await waitFor(() =>
       expect(actions.retryStage).toHaveBeenCalledWith({
         versionId: "version",
@@ -285,7 +286,7 @@ it.each(["draft_lyrics", "generate_song"])(
     );
     expect(actions.setSongVideo).toHaveBeenCalledWith({
       versionId: "version",
-      video: "visualizer",
+      video,
     });
     expect(actions.setSongVideo.mock.invocationCallOrder[0]).toBeLessThan(
       actions.retryStage.mock.invocationCallOrder[0]!,

@@ -17,6 +17,8 @@ const paidProviders: Record<string, string> = {
 };
 export const PAID_SECRET_NAMES = Object.keys(paidProviders);
 
+export class EnginePreflightError extends Error {}
+
 export class EngineAuthorizationError extends Error {}
 
 type Child = {
@@ -222,7 +224,16 @@ export class Engine {
     ])
       await rm(file, { force: true });
     signal?.throwIfAborted();
-    if (paidChild) await preflightPaidJob();
+    if (paidChild) {
+      try {
+        await preflightPaidJob();
+      } catch (cause) {
+        throw new EnginePreflightError(
+          cause instanceof Error ? cause.message : String(cause),
+          { cause },
+        );
+      }
+    }
     const child = (this.dependencies.spawn ?? spawnTool)(command, staged, {
       shell: false,
       windowsHide: true,

@@ -82,7 +82,9 @@ export async function scoreTakes(
       process.env.MDF_CUSTOM_ENGINE !== "1"
     ) {
       await context.log(
-        "Valutazione non disponibile: manca score_takes.py. Take scoring unavailable: score_takes.py is missing.",
+        language(context) === "it"
+          ? "Valutazione non disponibile: manca score_takes.py."
+          : "Take scoring unavailable: score_takes.py is missing.",
       );
       return;
     }
