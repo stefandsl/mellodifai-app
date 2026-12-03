@@ -55,138 +55,153 @@ test("native document navigation during a project timeline refresh", async ({
   }
 });
 
-test("client navigation during a pending project timeline refresh runs the queued refresh once", async ({
-  page,
-}) => {
-  const db = serviceClient();
-  const owner = await getAdminId();
-  const project = await db
-    .from("projects")
-    .insert({ owner_id: owner, topic: "ClientNavRefresh" })
-    .select("id")
-    .single()
-    .throwOnError();
-  const path = `/projects/${project.data.id}`;
-  try {
-    const version = await db
-      .from("versions")
-      .insert({
-        owner_id: owner,
-        project_id: project.data.id,
-        lang: "it",
-        status: "drafting",
-      })
+for (const recovery of ["client navigation", "timeout"] as const) {
+  test(`${recovery} during a pending project timeline refresh runs the queued refresh once`, async ({
+    page,
+  }) => {
+    const db = serviceClient();
+    const owner = await getAdminId();
+    const project = await db
+      .from("projects")
+      .insert({ owner_id: owner, topic: "ClientNavRefresh" })
       .select("id")
       .single()
       .throwOnError();
-    const job = await db
-      .from("jobs")
-      .insert({
-        owner_id: owner,
-        version_id: version.data.id,
-        stage: "draft_lyrics",
-        status: "queued",
-        idempotency_key: `r1-client-nav:${version.data.id}`,
-      })
-      .select("id")
-      .single()
-      .throwOnError();
+    const path = `/projects/${project.data.id}`;
+    try {
+      const version = await db
+        .from("versions")
+        .insert({
+          owner_id: owner,
+          project_id: project.data.id,
+          lang: "it",
+          status: "drafting",
+        })
+        .select("id")
+        .single()
+        .throwOnError();
+      const job = await db
+        .from("jobs")
+        .insert({
+          owner_id: owner,
+          version_id: version.data.id,
+          stage: "draft_lyrics",
+          status: "queued",
+          idempotency_key: `r1-client-nav:${version.data.id}`,
+        })
+        .select("id")
+        .single()
+        .throwOnError();
 
-    await signIn(page);
-    await page.goto(path);
+      await signIn(page);
+      await page.goto(path);
 
-    const firstRefreshSeen = Promise.withResolvers<void>();
-    const releaseFirstRefresh = Promise.withResolvers<void>();
-    const secondStatusPolled = Promise.withResolvers<void>();
-    const libraryRefreshSeen = Promise.withResolvers<void>();
-    let projectActionCount = 0;
-    let libraryActionCount = 0;
+      const firstRefreshSeen = Promise.withResolvers<void>();
+      const releaseFirstRefresh = Promise.withResolvers<void>();
+      const secondStatusPolled = Promise.withResolvers<void>();
+      const libraryRefreshSeen = Promise.withResolvers<void>();
+      let projectActionCount = 0;
+      let libraryActionCount = 0;
 
-    page.on("response", async (res) => {
-      if (
-        res.request().method() === "GET" &&
-        res.url().includes("/rest/v1/versions") &&
-        res.url().includes(version.data.id)
-      ) {
-        const text = await res.text().catch(() => "");
-        if (text.includes('"lyrics_review"')) secondStatusPolled.resolve();
-      }
-    });
+      page.on("response", async (res) => {
+        if (
+          res.request().method() === "GET" &&
+          res.url().includes("/rest/v1/versions") &&
+          res.url().includes(version.data.id)
+        ) {
+          const text = await res.text().catch(() => "");
+          if (text.includes('"lyrics_review"')) secondStatusPolled.resolve();
+        }
+      });
 
-    await page.route(
-      (url) => url.pathname === path,
-      async (route) => {
-        if (!route.request().headers()["next-action"]) return route.continue();
-        projectActionCount += 1;
-        if (projectActionCount === 1) {
-          firstRefreshSeen.resolve();
-          await releaseFirstRefresh.promise;
-          await route.abort("aborted").catch(() => {});
+      await page.route(
+        (url) => url.pathname === path,
+        async (route) => {
+          if (!route.request().headers()["next-action"])
+            return route.continue();
+          projectActionCount += 1;
+          if (projectActionCount === 1) {
+            firstRefreshSeen.resolve();
+            await releaseFirstRefresh.promise;
+            await route.abort("aborted").catch(() => {});
+            return;
+          }
+          await route.continue().catch(() => {});
+        },
+      );
+
+      await page.route(
+        (url) => url.pathname === "/library",
+        async (route) => {
+          if (route.request().headers()["next-action"]) {
+            libraryActionCount += 1;
+            libraryRefreshSeen.resolve();
+          }
+          await route.continue().catch(() => {});
+        },
+      );
+
+      try {
+        // First status transition starts a background refresh Server Action (held in flight).
+        await db
+          .from("versions")
+          .update({ status: "song_queued" })
+          .eq("id", version.data.id)
+          .throwOnError();
+        await firstRefreshSeen.promise;
+
+        // Second transition queues one pending refresh behind the held action and finishes the job.
+        await db
+          .from("jobs")
+          .update({ status: "done" })
+          .eq("id", job.data.id)
+          .throwOnError();
+        await db
+          .from("versions")
+          .update({
+            status: "lyrics_review",
+            lyric_pack: {
+              title: "ClientNavRefresh",
+              lyrics: "Una riga di prova",
+              style: "Pop",
+            },
+          })
+          .eq("id", version.data.id)
+          .throwOnError();
+        await secondStatusPolled.promise;
+        expect(projectActionCount).toBe(1);
+
+        if (recovery === "timeout") {
+          // Keep the first route held. Only cancellation by the app can advance
+          // the router on this page and send the pending action to the server.
+          await expect.poll(() => projectActionCount).toBe(2);
+          await expect(page).toHaveURL(new RegExp(`${path}$`, "u"));
           return;
         }
-        await route.continue().catch(() => {});
-      },
-    );
 
-    await page.route(
-      (url) => url.pathname === "/library",
-      async (route) => {
-        if (route.request().headers()["next-action"]) {
-          libraryActionCount += 1;
-          libraryRefreshSeen.resolve();
-        }
-        await route.continue().catch(() => {});
-      },
-    );
+        // Client navigation lands on /library; RefreshNavigationGuard frees the slot and runs pending once.
+        await page.getByRole("link", { name: "Libreria", exact: true }).click();
+        await expect(page).toHaveURL(/\/library$/u);
 
-    try {
-      // First status transition starts a background refresh Server Action (held in flight).
-      await db
-        .from("versions")
-        .update({ status: "song_queued" })
-        .eq("id", version.data.id)
-        .throwOnError();
-      await firstRefreshSeen.promise;
-
-      // Second transition queues one pending refresh behind the held action and finishes the job.
-      await db
-        .from("jobs")
-        .update({ status: "done" })
-        .eq("id", job.data.id)
-        .throwOnError();
-      await db
-        .from("versions")
-        .update({
-          status: "lyrics_review",
-          lyric_pack: {
-            title: "ClientNavRefresh",
-            lyrics: "Una riga di prova",
-            style: "Pop",
-          },
-        })
-        .eq("id", version.data.id)
-        .throwOnError();
-      await secondStatusPolled.promise;
-      expect(projectActionCount).toBe(1);
-
-      // Client navigation lands on /library; RefreshNavigationGuard frees the slot and runs pending once.
-      await page.getByRole("link", { name: "Libreria", exact: true }).click();
-      await expect(page).toHaveURL(/\/library$/u);
-
-      releaseFirstRefresh.resolve();
-      await libraryRefreshSeen.promise;
-      expect(libraryActionCount).toBe(1);
-      await expect(page).toHaveURL(/\/library$/u);
-      await expect(
-        page.getByRole("heading", { name: "Libreria", exact: true }),
-      ).toBeVisible();
+        releaseFirstRefresh.resolve();
+        await libraryRefreshSeen.promise;
+        expect(libraryActionCount).toBe(1);
+        await expect(page).toHaveURL(/\/library$/u);
+        await expect(
+          page.getByRole("heading", { name: "Libreria", exact: true }),
+        ).toBeVisible();
+      } finally {
+        releaseFirstRefresh.resolve();
+      }
     } finally {
-      releaseFirstRefresh.resolve();
+      await db
+        .from("projects")
+        .delete()
+        .eq("id", project.data.id)
+        .throwOnError();
     }
-  } finally {
-    await db.from("projects").delete().eq("id", project.data.id).throwOnError();
-  }
-});
+  });
+}
 
 async function clickDuringRefresh(
   page: Page,

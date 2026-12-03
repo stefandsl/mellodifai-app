@@ -752,7 +752,9 @@ describe("Video Studio", () => {
         .getState()
         .sync([{ ...clip, visualizers: [doneVideo] } as Clip]);
     });
-    expect(useVideoStudio.getState().settled["job-1"]).toBeUndefined();
+    expect(useVideoStudio.getState().settled["job-1"]).toEqual({
+      requestedAt: doneVideo.requestedAt,
+    });
 
     // Another tab or agent re-requests the same job row (reusing jobId).
     const requeued: VisualizerVideo = {
@@ -991,6 +993,63 @@ describe("Video Studio", () => {
       within(dialog).getByRole("button", { name: /In coda/u }),
     ).toBeDisabled();
   });
+
+  it.each([
+    ["same instant", "2026-12-02T11:00:00.123456+01:00"],
+    ["older terminal", "2026-12-02T10:00:00.123455Z"],
+    ["missing request time", null],
+  ])(
+    "keeps the queued snapshot suppressed after %s props leave known clips",
+    (_case, terminalTime) => {
+      const requestedAt = "2026-12-02T10:00:00.123456Z";
+      const queued: VisualizerVideo = {
+        aspect: "16:9",
+        renderId: "render",
+        jobId: "job",
+        status: "queued",
+        params: defaultVisualizerParams(),
+        url: null,
+        posterUrl: null,
+        downloadUrl: null,
+        error: null,
+        requestedAt,
+        startedAt: null,
+        queuePosition: 1,
+      };
+      studio({ ...clip, visualizers: [queued] });
+      act(() => useVideoStudio.getState().unwatch("job", { requestedAt }));
+      act(() =>
+        useKnownClips
+          .getState()
+          .sync([
+            {
+              ...clip,
+              visualizers: [
+                { ...queued, status: "done", requestedAt: terminalTime },
+              ],
+            },
+          ]),
+      );
+      act(() => useKnownClips.getState().drop([clip.id]));
+      expect(useVideoStudio.getState().watched).toEqual([]);
+
+      act(() =>
+        useKnownClips
+          .getState()
+          .sync([
+            {
+              ...clip,
+              visualizers: [
+                { ...queued, requestedAt: "2026-12-02T10:00:00.123457Z" },
+              ],
+            },
+          ]),
+      );
+      expect(useVideoStudio.getState().watched.map((w) => w.jobId)).toEqual([
+        "job",
+      ]);
+    },
+  );
 
   it("keeps the settled flag of a closed dialog across useDetailsClips cleanup when clips re-render", () => {
     const staleQueued: VisualizerVideo = {

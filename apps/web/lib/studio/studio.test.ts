@@ -432,15 +432,24 @@ describe("feed", () => {
     ]);
     // A query builder is awaitable at any point of its chain.
     const trashFilters: string[] = [];
+    let visualizerColumns: string[] = [];
     const query = (table: string) => {
+      let columns: string[] = [];
       const chain = Object.assign(
         Promise.resolve({ data: rows[table] ?? [] }),
         {
-          select: () => chain,
+          select: (fields: string) => {
+            columns = fields.split(",");
+            return chain;
+          },
           order: () => chain,
           limit: () => chain,
           in: () => chain,
-          eq: () => chain,
+          eq: (field: string, value: string) => {
+            if (table === "jobs" && field === "stage" && value === "visualizer")
+              visualizerColumns = columns;
+            return chain;
+          },
           is: (column: string) => {
             trashFilters.push(`is ${column}`);
             return chain;
@@ -474,6 +483,7 @@ describe("feed", () => {
       },
     };
     const [clip, imported] = await loadClips(supabase as never);
+    expect(visualizerColumns).toContain("created_at");
     // The feed asks for songs that are not in the trash.
     expect(trashFilters).toEqual(["is trashed_at"]);
     expect(clip).toMatchObject({

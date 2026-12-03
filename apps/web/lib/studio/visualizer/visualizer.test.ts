@@ -205,6 +205,7 @@ describe("visualizersOf", () => {
           status: "queued",
           error: null,
           started_at: null,
+          created_at: "2026-12-02T10:00:00.123456Z",
           render_id: "r2",
         },
       ],
@@ -216,12 +217,14 @@ describe("visualizersOf", () => {
     expect(list[0]).toMatchObject({
       status: "done",
       url: "/media/previews/o/p/it/visualizer-16x9.mp4",
+      requestedAt: null,
       posterUrl: "/media/previews/o/p/it/visualizer-16x9.jpg",
       downloadUrl: `/media/previews/o/p/it/visualizer-16x9.mp4?download=${encodeURIComponent("Astri lounge - visualizer 16x9.mp4")}`,
     });
     expect(list[0]?.params.preset).toBe("mirror");
     expect(list[1]).toMatchObject({
       status: "queued",
+      requestedAt: "2026-12-02T10:00:00.123456Z",
       queuePosition: 3,
       url: null,
     });
