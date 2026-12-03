@@ -4,12 +4,19 @@
 module.exports = function abortableActionLoader(source) {
   const args = "const { actionId, actionArgs } = action;";
   const post = "method: 'POST',";
-  if (source.split(args).length !== 2 || source.split(post).length !== 2) {
+  const fetchCall =
+    /res = await (?:fetch|\(0, _fetch\.fetch\))\(state\.canonicalUrl, \{/g;
+  if (
+    source.split(args).length !== 2 ||
+    source.split(post).length !== 2 ||
+    source.match(fetchCall)?.length !== 1
+  ) {
     throw new Error(
       "Next Server Action transport changed. Check abort handling before upgrading.",
     );
   }
   return source
+    .replace(fetchCall, "signal?.onStudioPostStart?.();\n        $&")
     .replace(
       args,
       `const { actionId } = action;
