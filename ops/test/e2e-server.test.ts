@@ -111,13 +111,12 @@ it("passes the restored pnpm store to the isolated dependency install", () => {
     );
     const store = join(temp, "provisioned", "cache", "pnpm");
     installE2EDependencies(temp, recorder, join(temp, "runner"), {
-      ...process.env,
       ARGV_PATH: argv,
       npm_config_store_dir: store,
     });
     const args: string[] = JSON.parse(readFileSync(argv, "utf8"));
-    expect(args).toContain("--store-dir");
-    expect(args[args.indexOf("--store-dir") + 1]).toBe(store);
+    expect(args.includes("--store-dir")).toBe(true);
+    expect(args[args.indexOf("--store-dir") + 1] === store).toBe(true);
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }

@@ -3,6 +3,7 @@ import { defineConfig, devices } from "@playwright/test";
 import { AUTH_ORIGINS } from "../../ops/lib/auth-origins";
 import { assertTestWebStack } from "../../ops/test-db-guard";
 import { localSupabaseUrl } from "./e2e/local-env";
+import { maskedServerEnvironment } from "./e2e/server-env";
 
 // Refuses the live stack before anything starts (e2e/local-env.ts). The app under test is its own
 // dev server on E2E_PORT (3210), never the owner's server on 3000, which talks to the live stack.
@@ -24,8 +25,7 @@ if (process.env.WORKER_FAKE !== "1")
 const runtime =
   process.env.RUNNER_TEMP || process.env.MELLODIFAI_ROOT || "E:/mellodifai";
 // The provisioned runtime directory already exists, including RUNNER_TEMP in CI.
-const serverEnv = {
-  ...process.env,
+const tempEnv = {
   TEMP: runtime,
   TMP: runtime,
   TMPDIR: runtime,
@@ -72,7 +72,8 @@ export default defineConfig({
       stderr: "pipe",
       reuseExistingServer: false,
       env: {
-        ...serverEnv,
+        ...maskedServerEnvironment("auth"),
+        ...tempEnv,
         HOST: "127.0.0.1",
         PORT: String(authPort),
         MDF_AUTH_ISSUER: AUTH_ORIGINS[stack].issuer,
@@ -87,7 +88,7 @@ export default defineConfig({
       stdout: process.env.CI === "true" ? "pipe" : "ignore",
       stderr: "pipe",
       reuseExistingServer: false,
-      env: serverEnv,
+      env: { ...maskedServerEnvironment("proxy"), ...tempEnv },
     },
     {
       command: `pnpm --workspace-root ops e2e-server.ts ${port}`,
@@ -97,7 +98,8 @@ export default defineConfig({
       stderr: "pipe",
       reuseExistingServer: false,
       env: {
-        ...serverEnv,
+        ...maskedServerEnvironment("web"),
+        ...tempEnv,
         NEXT_PUBLIC_SUPABASE_URL: supabaseUrl,
         NEXT_PUBLIC_SUPABASE_ANON_KEY: supabaseAnonKey,
         SUPABASE_INTERNAL_URL: supabaseUrl,

@@ -211,7 +211,7 @@ export async function reportStartupFailure(error: unknown, secrets?: Secrets) {
   );
 }
 
-async function main() {
+export async function main() {
   const missing = desktopMediaPreflight();
   if (missing.length) console.warn("missing_media_tool:" + missing.join(", "));
   const secrets = await loadSecrets();

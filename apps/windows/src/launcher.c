@@ -732,6 +732,22 @@ static void destroy_status_window(StatusWindow *st) {
   pump_messages();
 }
 
+// Called before the launcher opts into physical pixels. Edge accepts logical bounds.
+static BOOL CALLBACK write_work_area(HMONITOR monitor, HDC dc, LPRECT rect, LPARAM data) {
+  MONITORINFO info = { sizeof(info) };
+  (void)dc;
+  (void)rect;
+  if (!GetMonitorInfoW(monitor, &info)) return FALSE;
+  RECT r = info.rcWork;
+  char line[128];
+  int length = snprintf(line, sizeof(line), "%d %ld %ld %ld %ld\n",
+      (info.dwFlags & MONITORINFOF_PRIMARY) != 0, r.left, r.top,
+      r.right - r.left, r.bottom - r.top);
+  DWORD written = 0;
+  return length > 0 && WriteFile((HANDLE)data, line, (DWORD)length, &written, NULL)
+      && written == (DWORD)length;
+}
+
 int WINAPI wWinMain(
     HINSTANCE hInstance,
     HINSTANCE hPrevInstance,
@@ -746,6 +762,11 @@ int WINAPI wWinMain(
   LPWSTR *argv = CommandLineToArgvW(GetCommandLineW(), &argc);
   if (argv) {
     if (argc > 1) {
+      if (_wcsicmp(argv[1], L"work-areas") == 0) {
+        LocalFree(argv);
+        return EnumDisplayMonitors(NULL, NULL, write_work_area,
+            (LPARAM)GetStdHandle(STD_OUTPUT_HANDLE)) ? 0 : 1;
+      }
       if (_wcsicmp(argv[1], L"autostart") == 0) {
         silent = TRUE;
         cmd = CMD_OTHER;

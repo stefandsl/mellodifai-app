@@ -38,6 +38,38 @@ it("records a file picked on the PC as uploaded audio", async () => {
     }),
   );
 });
+it("keeps the source of a fetched Suno share link", async () => {
+  vi.mocked(importSong).mockClear();
+  const url = "https://suno.com/s/sample";
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      Response.json({
+        path: "uploads/shared.mp3",
+        title: "Shared song",
+        author: "Singer",
+        url,
+      }),
+    ),
+  );
+  vi.mocked(importSong).mockResolvedValueOnce({ ok: true, id: "song" });
+  open("it");
+  fireEvent.change(screen.getByLabelText("Link di condivisione di Suno"), {
+    target: { value: url },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Recupera" }));
+  await screen.findByDisplayValue("Shared song");
+  fireEvent.click(screen.getByRole("button", { name: "Importa la canzone" }));
+  await waitFor(() => expect(importSong).toHaveBeenCalled());
+  expect(vi.mocked(importSong).mock.lastCall?.[0]).toMatchObject({
+    source: {
+      kind: "suno",
+      url,
+      author: "Singer",
+    },
+  });
+});
+
 afterEach(() => {
   useImportDialog.getState().hide();
   vi.unstubAllGlobals();

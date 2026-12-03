@@ -29,6 +29,11 @@
 24. Inspect the final progress label as well as the uninstaller header.
 25. Measure first preparation from timestamped package, native, database, build and service startup markers.
 
+26. Reopen the real sign-in HTML in headed Edge after resizing, then move its saved rectangle to a disconnected display and reopen it again.
+27. Seed both tabbed-window placement and unrelated app placement before checking a fresh owner window.
+28. Remove display metrics at each launcher boundary and verify the resulting Edge arguments at the spawn call.
+29. Exercise the native display query and count display probes when the default browser handles sign-in.
+
 ## General
 
 1. Route every custom Enter action, including modified shortcuts and menu activation, through the shared IME helper and include its handler in the call-site tests.
@@ -135,7 +140,13 @@
 50. Advance the balance refresh clock with no Kie key and count refresh calls.
 51. Check native button disability and a real click with a valid song prompt and missing keys.
 
+52. Start the worker with and without a Kie key and count balance reads at startup and after ten minutes.
+53. Read the unavailable stems message and inspect the deferred lyric repair link's hover title for internal tool names.
+54. Measure the menu button width on the narrowest real localized card.
+55. Submit a fetched Suno share link and check the recorded source, author and URL.
+
 ## Windows runner
 
 1. Exercise the effective Playwright server configurations for CI and verify each forwards stdout and stderr during startup, including the rollback site server.
 2. Run the isolated install with distinct runner-temp and restored-store paths and verify which store pnpm actually receives.
+3. Probe each Playwright server child with an unrelated parent variable and assert only selected scalar fields or exit codes.

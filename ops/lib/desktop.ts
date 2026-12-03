@@ -598,26 +598,76 @@ export type WorkArea = {
   top: number;
 };
 
-function hasWindowPlacement(profile: string): boolean {
+function savedAppBounds(profile: string, url: string): WorkArea | undefined {
+  const page = new URL(url);
+  if (page.protocol !== "file:") return undefined;
   try {
-    const { browser } = JSON.parse(
+    let entry = JSON.parse(
       readFileSync(join(profile, "Default", "Preferences"), "utf8"),
-    );
-    return [
-      browser?.window_placement,
-      ...Object.values(browser?.app_window_placement ?? {}),
-    ].some(
-      (bounds) =>
-        bounds &&
-        [bounds.left, bounds.top, bounds.right, bounds.bottom].every(
-          Number.isFinite,
-        ) &&
-        bounds.right > bounds.left &&
-        bounds.bottom > bounds.top,
-    );
+    ).browser?.app_window_placement;
+    // Chromium treats each dot in the app name as a preference dictionary separator.
+    for (const part of (page.host + "_" + page.pathname).split(".")) {
+      if (!entry || !Object.hasOwn(entry, part)) return undefined;
+      entry = entry[part];
+    }
+    const { left, top, right, bottom } = entry;
+    if (
+      [left, top, right, bottom].every(Number.isSafeInteger) &&
+      right > left &&
+      bottom > top
+    )
+      return { left, top, width: right - left, height: bottom - top };
   } catch {
-    return false;
+    // A new or unreadable profile uses the default size.
   }
+  return undefined;
+}
+
+function launchBounds(
+  profile: string,
+  url: string,
+  areas: readonly WorkArea[],
+) {
+  const primary = areas[0];
+  if (!primary) return [];
+  const saved = savedAppBounds(profile, url);
+  // Pick the display containing the largest part of the window, or the primary
+  // display when its old monitor has been disconnected.
+  let area = primary;
+  let largest = 0;
+  if (saved) {
+    for (const candidate of areas) {
+      const overlap =
+        Math.max(
+          0,
+          Math.min(candidate.left + candidate.width, saved.left + saved.width) -
+            Math.max(candidate.left, saved.left),
+        ) *
+        Math.max(
+          0,
+          Math.min(candidate.top + candidate.height, saved.top + saved.height) -
+            Math.max(candidate.top, saved.top),
+        );
+      if (overlap > largest) {
+        area = candidate;
+        largest = overlap;
+      }
+    }
+  }
+  const width = Math.min(saved?.width ?? 1440, Math.floor(area.width));
+  const height = Math.min(saved?.height ?? 900, Math.floor(area.height));
+  const left = Math.max(
+    area.left,
+    Math.min(saved?.left ?? area.left, area.left + area.width - width),
+  );
+  const top = Math.max(
+    area.top,
+    Math.min(saved?.top ?? area.top, area.top + area.height - height),
+  );
+  return [
+    "--window-position=" + left + "," + top,
+    "--window-size=" + width + "," + height,
+  ];
 }
 
 /** Edge (part of Windows 11) as an app window: no tabs or address bar, its own profile
@@ -625,7 +675,7 @@ function hasWindowPlacement(profile: string): boolean {
 export function appWindowArgs(
   url: string,
   profile: string,
-  workArea?: WorkArea,
+  workAreas: readonly WorkArea[] = [],
 ): string[] {
   return [
     `--app=${url}`,
@@ -633,15 +683,7 @@ export function appWindowArgs(
     "--no-first-run",
     "--no-default-browser-check",
     "--disable-sync",
-    ...(workArea && !hasWindowPlacement(profile)
-      ? [
-          "--window-position=" + workArea.left + "," + workArea.top,
-          "--window-size=" +
-            Math.min(1440, Math.floor(workArea.width)) +
-            "," +
-            Math.min(900, Math.floor(workArea.height)),
-        ]
-      : []),
+    ...launchBounds(profile, url, workAreas),
     "--disable-features=Translate,msEdgeTranslate",
   ];
 }
@@ -747,7 +789,7 @@ export function signalLauncherReady(
 export async function launchDesktopSignIn(deps: {
   siteUrl: string;
   browserDir: string;
-  workArea?: WorkArea | undefined;
+  workAreas?: () => readonly WorkArea[] | Promise<readonly WorkArea[]>;
   signInPagePath: string;
   edgeExe: string | null;
   ownerExists: boolean;
@@ -782,12 +824,12 @@ export async function launchDesktopSignIn(deps: {
   }
 
   const mode = deps.edgeExe ? "edge" : "default";
-  const openTarget = (targetUrl: string) => {
+  const openTarget = async (targetUrl: string) => {
     if (deps.edgeExe) {
       deps.ensureBrowserDir(deps.browserDir);
       deps.spawnBrowser(
         deps.edgeExe,
-        appWindowArgs(targetUrl, deps.browserDir, deps.workArea),
+        appWindowArgs(targetUrl, deps.browserDir, await deps.workAreas?.()),
       );
     } else {
       deps.spawnBrowser("rundll32.exe", defaultBrowserArgs(targetUrl));
@@ -796,7 +838,7 @@ export async function launchDesktopSignIn(deps: {
 
   if (!link) {
     const reason = errorReason ?? "link-failed";
-    openTarget(desktopLoginErrorUrl(deps.siteUrl, reason));
+    await openTarget(desktopLoginErrorUrl(deps.siteUrl, reason));
     deps.onBrowserOpened?.();
     return { mode, signedIn: false, reason };
   }
@@ -808,7 +850,7 @@ export async function launchDesktopSignIn(deps: {
   });
   const html = signInPage(link, beacon?.url);
   await deps.writePrivateFile(deps.signInPagePath, html);
-  openTarget(pathToFileURL(deps.signInPagePath).href);
+  await openTarget(pathToFileURL(deps.signInPagePath).href);
   deps.onBrowserOpened?.();
   // Delete the private page immediately once the browser's beacon confirms it was read.
   // Never delete it on a timer before the browser finishes cold-starting: if there is no

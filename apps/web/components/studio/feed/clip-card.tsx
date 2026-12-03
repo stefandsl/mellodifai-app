@@ -533,7 +533,6 @@ export function StageLine({ clip }: { clip: Clip }) {
     return (
       <Link
         href={clip.href}
-        title={lyricReason}
         className="text-xs font-medium text-[var(--brand)] underline"
       >
         {lang === "it"

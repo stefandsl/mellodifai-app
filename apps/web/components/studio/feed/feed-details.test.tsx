@@ -425,11 +425,13 @@ it.each(["drafting", "song_queued"] as const)(
         <WorkspaceFeed clips={[song]} />
       </WorkerStateProvider>,
     );
-    expect(
-      screen.getByRole("link", {
-        name: /video con testo.*scegli.*audio.*Visualizer/i,
-      }),
-    ).toHaveAttribute("href", song.href);
+    const repair = screen.getByRole("link", {
+      name: /video con testo.*scegli.*audio.*Visualizer/i,
+    });
+    expect(repair).toHaveAttribute("href", song.href);
+    expect(repair.getAttribute("title") ?? "").not.toMatch(
+      /pipeline|\.sh|python/iu,
+    );
   },
 );
 
@@ -486,6 +488,9 @@ it("keeps the deferred repair link inside list cards at desktop window widths", 
           const link = target.getBoundingClientRect();
           return {
             height: card.height,
+            menuWidth: el
+              .querySelector('button[aria-label="Altre opzioni"]')!
+              .getBoundingClientRect().width,
             lines:
               link.height / parseFloat(getComputedStyle(target).lineHeight),
             actionClearance:
@@ -512,6 +517,7 @@ it("keeps the deferred repair link inside list cards at desktop window widths", 
           };
         }, width);
         console.info("deferred card geometry", windowWidth, width, measured);
+        expect.soft(measured.menuWidth).toBe(32);
         expect.soft(measured.bottom).toBeLessThanOrEqual(0);
         expect.soft(measured.right).toBeLessThanOrEqual(0);
         expect.soft(measured.obscured).toEqual([]);

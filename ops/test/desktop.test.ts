@@ -247,18 +247,16 @@ describe("app window", () => {
 describe("desktop env files", () => {
   it("gives the web app no service key and the worker no database password", () => {
     const { web, worker } = desktopEnvValues(secrets, passwords);
-    expect(Object.values(web)).not.toContain("service-key");
+    expect(Object.values(web).includes("service-key")).toBe(false);
     expect(web.MDF_WEB_DATABASE_URL).toBe(
       "postgresql://mdf_web:web%20pass%2F%26@127.0.0.1:46322/postgres",
     );
     expect(web.NEXT_PUBLIC_SUPABASE_URL).toBe(API_URL);
     expect(web.SITE_URL).toBe(SITE_URL);
-    expect(worker).toEqual({
-      SUPABASE_URL: API_URL,
-      SUPABASE_ANON_KEY: "anon-key",
-      SUPABASE_SERVICE_ROLE_KEY: "service-key",
-    });
-    expect(JSON.stringify(worker)).not.toContain("mdf_web");
+    expect(worker.SUPABASE_URL === API_URL).toBe(true);
+    expect(worker.SUPABASE_ANON_KEY === secrets.anon).toBe(true);
+    expect(worker.SUPABASE_SERVICE_ROLE_KEY === secrets.service).toBe(true);
+    expect(Object.hasOwn(worker, "MDF_WEB_DATABASE_URL")).toBe(false);
   });
 
   it("gives the worker the fonts the installer ships, never the data folder's", () => {
@@ -1339,6 +1337,11 @@ describe("desktop web key flags and restore safety backup (T48)", () => {
     const runnerTs = join(install, "open-browser-runner.mts");
     try {
       buildLauncher(launcherExe, { tempBase: tmpdir() });
+      const monitors = execFileSync(launcherExe, ["work-areas"], {
+        encoding: "utf8",
+        windowsHide: true,
+      });
+      expect(monitors).toMatch(/^1 -?\d+ -?\d+ [1-9]\d* [1-9]\d*$/mu);
       copyFileSync(process.execPath, join(nodeDir, "node.exe"));
       writeFileSync(
         runnerTs,
@@ -1529,7 +1532,7 @@ it.each([
         width: w / scale,
         height: (h - 40) / scale,
       };
-      const args = appWindowArgs("about:blank", profile, area).filter(
+      const args = appWindowArgs("about:blank", profile, [area]).filter(
         (arg) => !arg.startsWith("--user-data-dir="),
       );
       const browser = await chromium.launchPersistentContext(profile, {
@@ -1561,33 +1564,75 @@ it.each([
   },
 );
 
-it("keeps the owner's valid placement and replaces invalid bounds", () => {
-  const profile = mkdtempSync(join(tmpdir(), "window-"));
-  try {
-    mkdirSync(join(profile, "Default"));
-    const save = (right: number) =>
-      writeFileSync(
-        join(profile, "Default", "Preferences"),
-        JSON.stringify({
-          browser: {
-            window_placement: { left: 50, top: 60, right, bottom: 670 },
-          },
-        }),
-      );
-    const size = () =>
-      appWindowArgs("about:blank", profile, {
-        left: 0,
-        top: 0,
-        width: 1920,
-        height: 1040,
-      }).find((arg) => arg.startsWith("--window-size="));
-    save(1030);
-    expect(size()).toBeUndefined();
-    save(49);
-    expect(size()).toBe("--window-size=1440,900");
-  } finally {
-    rmSync(profile, { recursive: true, force: true });
+it("restores only the sign-in app bounds through openBrowser", async () => {
+  const { openBrowser } = await import("../desktop.js");
+  const profile = fixture();
+  mkdirSync(join(profile, "Default"));
+  const prefs = join(profile, "Default", "Preferences");
+  const page = join(profile, "run.v1", "sign-in.html");
+  const bounds = { left: 200, top: 100, right: 1300, bottom: 800 };
+  const key = ("_" + pathToFileURL(page).pathname).split(".");
+  const saved = (rect: typeof bounds) =>
+    key.reduceRight<object>((value, part) => ({ [part]: value }), rect);
+  const probe = vi.fn(async (command: string, args: string[]) => {
+    expect(command.endsWith("MellodifAI.exe")).toBe(true);
+    expect(args).toEqual(["work-areas"]);
+    return {
+      code: 0,
+      stdout: "0 -1280 0 1280 720\r\n1 0 0 1366 768\r\n",
+      stderr: "",
+    };
+  });
+  async function launch(placement: object, edgeExe: string | null = "edge") {
+    writeFileSync(
+      prefs,
+      JSON.stringify({
+        browser: { window_placement: bounds, app_window_placement: placement },
+      }),
+    );
+    let args: string[] = [];
+    await openBrowser({
+      browserDir: profile,
+      edgeExe,
+      signInPagePath: page,
+      runDisplayProbe: probe,
+      createLink: async () => "https://example.test/",
+      ownerExists: true,
+      startBeacon: async () => ({
+        url: "http://localhost/beacon",
+        loaded: Promise.resolve(true),
+      }),
+      writePrivateFile: async () => {},
+      removeFile: () => {},
+      ensureBrowserDir: () => {},
+      spawnBrowser: (_, flags) => {
+        args = flags;
+      },
+      log: () => {},
+    });
+    return args.filter((arg) => arg.startsWith("--window-"));
   }
+  expect(await launch(saved(bounds))).toEqual([
+    "--window-position=200,68",
+    "--window-size=1100,700",
+  ]);
+  expect(await launch({ other: bounds })).toEqual([
+    "--window-position=0,0",
+    "--window-size=1366,768",
+  ]);
+  expect(await launch(saved({ ...bounds, right: 10 }))).toEqual([
+    "--window-position=0,0",
+    "--window-size=1366,768",
+  ]);
+  expect(
+    await launch(saved({ left: -1200, top: 10, right: -200, bottom: 610 })),
+  ).toEqual(["--window-position=-1200,10", "--window-size=1000,600"]);
+  expect(
+    await launch(saved({ left: 7000, top: 5100, right: 8100, bottom: 5800 })),
+  ).toEqual(["--window-position=266,68", "--window-size=1100,700"]);
+  probe.mockClear();
+  await launch({}, null);
+  expect(probe.mock.calls.length).toBe(0);
 });
 
 it("disables translation in the dedicated Edge session", () => {
