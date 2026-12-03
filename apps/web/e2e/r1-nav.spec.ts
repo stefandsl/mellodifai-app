@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, type Request, test } from "@playwright/test";
 import { getAdminId, serviceClient, signIn } from "./support";
 
 test("native document navigation during a library refresh", async ({
@@ -54,6 +54,202 @@ test("native document navigation during a project timeline refresh", async ({
     await db.from("projects").delete().eq("id", project.data.id).throwOnError();
   }
 });
+
+for (const recovery of ["client navigation", "timeout"] as const) {
+  test(`${recovery} during a pending project timeline refresh runs the queued refresh once`, async ({
+    page,
+  }) => {
+    const db = serviceClient();
+    const owner = await getAdminId();
+    const project = await db
+      .from("projects")
+      .insert({ owner_id: owner, topic: "ClientNavRefresh" })
+      .select("id")
+      .single()
+      .throwOnError();
+    const path = `/projects/${project.data.id}`;
+    try {
+      const version = await db
+        .from("versions")
+        .insert({
+          owner_id: owner,
+          project_id: project.data.id,
+          lang: "it",
+          status: "drafting",
+        })
+        .select("id")
+        .single()
+        .throwOnError();
+      const job = await db
+        .from("jobs")
+        .insert({
+          owner_id: owner,
+          version_id: version.data.id,
+          stage: "draft_lyrics",
+          status: "queued",
+          idempotency_key: `r1-client-nav:${version.data.id}`,
+        })
+        .select("id")
+        .single()
+        .throwOnError();
+
+      await signIn(page);
+      await page.goto(path);
+
+      const firstRefreshSeen = Promise.withResolvers<void>();
+      const releaseFirstRefresh = Promise.withResolvers<void>();
+      const secondStatusPolled = Promise.withResolvers<void>();
+      const libraryRefreshSeen = Promise.withResolvers<void>();
+      let projectActionCount = 0;
+      let libraryActionCount = 0;
+
+      const started = Date.now();
+      const timeline: string[] = [];
+      const record = (event: string) => {
+        timeline.push(`${Date.now() - started}ms ${event}`);
+      };
+      page.on("console", (message) => {
+        if (message.text() === "r1:library-click")
+          record("library anchor click");
+      });
+      page.on("framenavigated", (frame) => {
+        if (frame === page.mainFrame())
+          record(`commit ${new URL(frame.url()).pathname}`);
+      });
+      const logRequest = (event: string, req: Request) => {
+        const pathname = new URL(req.url()).pathname;
+        if (pathname !== path && pathname !== "/library") return;
+        const headers = req.headers();
+        record(
+          `${event} ${pathname} ${req.method()} ${headers.rsc === "1" ? "RSC" : ""} ${headers["next-router-prefetch"] ? "prefetch" : ""}`,
+        );
+      };
+      page.on("request", (req) => logRequest("request", req));
+      page.on("requestfinished", (req) => logRequest("finished", req));
+      page.on("requestfailed", (req) => logRequest("failed", req));
+      await page.evaluate(() => {
+        document.addEventListener(
+          "click",
+          (event) => {
+            if (
+              event.target instanceof Element &&
+              event.target.closest('a[href="/library"]')
+            ) {
+              console.info("r1:library-click");
+            }
+          },
+          { capture: true },
+        );
+      });
+
+      page.on("response", async (res) => {
+        if (
+          res.request().method() === "GET" &&
+          res.url().includes("/rest/v1/versions") &&
+          res.url().includes(version.data.id)
+        ) {
+          const text = await res.text().catch(() => "");
+          if (text.includes('"lyrics_review"')) secondStatusPolled.resolve();
+        }
+      });
+
+      await page.route(
+        (url) => url.pathname === path,
+        async (route) => {
+          if (!route.request().headers()["next-action"])
+            return route.continue();
+          projectActionCount += 1;
+          if (projectActionCount === 1) {
+            firstRefreshSeen.resolve();
+            await releaseFirstRefresh.promise;
+            await route.abort("aborted").catch(() => {});
+            return;
+          }
+          await route.continue().catch(() => {});
+        },
+      );
+
+      await page.route(
+        (url) => url.pathname === "/library",
+        async (route) => {
+          if (route.request().headers()["next-action"]) {
+            libraryActionCount += 1;
+            libraryRefreshSeen.resolve();
+          }
+          await route.continue().catch(() => {});
+        },
+      );
+
+      try {
+        // First status transition starts a background refresh Server Action (held in flight).
+        await db
+          .from("versions")
+          .update({ status: "song_queued" })
+          .eq("id", version.data.id)
+          .throwOnError();
+        await firstRefreshSeen.promise;
+
+        // Second transition queues one pending refresh behind the held action and finishes the job.
+        await db
+          .from("jobs")
+          .update({ status: "done" })
+          .eq("id", job.data.id)
+          .throwOnError();
+        await db
+          .from("versions")
+          .update({
+            status: "lyrics_review",
+            lyric_pack: {
+              title: "Recovered timeline",
+              lyrics: "Una riga di prova",
+              style: "Pop",
+            },
+          })
+          .eq("id", version.data.id)
+          .throwOnError();
+        await secondStatusPolled.promise;
+        expect(projectActionCount).toBe(1);
+
+        if (recovery === "timeout") {
+          // Keep the first route held. Only cancellation by the app can advance
+          // the router on this page and send the pending action to the server.
+          await expect(
+            page.getByRole("heading", {
+              name: "Recovered timeline",
+              exact: true,
+            }),
+          ).toBeVisible();
+          expect(projectActionCount).toBe(2);
+          await expect(page).toHaveURL(new RegExp(`${path}$`, "u"));
+          return;
+        }
+
+        // The client navigation must commit while the original request remains held.
+        await page.getByRole("link", { name: "Libreria", exact: true }).click();
+        await expect(page).toHaveURL(/\/library$/u);
+
+        releaseFirstRefresh.resolve();
+        await libraryRefreshSeen.promise;
+        expect(libraryActionCount).toBe(1);
+        await expect(page).toHaveURL(/\/library$/u);
+        await expect(
+          page.getByRole("heading", { name: "Libreria", exact: true }),
+        ).toBeVisible();
+      } catch (error) {
+        console.info(timeline.join("\n"));
+        throw error;
+      } finally {
+        releaseFirstRefresh.resolve();
+      }
+    } finally {
+      await db
+        .from("projects")
+        .delete()
+        .eq("id", project.data.id)
+        .throwOnError();
+    }
+  });
+}
 
 async function clickDuringRefresh(
   page: Page,

@@ -44,6 +44,13 @@
 7. Click a document link during a pending project status refresh in Firefox and WebKit and verify the destination survives cancellation.
 8. Trigger an audio error before the renewal timer fires and verify the private track resumes at its previous position.
 9. Check notification visibility while each karaoke theme is open.
+10. Clear or key a settled job suppression flag outside modal-only effects so a job row reused after the dialog was closed is watched when reopened.
+11. Bound and prune session-scoped suppression maps when fresh data arrives so jobs whose dialogs are never reopened cannot grow the store without limit.
+12. Release single-flight refresh locks on timeout and navigation so an abandoned Server Action never blocks later refreshes or lets late settlement clobber a newer run.
+13. Navigate during a one-shot studio refresh and verify that the destination receives the committed update without another caller.
+14. Exercise a refresh behind a slow user action and bound the POST from transport start, including one recovery attempt if the POST hangs.
+15. Hold navigation in Next's action queue across a refresh timeout and verify the pathname commit preserves a retry already posting to the destination.
+16. Verify that the router state published to React resolves to the clicked destination while a trailing background POST is still held.
 
 ## Auth
 
