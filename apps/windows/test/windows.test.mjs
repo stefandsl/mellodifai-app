@@ -1005,7 +1005,7 @@ describe("GUI launcher and visible-window poller", () => {
           "#define BCryptGenRandom test_fixed_random",
           "// Simulates a pipe that Windows created without the requested DACL.",
           "static HANDLE test_create_pipe(LPCWSTR n, DWORD o, DWORD m, DWORD i, DWORD ob, DWORD ib, DWORD t, LPSECURITY_ATTRIBUTES sa) {",
-          "  if (GetEnvironmentVariableA(\"MDF_TEST_DEFAULT_DACL\", NULL, 0)) sa = NULL;",
+          '  if (GetEnvironmentVariableA("MDF_TEST_DEFAULT_DACL", NULL, 0)) sa = NULL;',
           "  return CreateNamedPipeW(n, o, m, i, ob, ib, t, sa);",
           "}",
           "#undef CreateNamedPipeW",
