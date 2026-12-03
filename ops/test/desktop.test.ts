@@ -1,5 +1,6 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -42,6 +43,8 @@ import {
   isAppWindowProcess,
   isBackupFolder,
   isDesktopProcess,
+  LAUNCHER_READY_PIPE_ENV,
+  LAUNCHER_READY_SIGNAL,
   launchDesktopSignIn,
   listeningPorts,
   listRestorableBackups,
@@ -54,6 +57,7 @@ import {
   SITE_URL,
   StopFailed,
   shippedEngineRoot,
+  signalLauncherReady,
   signInBeacon,
   signInLaunch,
   stopEverything,
@@ -794,15 +798,17 @@ describe("desktop worker environment", () => {
     expect(outside).toEqual([]);
   });
 
-  it("strips MELLODIFAI_TRUSTED_PROXY from desktop web env because desktop runs without a proxy", () => {
+  it("strips MELLODIFAI_TRUSTED_PROXY and MELLODIFAI_LAUNCHER_READY_PIPE from desktop web env", () => {
     const env = desktopBaseEnv(
       {
         PATH: "C:\\Windows",
         MELLODIFAI_TRUSTED_PROXY: "x-forwarded-for",
+        [LAUNCHER_READY_PIPE_ENV]: "\\\\.\\pipe\\mellodifai-ready-123",
       },
       "D:\\data",
     );
     expect(env.MELLODIFAI_TRUSTED_PROXY).toBeUndefined();
+    expect(env[LAUNCHER_READY_PIPE_ENV]).toBeUndefined();
   });
 });
 
@@ -1183,6 +1189,288 @@ describe("desktop web key flags and restore safety backup (T48)", () => {
     expect(spawned[0]?.args[0]).toBe(
       `--app=${desktopLoginErrorUrl(SITE_URL, "no-owner")}`,
     );
+  });
+
+  it("signals the launcher immediately after opening the browser, before waiting for the sign-in beacon", async () => {
+    const events: string[] = [];
+    let resolveBeacon: (loaded: boolean) => void = () => {};
+    const beaconLoaded = new Promise<boolean>((done) => {
+      resolveBeacon = done;
+    });
+    const removed: string[] = [];
+    const pagePath = "E:\\MellodifAI\\data\\run\\sign-in.html";
+
+    const launchPromise = launchDesktopSignIn({
+      siteUrl: SITE_URL,
+      browserDir: "E:\\MellodifAI\\data\\browser",
+      signInPagePath: pagePath,
+      edgeExe: "C:\\Edge\\msedge.exe",
+      ownerExists: true,
+      createLink: async () =>
+        "http://127.0.0.1:46300/auth/confirm?token_hash=ready-signal-test&type=magiclink",
+      startBeacon: async () => ({
+        url: "http://127.0.0.1:46301/beacon",
+        loaded: beaconLoaded,
+      }),
+      writePrivateFile: async () => {
+        events.push("write");
+      },
+      removeFile: (path) => {
+        removed.push(path);
+        events.push("remove");
+      },
+      ensureBrowserDir: () => {},
+      spawnBrowser: () => {
+        events.push("spawn");
+      },
+      onBrowserOpened: () => {
+        events.push("signal-ready");
+      },
+      log: () => {},
+    });
+
+    // Wait a few microtasks so writePrivateFile + spawnBrowser + onBrowserOpened run while beaconLoaded is still pending.
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+    expect(events).toEqual(["remove", "write", "spawn", "signal-ready"]);
+
+    resolveBeacon(true);
+    const result = await launchPromise;
+    expect(result).toEqual({ mode: "edge", signedIn: true, reason: null });
+    expect(events).toEqual([
+      "remove",
+      "write",
+      "spawn",
+      "signal-ready",
+      "remove",
+    ]);
+    expect(removed).toEqual([pagePath, pagePath]);
+
+    // Error-redirect branch (!link) also signals right after opening the browser.
+    let errorSignaled = false;
+    await launchDesktopSignIn({
+      siteUrl: SITE_URL,
+      browserDir: "E:\\MellodifAI\\data\\browser",
+      signInPagePath: pagePath,
+      edgeExe: "C:\\Edge\\msedge.exe",
+      ownerExists: false,
+      createLink: async () => "unused",
+      startBeacon: async () => ({
+        url: "http://127.0.0.1:46301/unused",
+        loaded: Promise.resolve(true),
+      }),
+      writePrivateFile: async () => {},
+      removeFile: () => {},
+      ensureBrowserDir: () => {},
+      spawnBrowser: () => {},
+      onBrowserOpened: () => {
+        errorSignaled = true;
+      },
+      log: () => {},
+    });
+    expect(errorSignaled).toBe(true);
+
+    // If spawnBrowser throws, onBrowserOpened is never called so launcher falls back to error exit.
+    let signaledAfterThrow = false;
+    await expect(
+      launchDesktopSignIn({
+        siteUrl: SITE_URL,
+        browserDir: "E:\\MellodifAI\\data\\browser",
+        signInPagePath: pagePath,
+        edgeExe: "C:\\Edge\\msedge.exe",
+        ownerExists: false,
+        createLink: async () => "unused",
+        startBeacon: async () => ({
+          url: "http://127.0.0.1:46301/unused",
+          loaded: Promise.resolve(true),
+        }),
+        writePrivateFile: async () => {},
+        removeFile: () => {},
+        ensureBrowserDir: () => {},
+        spawnBrowser: () => {
+          throw new Error("spawn failed");
+        },
+        onBrowserOpened: () => {
+          signaledAfterThrow = true;
+        },
+        log: () => {},
+      }),
+    ).rejects.toThrow("spawn failed");
+    expect(signaledAfterThrow).toBe(false);
+
+    // signalLauncherReady writes the ready line and never throws when the pipe is absent.
+    const dir = mkdtempSync(join(tmpdir(), "mdf-ready-pipe-"));
+    try {
+      const target = join(dir, "pipe-sim.txt");
+      writeFileSync(target, "", "utf8");
+      const logs: string[] = [];
+      expect(signalLauncherReady(target, (l) => logs.push(l))).toBe(true);
+      expect(readFileSync(target, "utf8")).toBe(LAUNCHER_READY_SIGNAL);
+      expect(logs).toEqual([]);
+      expect(signalLauncherReady(undefined, (l) => logs.push(l))).toBe(false);
+      expect(logs).toEqual([]);
+      expect(
+        signalLauncherReady(join(dir, "missing-pipe"), (l) => logs.push(l)),
+      ).toBe(false);
+      expect(logs.length).toBe(1);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("signals the real GUI launcher from ops openBrowser while the sign-in beacon is still pending", async () => {
+    const launcherModuleUrl = pathToFileURL(
+      join(repo, "apps", "windows", "src", "launcher.mjs"),
+    ).href;
+    const { buildLauncher } = (await import(launcherModuleUrl)) as {
+      buildLauncher: (outExe: string, opts?: { tempBase?: string }) => string;
+    };
+    const realRunUrl = pathToFileURL(
+      join(repo, "apps", "windows", "src", "run.mjs"),
+    ).href;
+    const opsDesktopUrl = pathToFileURL(join(repo, "ops", "desktop.ts")).href;
+    const loader = tsxLoaderUrl(join(repo, "ops", "package.json"));
+
+    const install = mkdtempSync(join(tmpdir(), "mdf-ops-launcher-"));
+    const launcherExe = join(install, "MellodifAI.exe");
+    const nodeDir = join(install, "node");
+    const srcDir = join(install, "app", "apps", "windows", "src");
+    mkdirSync(nodeDir, { recursive: true });
+    mkdirSync(srcDir, { recursive: true });
+    const runnerTs = join(install, "open-browser-runner.mts");
+    try {
+      buildLauncher(launcherExe, { tempBase: tmpdir() });
+      copyFileSync(process.execPath, join(nodeDir, "node.exe"));
+      writeFileSync(
+        runnerTs,
+        [
+          "import { existsSync, writeFileSync } from 'node:fs';",
+          `import { openBrowser } from ${JSON.stringify(opsDesktopUrl)};`,
+          "const arg = (flag: string) => {",
+          "  const idx = process.argv.indexOf(flag);",
+          "  return idx >= 0 ? process.argv[idx + 1] : null;",
+          "};",
+          "const openedFlag = arg('--opened-flag');",
+          "const exitFlag = arg('--exit-flag');",
+          "const waitForExit = () => new Promise<boolean>((done) => {",
+          "  const poll = () => {",
+          "    if (!exitFlag || existsSync(exitFlag)) { done(true); return; }",
+          "    setTimeout(poll, 25);",
+          "  };",
+          "  poll();",
+          "});",
+          "await openBrowser({",
+          "  siteUrl: 'http://127.0.0.1:46300',",
+          "  browserDir: 'E:\\\\unused-browser',",
+          "  signInPagePath: 'E:\\\\unused-sign-in.html',",
+          "  edgeExe: 'C:\\\\Edge\\\\msedge.exe',",
+          "  ownerExists: true,",
+          "  createLink: async () => 'http://127.0.0.1:46300/auth/callback?token=test',",
+          "  startBeacon: async () => ({ url: 'http://127.0.0.1:46301/beacon', loaded: waitForExit() }),",
+          "  writePrivateFile: async () => {},",
+          "  removeFile: () => {},",
+          "  ensureBrowserDir: () => {},",
+          "  spawnBrowser: () => { if (openedFlag) writeFileSync(openedFlag, '1', 'utf8'); },",
+          "  log: () => {},",
+          "});",
+        ].join("\n"),
+        "utf8",
+      );
+      writeFileSync(
+        join(srcDir, "run.mjs"),
+        [
+          "import { spawnSync } from 'node:child_process';",
+          "import { dirname } from 'node:path';",
+          "import { fileURLToPath } from 'node:url';",
+          `import { childEnv, layout } from ${JSON.stringify(realRunUrl)};`,
+          "const paths = layout(dirname(fileURLToPath(import.meta.url)));",
+          "const env = childEnv(paths, process.env);",
+          `const r = spawnSync(process.execPath, ['--import', ${JSON.stringify(loader)}, ${JSON.stringify(runnerTs)}, ...process.argv.slice(2)], { env, stdio: 'inherit', windowsHide: true });`,
+          "process.exitCode = r.status ?? 1;",
+        ].join("\n"),
+        "utf8",
+      );
+
+      const inspectScript = [
+        "import ctypes, json, subprocess, sys, time",
+        "from ctypes import wintypes",
+        "from pathlib import Path",
+        "user32 = ctypes.windll.user32",
+        "WM_CLOSE = 0x0010",
+        "def list_wins(pid):",
+        "    found = []",
+        "    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)",
+        "    def visit(hwnd, _):",
+        "        owner = wintypes.DWORD()",
+        "        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))",
+        "        if owner.value == pid and user32.IsWindowVisible(hwnd):",
+        "            c = ctypes.create_unicode_buffer(256)",
+        "            user32.GetClassNameW(hwnd, c, len(c))",
+        "            found.append((int(hwnd), c.value))",
+        "        return True",
+        "    user32.EnumWindows(visit, 0)",
+        "    return found",
+        "def status_wins(pid):",
+        "    return [h for h, c in list_wins(pid) if c == 'MellodifAIStatusWindow']",
+        "def wait_open(pid, timeout=3.0):",
+        "    deadline = time.monotonic() + timeout",
+        "    while time.monotonic() < deadline:",
+        "        if status_wins(pid): return True",
+        "        time.sleep(0.03)",
+        "    return False",
+        "def wait_closed(pid, timeout=2.5):",
+        "    t0 = time.monotonic()",
+        "    deadline = t0 + timeout",
+        "    while time.monotonic() < deadline:",
+        "        if not status_wins(pid): return time.monotonic() - t0",
+        "        time.sleep(0.03)",
+        "    return None",
+        "exe, install_dir = sys.argv[1], Path(sys.argv[2])",
+        "opened_flag = install_dir / 'browser-opened.flag'",
+        "exit_flag = install_dir / 'exit.flag'",
+        "p = subprocess.Popen([exe, 'start', '--opened-flag', str(opened_flag), '--exit-flag', str(exit_flag)])",
+        "res = {}",
+        "try:",
+        "    res['statusOpened'] = wait_open(p.pid)",
+        "    deadline = time.monotonic() + 10.0",
+        "    while not opened_flag.exists() and p.poll() is None and time.monotonic() < deadline:",
+        "        if any(c == '#32770' for _, c in list_wins(p.pid)):",
+        "            break",
+        "        time.sleep(0.03)",
+        "    res['browserOpened'] = opened_flag.exists()",
+        "    res['closedAfterOpenS'] = wait_closed(p.pid, 2.5) if res['browserOpened'] else None",
+        "    res['stillRunningAfterClose'] = (p.poll() is None)",
+        "finally:",
+        "    exit_flag.write_text('1', encoding='utf-8')",
+        "    for h, c in list_wins(p.pid):",
+        "        if c == '#32770':",
+        "            user32.PostMessageW(h, WM_CLOSE, 0, 0)",
+        "    try:",
+        "        res['exitCode'] = p.wait(timeout=10)",
+        "    except subprocess.TimeoutExpired:",
+        "        p.kill()",
+        "        p.wait(timeout=5)",
+        "        res['exitCode'] = -1",
+        "print(json.dumps(res))",
+      ].join("\n");
+
+      const out = JSON.parse(
+        execFileSync(
+          "python",
+          ["-B", "-c", inspectScript, launcherExe, install],
+          { encoding: "utf8", windowsHide: true },
+        ),
+      );
+      const logPath = join(install, "data", "logs", "launcher.log");
+      const diag = existsSync(logPath) ? readFileSync(logPath, "utf8") : "";
+      expect(out.statusOpened, diag).toBe(true);
+      expect(out.browserOpened, diag).toBe(true);
+      expect(out.closedAfterOpenS, diag).not.toBeNull();
+      expect(out.closedAfterOpenS, diag).toBeLessThan(2.5);
+      expect(out.stillRunningAfterClose, diag).toBe(true);
+      expect(out.exitCode, diag).toBe(0);
+    } finally {
+      rmSync(install, { recursive: true, force: true });
+    }
   });
 
   it("lists complete before-restore backups in newest-first order and excludes incomplete folders (Finding 6)", () => {
