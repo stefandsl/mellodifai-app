@@ -2,7 +2,15 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 import { LocaleProvider } from "@/components/locale-provider";
 import type { Clip } from "@/lib/studio/clips";
@@ -451,29 +459,36 @@ it.each(["off", "visualizer"] as const)(
   },
 );
 
-it("keeps the deferred repair link inside list cards at desktop window widths", async () => {
-  const song = clip("waiting", { status: "drafting" });
-  render(
-    <WorkerStateProvider value={{ ...NO_WORKER, isDesktop: true }}>
-      <WorkspaceFeed clips={[song]} />
-    </WorkerStateProvider>,
-  );
-  const article = card("Canzone waiting");
-  const require = createRequire(import.meta.url);
-  const { chromium } =
-    require("@playwright/test") as typeof import("@playwright/test");
-  const { compile } = require("tailwindcss") as typeof import("tailwindcss");
-  const css = ["theme", "preflight"]
-    .map((name) =>
-      readFileSync(require.resolve(`tailwindcss/${name}.css`), "utf8"),
-    )
-    .join("\n");
-  const compiler = await compile(`${css}\n@tailwind utilities;`);
-  const classes = [article, ...article.querySelectorAll("[class]")].flatMap(
-    (el) => [...el.classList],
-  );
-  const browser = await chromium.launch();
-  try {
+describe("card geometry in a browser", () => {
+  let browser: import("@playwright/test").Browser;
+  let compiler: Awaited<ReturnType<typeof import("tailwindcss").compile>>;
+
+  beforeAll(async () => {
+    const require = createRequire(import.meta.url);
+    const { chromium } =
+      require("@playwright/test") as typeof import("@playwright/test");
+    const { compile } = require("tailwindcss") as typeof import("tailwindcss");
+    const css = ["theme", "preflight"]
+      .map((name) =>
+        readFileSync(require.resolve(`tailwindcss/${name}.css`), "utf8"),
+      )
+      .join("\n");
+    compiler = await compile(`${css}\n@tailwind utilities;`);
+    browser = await chromium.launch();
+  });
+  afterAll(() => browser?.close());
+
+  it("keeps the deferred repair link inside list cards at desktop window widths", async () => {
+    const song = clip("waiting", { status: "drafting" });
+    render(
+      <WorkerStateProvider value={{ ...NO_WORKER, isDesktop: true }}>
+        <WorkspaceFeed clips={[song]} />
+      </WorkerStateProvider>,
+    );
+    const article = card("Canzone waiting");
+    const classes = [article, ...article.querySelectorAll("[class]")].flatMap(
+      (el) => [...el.classList],
+    );
     const page = await browser.newPage();
     await page.setContent(article.outerHTML);
     await page.addStyleTag({ content: compiler.build(classes) });
@@ -525,7 +540,5 @@ it("keeps the deferred repair link inside list cards at desktop window widths", 
         expect.soft(measured.actionClearance).toBeGreaterThanOrEqual(0);
       }
     }
-  } finally {
-    await browser.close();
-  }
+  });
 });
