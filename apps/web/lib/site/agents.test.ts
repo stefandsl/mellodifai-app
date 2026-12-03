@@ -106,7 +106,7 @@ describe("lib/site/agents truth and build-time MCP registry", () => {
     (lang) => {
       const profiles = getAllAgentProfiles(lang, LAUNCHED_CONFIG);
       expect(profiles.claude.connectSteps[0].line).toMatch(
-        /can differ|puo cambiare/u,
+        lang === "it" ? /può cambiare/u : /can differ/u,
       );
       const ownerRoute =
         lang === "en"
