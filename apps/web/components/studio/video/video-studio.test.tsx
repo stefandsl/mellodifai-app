@@ -593,7 +593,7 @@ describe("Video Studio", () => {
       }),
     );
     expect(
-      within(dialog).getByTitle(/Strumenti multimediali mancanti: ffmpeg/u),
+      within(dialog).getByTitle(/Mancano alcuni componenti multimediali/u),
     ).toBeInTheDocument();
     expect(
       within(dialog).getByRole("button", { name: /Renderizza video \(MP4\)/u }),
@@ -1158,9 +1158,7 @@ describe("the look a song opens with", () => {
 it("blocks an otherwise renderable video without Chrome", () => {
   const dialog = studio(clip, ["chrome-headless-shell"]);
   expect(
-    within(dialog).getByText(
-      /Strumenti multimediali mancanti: chrome-headless-shell/u,
-    ),
+    within(dialog).getByText(/Mancano alcuni componenti multimediali/u),
   ).toBeVisible();
   expect(
     within(dialog).getByRole("button", { name: /Renderizza video/u }),

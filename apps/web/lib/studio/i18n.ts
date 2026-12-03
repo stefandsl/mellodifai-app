@@ -524,7 +524,7 @@ const it = {
   "stems.title": "Stems",
   "stems.back": "Indietro",
   "stems.subtitle":
-    "Voce, batteria, basso e altro, separati con Demucs sul PC di render. Gratis.",
+    "Voce, batteria, basso e altro, separati sul PC di render. Gratis.",
   "stems.start": "Separa le tracce",
   "stems.startHint":
     "Gratis, sul PC di render: ci vuole qualche minuto e puoi chiudere la pagina.",
@@ -1684,7 +1684,7 @@ const en: Record<StudioKey, string> = {
   "stems.title": "Stems",
   "stems.back": "Back",
   "stems.subtitle":
-    "Vocals, drums, bass and other, separated with Demucs on the render PC. Free.",
+    "Vocals, drums, bass and other, separated on the render PC. Free.",
   "stems.start": "Separate the tracks",
   "stems.startHint":
     "Free, on the render PC: it takes a few minutes and you can close the page.",

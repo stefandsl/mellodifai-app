@@ -581,7 +581,9 @@ it("blocks a valid song when audio tools are missing", async () => {
     prompt: "Una canzone pop allegra sul mare",
   });
   render(panel(worker({ missingMedia: ["ffprobe"] })));
-  expect(screen.getByRole("status")).toHaveTextContent("ffprobe");
+  expect(screen.getByRole("status")).toHaveTextContent(
+    "Mancano alcuni componenti multimediali",
+  );
   const button = screen.getByRole("button", { name: "Crea canzone" });
   expect(button).toHaveAttribute("aria-disabled", "true");
   await userEvent.click(button);
@@ -604,7 +606,7 @@ it("blocks creation while an unavailable lyric choice is still selected", async 
   try {
     render(panel(worker({ isDesktop: true })));
     expect(screen.getByRole("status")).toHaveTextContent(
-      "workspace_pipeline.sh",
+      "Questa funzione non è disponibile",
     );
     const button = screen.getByRole("button", { name: "Crea canzone" });
     expect(button).toHaveAttribute("aria-disabled", "true");

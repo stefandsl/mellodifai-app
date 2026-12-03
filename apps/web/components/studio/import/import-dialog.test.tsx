@@ -145,7 +145,7 @@ it("blocks importing a valid recording when ffmpeg is missing", async () => {
   fireEvent.change(input, { target: { files: [file] } });
   await screen.findByDisplayValue("valid");
   expect(
-    screen.getByText(/Strumenti multimediali mancanti: ffmpeg/u),
+    screen.getByText(/Mancano alcuni componenti multimediali/u),
   ).toBeVisible();
   expect(
     screen.getByRole("button", { name: "Importa la canzone" }),

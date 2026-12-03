@@ -1,4 +1,7 @@
-export { desktopFeatureReason } from "./desktop-features.js";
+export {
+  desktopFeatureReason,
+  desktopRequirements,
+} from "./desktop-features.js";
 export * from "./i18n.js";
 export * from "./lyric-pack.js";
 export * from "./lyrics-assist.js";

@@ -170,7 +170,7 @@ describe("before the tracks exist", () => {
   it("shows a failure with its reason and tries again", async () => {
     show(page({ job: job("failed", { error: "demucs exited 1" }) }));
     expect(screen.getByText("Separazione non riuscita")).toBeVisible();
-    expect(screen.getByText("demucs exited 1")).toBeVisible();
+    expect(screen.getByText(/Elaborazione interrotta/u)).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "Riprova" }));
     expect(mock.requestStems).toHaveBeenCalledWith({ versionId: "v1" });
   });

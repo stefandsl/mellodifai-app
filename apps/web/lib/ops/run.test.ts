@@ -671,7 +671,7 @@ it("translates a desktop feature refusal in the session action", async () => {
   const result = await remoteAction(def, { value: "test" });
   expect(result).toMatchObject({
     ok: false,
-    error: expect.stringContaining("Questa funzione richiede"),
+    error: "Questa funzione non è disponibile con il motore incluso nell’app.",
   });
 });
 

@@ -339,6 +339,6 @@ it("localizes the failed rewrite job", async () => {
     </LocaleProvider>,
   );
   expect(await screen.findByRole("alert")).toHaveTextContent(
-    "Strumenti multimediali mancanti: ffmpeg",
+    "Mancano alcuni componenti multimediali",
   );
 });

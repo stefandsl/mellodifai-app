@@ -3,6 +3,7 @@ import type { OpsResult, SongEngine } from "@mellodifai/shared";
 import {
   defaultVisualizerParams,
   desktopFeatureReason,
+  desktopRequirements,
   resolveSongVideo,
 } from "@mellodifai/shared";
 import { revalidatePath } from "next/cache";
@@ -142,13 +143,19 @@ export async function runOp<I, O>(
           ? "timing"
           : "");
       const reason = desktopFeatureReason(feature, "en");
-      if (reason)
+      if (reason) {
+        console.warn(
+          "Desktop stage unavailable:",
+          feature,
+          desktopRequirements[feature],
+        );
         return {
           ok: false,
           code: "validation",
           message: reason,
           details: { reason: "desktop_feature", stage: feature },
         };
+      }
     }
     const textOp = ["lyrics_assist_request", "remake_start"].includes(def.name);
     if (SONG_CREATE_OPS.has(def.name) || textOp) {

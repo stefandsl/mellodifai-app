@@ -273,6 +273,6 @@ it("localizes the failed videos page tooltip", () => {
     />,
   );
   expect(
-    screen.getByTitle(/Strumenti multimediali mancanti: ffmpeg/u),
+    screen.getByTitle(/Mancano alcuni componenti multimediali/u),
   ).toBeInTheDocument();
 });

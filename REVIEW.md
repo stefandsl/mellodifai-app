@@ -34,6 +34,8 @@
 28. Remove display metrics at each launcher boundary and verify the resulting Edge arguments at the spawn call.
 29. Exercise the native display query and count display probes when the default browser handles sign-in.
 
+30. Reopen a maximized sign-in window and check that its normal restore rectangle survives.
+
 ## General
 
 1. Route every custom Enter action, including modified shortcuts and menu activation, through the shared IME helper and include its handler in the call-site tests.
@@ -42,6 +44,8 @@
 4. Style the visible switch track and thumb from the first render. Check the first visible frame for a native checkbox.
 5. Declare newly supported input attributes on React's InputHTMLAttributes and verify that the typed JSX emits the intended DOM attribute.
 6. Remove the dependency, loader and bundler rule together when retiring a polyfill. Any retained source rewrite must fail a test when its expected input changes.
+
+7. Exercise case-normalized Enter comparisons and root-only scan exclusions.
 
 ## Studio
 
@@ -88,7 +92,7 @@
 3. Pin the yt-dlp archive with its notices and pass its Node and ffmpeg locations to the downloader.
 4. Audit each stage through its child processes, scripts, Python packages, models and assets. Explain unavailable desktop workflows in Italian and English before dispatch.
 5. Check dependencies again at paid submission. Remove a later tool in a test and count both reservations and provider calls.
-6. Name the missing tool in the localized job error, including for errors from older workers.
+6. Keep dependency names in service logs and exercise the localized feature, repair and legacy job messages in both interface languages.
 7. Exercise both the rendering notification and the studio error panel with a subprocess failure containing a private path.
 8. Try a text file named like audio and verify the import dialog refuses it before creating a song.
 9. Exercise analysis and AI writing with a valid input and a missing OpenRouter key.
@@ -151,3 +155,6 @@
 2. Run the isolated install with distinct runner-temp and restored-store paths and verify which store pnpm actually receives.
 3. Probe each Playwright server child with an unrelated parent variable and assert only selected scalar fields or exit codes.
 4. Exercise GUI launchers with a junction to the test runtime so removing the fixture never needs to unlink a mapped executable.
+5. Interrupt a config process and start concurrent runs alongside an unrelated cache directory. Verify only the interrupted run is swept.
+6. Stop a live service with its recorded host identity and verify tree termination and process exit.
+7. Exercise temp selection with system-volume candidates and a configured data root on another drive.
