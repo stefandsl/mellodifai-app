@@ -17,31 +17,40 @@ function currentLocationPathname(): string | null {
   return typeof window !== "undefined" ? window.location.pathname : null;
 }
 
-function release(flight: InFlight, runPending: boolean) {
+function release(flight: InFlight, runPending: boolean, retry = false) {
   if (current !== flight) return;
   current = null;
   flight.cleanup();
   if (runPending && pending) runRefresh();
+  else if (runPending && retry) runRefresh(false);
   else if (!runPending) pending = false;
 }
 
-function runRefresh() {
+function runRefresh(canRetry = true) {
   pending = false;
   const controller = new AbortController();
   const startPath = currentLocationPathname();
   const abandon = (reason: "pagehide" | "client-navigation") => {
+    if (reason === "client-navigation") pending = true;
     controller.abort(reason);
     release(flight, reason !== "pagehide");
   };
-  // On timeout, keep coalescing until Next settles the aborted fetch. The
-  // action may still be waiting behind another user action in its queue.
-  const onTimeout = () => controller.abort("timeout");
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const signal = Object.assign(controller.signal, {
+    onStudioPostStart() {
+      if (!controller.signal.aborted && timer === undefined) {
+        timer = setTimeout(
+          () => controller.abort("timeout"),
+          REFRESH_TIMEOUT_MS,
+        );
+      }
+    },
+  });
   const onPageHide = () => abandon("pagehide");
   const onPopState = () => {
     if (startPath !== null && currentLocationPathname() === startPath) return;
     abandon("client-navigation");
   };
-  const timer = setTimeout(onTimeout, REFRESH_TIMEOUT_MS);
   if (typeof window !== "undefined") {
     window.addEventListener("pagehide", onPageHide, { once: true });
     window.addEventListener("popstate", onPopState);
@@ -60,11 +69,12 @@ function runRefresh() {
   current = flight;
   // Still run a queued refresh once if the in-flight request fails, times out,
   // or is abandoned by a client navigation; only pagehide drops a queued follow-up.
-  const settle = () => release(flight, true);
+  const settle = () =>
+    release(flight, true, canRetry && signal.reason === "timeout");
   try {
     // The client reducer consumes the signal before encoding the zero-argument action.
     const request: (signal: AbortSignal) => Promise<void> = refreshStudioData;
-    void request(controller.signal).then(settle, settle);
+    void request(signal).then(settle, settle);
   } catch {
     settle();
   }
@@ -89,7 +99,6 @@ export function refreshStudio() {
       pathname !== null &&
       current.pathname !== pathname
     ) {
-      pending = true;
       current.abandon("client-navigation");
       return;
     }

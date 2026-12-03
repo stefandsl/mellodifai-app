@@ -13,7 +13,13 @@ it.each(["client", "esm/client"])(
       ),
       "utf8",
     );
+    expect(transform(source)).toMatch(
+      /signal\?\.onStudioPostStart\?\.\(\);\s+res = await/,
+    );
     expect(transform(source)).toContain("method: 'POST',\n            signal,");
+    expect(() => transform(source.replace("res = await", "res=await"))).toThrow(
+      "Next Server Action transport changed",
+    );
     expect(() =>
       transform(source.replace("method: 'POST'", "method: postMethod")),
     ).toThrow("Next Server Action transport changed");

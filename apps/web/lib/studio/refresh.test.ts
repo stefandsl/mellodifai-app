@@ -94,7 +94,10 @@ it("aborts the timed-out action and waits for rejection before dispatching the p
 
   refreshStudio();
   refreshStudio();
-  const signal = mock.refreshStudioData.mock.calls[0]?.[0];
+  const signal = mock.refreshStudioData.mock.calls[0]?.[0] as AbortSignal & {
+    onStudioPostStart(): void;
+  };
+  signal.onStudioPostStart();
   expect(signal?.aborted).toBe(false);
   vi.advanceTimersByTime(REFRESH_TIMEOUT_MS);
   expect(signal?.aborted).toBe(true);
