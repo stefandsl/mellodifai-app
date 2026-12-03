@@ -67,6 +67,7 @@ import {
 import { ENV_TABLE, type StackEnv } from "../lib/envs.js";
 import { nativePorts } from "../lib/native/layout.js";
 import { assertTestStack } from "../test-db-guard.js";
+import { fixture, installedMedia } from "./native/fixtures.js";
 
 const passwords = { mdf_web: "web pass/&", mdf_auth: "auth" };
 const secrets = { anon: "anon-key", service: "service-key" };
@@ -257,6 +258,10 @@ describe("desktop env files", () => {
   });
 
   it("gives the worker the fonts the installer ships, never the data folder's", () => {
+    const cache = fixture();
+    vi.stubEnv("MELLODIFAI_NATIVE_CACHE", cache);
+    installedMedia(cache, "ffmpeg");
+    installedMedia(cache, "yt-dlp");
     const paths = {
       root: "D:/data",
       workerKeys: "D:/keys.env",

@@ -184,13 +184,13 @@ export function useMissingMedia(
   lang: "en" | "it",
 ) {
   const missing = useWorkerState().missingMedia ?? [];
-  const tool = missing.find(
+  const tools = missing.filter(
     (name) =>
       name === "ffmpeg" ||
       name === "ffprobe" ||
       (feature === "visualizer" && name === "chrome-headless-shell") ||
       (feature === "remake" && name === "yt-dlp"),
   );
-  if (!tool) return null;
-  return formatJobError("missing_media_tool:" + tool, lang);
+  if (!tools.length) return null;
+  return formatJobError("missing_media_tool:" + tools.join(", "), lang);
 }

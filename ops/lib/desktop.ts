@@ -16,7 +16,7 @@ import { connect } from "node:net";
 import { dirname, join, resolve, win32 } from "node:path";
 import { pathToFileURL } from "node:url";
 import { ENV_TABLE, runtimePath, stackDir } from "./envs.js";
-import { artifactDir, loadManifest } from "./native/artifacts.js";
+import { loadManifest, requireArtifact } from "./native/artifacts.js";
 import { redactServiceOutput } from "./native/diagnostics.js";
 import { dataReserveBytes } from "./native/logs.js";
 import { databaseUrl } from "./pg.js";
@@ -164,23 +164,23 @@ export function desktopBaseEnv(
 
 export function desktopMediaEnv(root: string) {
   const manifest = loadManifest();
-  const entry = (id: string) => {
-    const file = manifest.artifacts[id]?.entry["win32-x64"];
-    if (!file) throw new Error("Missing Windows artifact: " + id);
-    return join(
-      artifactDir(id, {
-        cache:
-          process.env.MELLODIFAI_NATIVE_CACHE ?? join(root, "cache/native"),
-        platform: "win32-x64",
-        manifest,
-      }),
-      file,
-    );
+  const options = {
+    manifest,
+    cache: process.env.MELLODIFAI_NATIVE_CACHE ?? join(root, "cache/native"),
+    platform: "win32-x64",
   };
+  const entry = (id: string) => {
+    try {
+      return requireArtifact(id, options).entry;
+    } catch {
+      return "";
+    }
+  };
+  const ffmpeg = entry("ffmpeg");
   return {
     REMOTION_BROWSER: entry("chrome-headless-shell"),
-    MDF_FFMPEG: entry("ffmpeg"),
-    MDF_FFPROBE: join(dirname(entry("ffmpeg")), "ffprobe.exe"),
+    MDF_FFMPEG: ffmpeg,
+    MDF_FFPROBE: ffmpeg ? join(dirname(ffmpeg), "ffprobe.exe") : "",
     MDF_YTDLP: entry("yt-dlp"),
   };
 }

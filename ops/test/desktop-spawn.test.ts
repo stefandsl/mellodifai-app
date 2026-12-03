@@ -26,6 +26,7 @@ import { typescriptArgs } from "../lib/native/plan.js";
 import { postgresHostScript } from "../lib/native/postgres-host.js";
 import { realRunner } from "../lib/run.js";
 import type { runStack } from "../stack.js";
+import { installedMedia } from "./native/fixtures.js";
 import { testTempBase } from "./temp-base.js";
 
 const repo = fileURLToPath(new URL("../../", import.meta.url));
@@ -166,12 +167,18 @@ describe("desktop and native spawn behavior keeps Windows consoles hidden", () =
     vi.resetModules();
     try {
       const desktop = await import("../desktop.js");
+      const cache = join(dir, "cache/native");
+      vi.stubEnv("MELLODIFAI_NATIVE_CACHE", cache);
+      const ffmpeg = installedMedia(cache, "ffmpeg");
       const paths = desktopPaths();
       mkdirSync(paths.stack, { recursive: true });
       writeFileSync(paths.webEnv, "MDF_DESKTOP=1");
       expect(desktop.webEnv().MDF_FFMPEG?.replaceAll("\\", "/")).toMatch(
         /\/bin\/ffmpeg\.exe$/u,
       );
+      writeFileSync(join(ffmpeg, ".mdf-artifact.json"), "{}");
+      expect(desktop.webEnv().MDF_FFMPEG).toBe("");
+      expect(desktop.webEnv().MDF_FFPROBE).toBe("");
       const calls: Array<{
         cmd: string;
         env: string;

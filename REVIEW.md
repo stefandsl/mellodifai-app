@@ -65,7 +65,7 @@
 13. Render the installed visualizer on a host with fewer than eight cores. Match the default concurrency to the CPUs available to the process.
 14. Exercise an MP3 with embedded artwork on Windows WebKit. Validate the encoded audio even when the browser lacks a playback decoder.
 
-15. Remove each optional media tool and fail its verified download on a fresh install and an upgrade. Start core services, exercise unaffected jobs, then retry preparation.
+15. Remove each optional media tool and fail its verified download on a fresh install and an upgrade. Start core services, exercise unaffected jobs, then retry preparation. Withhold executable paths when the artifact marker or required files fail verification.
 16. Feed provider key and credit errors through the Node subprocess wrapper. Identify the renderer before showing a video failure.
 17. Check failed-job text and hover titles in the library, Video Studio and rewrite editor in each interface language.
 18. Disable each dispatch, key, artifact-file and executable-path guard independently and require its regression test to fail.
