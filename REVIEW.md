@@ -150,3 +150,4 @@
 1. Exercise the effective Playwright server configurations for CI and verify each forwards stdout and stderr during startup, including the rollback site server.
 2. Run the isolated install with distinct runner-temp and restored-store paths and verify which store pnpm actually receives.
 3. Probe each Playwright server child with an unrelated parent variable and assert only selected scalar fields or exit codes.
+4. Exercise GUI launchers with a junction to the test runtime so removing the fixture never needs to unlink a mapped executable.

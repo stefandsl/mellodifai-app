@@ -1,6 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import {
-  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -13,7 +12,7 @@ import {
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { runInNewContext } from "node:vm";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -1332,7 +1331,6 @@ describe("desktop web key flags and restore safety backup (T48)", () => {
     const launcherExe = join(install, "MellodifAI.exe");
     const nodeDir = join(install, "node");
     const srcDir = join(install, "app", "apps", "windows", "src");
-    mkdirSync(nodeDir, { recursive: true });
     mkdirSync(srcDir, { recursive: true });
     const runnerTs = join(install, "open-browser-runner.mts");
     try {
@@ -1342,7 +1340,9 @@ describe("desktop web key flags and restore safety backup (T48)", () => {
         windowsHide: true,
       });
       expect(monitors).toMatch(/^1 -?\d+ -?\d+ [1-9]\d* [1-9]\d*$/mu);
-      copyFileSync(process.execPath, join(nodeDir, "node.exe"));
+      // The launcher needs node/node.exe. Keep the executable outside the tree
+      // being removed so Windows image locks cannot prevent fixture teardown.
+      symlinkSync(dirname(process.execPath), nodeDir, "junction");
       writeFileSync(
         runnerTs,
         [
