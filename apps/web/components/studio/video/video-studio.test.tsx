@@ -1019,31 +1019,27 @@ describe("Video Studio", () => {
       studio({ ...clip, visualizers: [queued] });
       act(() => useVideoStudio.getState().unwatch("job", { requestedAt }));
       act(() =>
-        useKnownClips
-          .getState()
-          .sync([
-            {
-              ...clip,
-              visualizers: [
-                { ...queued, status: "done", requestedAt: terminalTime },
-              ],
-            },
-          ]),
+        useKnownClips.getState().sync([
+          {
+            ...clip,
+            visualizers: [
+              { ...queued, status: "done", requestedAt: terminalTime },
+            ],
+          },
+        ]),
       );
       act(() => useKnownClips.getState().drop([clip.id]));
       expect(useVideoStudio.getState().watched).toEqual([]);
 
       act(() =>
-        useKnownClips
-          .getState()
-          .sync([
-            {
-              ...clip,
-              visualizers: [
-                { ...queued, requestedAt: "2026-12-02T10:00:00.123457Z" },
-              ],
-            },
-          ]),
+        useKnownClips.getState().sync([
+          {
+            ...clip,
+            visualizers: [
+              { ...queued, requestedAt: "2026-12-02T10:00:00.123457Z" },
+            ],
+          },
+        ]),
       );
       expect(useVideoStudio.getState().watched.map((w) => w.jobId)).toEqual([
         "job",

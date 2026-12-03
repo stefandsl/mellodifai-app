@@ -118,14 +118,13 @@ function pruneSettled(
       const id = item.jobId;
       const entry = id ? settled[id] : undefined;
       if (!id || !entry) continue;
-      const newer = !isSettledEntry(entry, item);
-      const older =
-        entry !== true &&
-        (compareTimestamps(item.requestedAt, entry.requestedAt) ?? 0) < 0;
-      if (
-        newer ||
-        (!older && (!item.status || !ACTIVE_STATUSES.has(item.status)))
-      ) {
+      // A terminal row may disappear and expose an older dialog snapshot.
+      // Only a strictly newer request supersedes a timestamped entry.
+      const superseded =
+        entry === true
+          ? !item.status || !ACTIVE_STATUSES.has(item.status)
+          : !isSettledEntry(entry, item);
+      if (superseded) {
         cleared ??= new Set();
         cleared.add(id);
       }
