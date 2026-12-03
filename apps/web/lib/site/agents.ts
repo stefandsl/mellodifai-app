@@ -625,7 +625,7 @@ function buildProfilesIt(
         ? [
             {
               title: "Aggiungi il connettore MellodifAI",
-              line: `In Claude, aggiungi un connettore personalizzato con il nostro indirizzo MCP remoto da Personalizza -> Connettori (il nome del menu puo cambiare in base al client). ${claudeOwnerRoute}`,
+              line: `In Claude, aggiungi un connettore personalizzato con il nostro indirizzo MCP remoto da Personalizza -> Connettori (il nome del menu può cambiare in base al client). ${claudeOwnerRoute}`,
               copyText: remoteUrl,
               copyLabel: "Copia indirizzo MCP",
               copyKind: "mcp-url",
@@ -668,7 +668,7 @@ function buildProfilesIt(
       mockChat: {
         clientLabel: "Claude",
         userPrompt:
-          "Riscrivi la seconda strofa del mio brano in italiano con un bridge piu caldo e controlla prima i limiti di oggi.",
+          "Riscrivi la seconda strofa del mio brano in italiano con un bridge più caldo e controlla prima i limiti di oggi.",
         toolName: "costs_get -> remake_edit",
         toolMeta: "permessi read + spend, idempotency_key allegata",
         assistantReply:
@@ -728,7 +728,7 @@ function buildProfilesIt(
             },
             {
               title: "Consenso OAuth al lancio",
-              line: "Quando il lancio pubblico sara attivo, ChatGPT aprira la schermata di consenso OAuth di MellodifAI per approvare read, create o spend prima di usare il connettore in chat.",
+              line: "Quando il lancio pubblico sarà attivo, ChatGPT aprirà la schermata di consenso OAuth di MellodifAI per approvare read, create o spend prima di usare il connettore in chat.",
             },
           ],
       mockChat: {
@@ -742,7 +742,7 @@ function buildProfilesIt(
       },
       faqClientAnswer: remoteUrl
         ? `Se usi un piano Business, Enterprise o Edu con il permesso di creare plugin, apri Plugins > + > Add custom MCP server senza attivare Developer Mode e collegati a ${remoteUrl} con OAuth.`
-        : `Il connettore remoto su ChatGPT web richiede il server HTTPS pubblico e sara disponibile al lancio. Oggi puoi avviare MellodifAI in locale (${config.localMcpUrl}) e collegare client locali o Codex CLI dal repository.`,
+        : `Il connettore remoto su ChatGPT web richiede il server HTTPS pubblico e sarà disponibile al lancio. Oggi puoi avviare MellodifAI in locale (${config.localMcpUrl}) e collegare client locali o Codex CLI dal repository.`,
     },
     gemini: {
       id: "gemini",
@@ -763,7 +763,7 @@ function buildProfilesIt(
         ? [
             {
               title: "Registra HTTP remoto come mellodifai-http",
-              line: "Aggiungi il trasporto HTTP in ~/.gemini/settings.json con il nome distinto mellodifai-http cosi non sovrascrive la voce stdio locale (senza --trust).",
+              line: "Aggiungi il trasporto HTTP in ~/.gemini/settings.json con il nome distinto mellodifai-http così non sovrascrive la voce stdio locale (senza --trust).",
               copyText: `gemini mcp add -s user --transport http mellodifai-http ${remoteUrl}`,
               copyLabel: "Copia comando HTTP Gemini",
               copyKind: "mcp-url",
@@ -847,7 +847,7 @@ function buildProfilesIt(
         },
         {
           title: "Aggiungi MellodifAI a Codex CLI",
-          line: "Registra il ponte stdio cosi Codex scrive [mcp_servers.mellodifai] in ~/.codex/config.toml, poi verifica gli schemi con mellodifai tools o codex mcp list.",
+          line: "Registra il ponte stdio così Codex scrive [mcp_servers.mellodifai] in ~/.codex/config.toml, poi verifica gli schemi con mellodifai tools o codex mcp list.",
           copyText: "codex mcp add mellodifai -- mellodifai mcp",
           copyLabel: "Copia comando Codex",
           copyKind: "cli",

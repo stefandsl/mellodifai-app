@@ -110,6 +110,38 @@ jobs:
               ForEach-Object { Get-Content $_.FullName -Tail 35 }
             throw "Setup failed ($($p.ExitCode))"
           }
+          # Print elapsed seconds only. Setup and desktop logs can contain private paths.
+          $phases = [ordered]@{
+            packages = 'Avvio preparazione.'
+            native = 'Preparo i componenti'
+            database = 'Avvio il database'
+            owner = 'Creo il tuo account'
+            build = "Preparo l'app"
+            web = "Avvio l'app"
+            worker = 'Avvio il motore'
+            ready = 'MellodifAI è pronto'
+          }
+          $lines = Get-Content "$target/data/logs/setup.log", "$target/data/logs/desktop-*.log"
+          # Native downloads and source builds run serially. Include their boundaries
+          # so a slow Go build is distinguishable from a slow archive transfer.
+          foreach ($line in $lines) {
+            if ($line -match '^(\S+) (postgres|postgrest|mailpit|go|node|auth|storage|ffmpeg|chrome-headless-shell|yt-dlp) \S+: installing$') {
+              Write-Host ("Preparation native install {0} started {1}" -f $Matches[2], $Matches[1])
+            }
+          }
+          $previous = $null
+          foreach ($phase in $phases.Keys) {
+            $pattern = '^(\S+) ' + [regex]::Escape($phases[$phase])
+            $entry = $lines | Select-String -Pattern $pattern | Select-Object -First 1
+            if (!$entry -and $phase -eq "owner") { continue }
+            if (!$entry) { throw "Missing fresh-install timing marker for $phase" }
+            $stamp = [DateTimeOffset]::Parse($entry.Matches[0].Groups[1].Value)
+            if ($previous) {
+              Write-Host ("Preparation {0}: {1:N1} seconds" -f $previous, ($stamp - $start).TotalSeconds)
+            }
+            $start = $stamp
+            $previous = $phase
+          }
           $health = Invoke-RestMethod http://127.0.0.1:46300/api/health
           if ($health.web -ne 'ok' -or $health.db -ne 'ok') { throw 'Installed web or database unhealthy' }
           $prefix = $target.TrimEnd('\') + '\'

@@ -281,6 +281,7 @@ export function MoreMenu({
 }) {
   const lang = useLocale();
   const router = useRouter();
+  const stemsUnavailable = useDesktopFeatureReason("stems", lang);
   const enqueue = usePlayer((s) => s.enqueue);
   const showDetails = useDetails((s) => s.show);
   const openStudio = useVideoStudio((s) => s.openFor);
@@ -293,7 +294,7 @@ export function MoreMenu({
       <DropdownMenu>
         <DropdownMenuTrigger
           aria-label={st(lang, "clip.more")}
-          className="inline-flex size-8 items-center justify-center rounded-full bg-[var(--surface-2)] outline-none hover:bg-[color-mix(in_oklab,var(--surface-2),var(--fg)_10%)] focus-visible:ring-2 focus-visible:ring-[var(--brand)]"
+          className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--surface-2)] outline-none hover:bg-[color-mix(in_oklab,var(--surface-2),var(--fg)_10%)] focus-visible:ring-2 focus-visible:ring-[var(--brand)]"
         >
           <MoreHorizontal className="size-4" />
         </DropdownMenuTrigger>
@@ -348,12 +349,21 @@ export function MoreMenu({
             {st(lang, "tool.rewrite")}
           </DropdownMenuItem>
           <DropdownMenuItem
-            disabled={!canSeparate(clip)}
+            disabled={!canSeparate(clip) || Boolean(stemsUnavailable)}
             onClick={() => void openStems(clip, lang, router.push)}
             className="rounded-lg"
           >
             <Layers />
-            {st(lang, "tool.stems")}
+            <span>
+              {st(lang, "tool.stems")}
+              {stemsUnavailable && (
+                <small className="block">
+                  {lang === "it"
+                    ? "Richiede il motore esterno"
+                    : "Requires the external engine"}
+                </small>
+              )}
+            </span>
           </DropdownMenuItem>
           <DropdownMenuItem
             disabled={!canStartFrom(clip)}
@@ -437,7 +447,7 @@ function Actions({ clip }: { clip: Clip }) {
   const button =
     "hidden h-8 items-center gap-1.5 rounded-full bg-[var(--surface-2)] text-[13px] outline-none hover:bg-[color-mix(in_oklab,var(--surface-2),var(--fg)_10%)] focus-visible:ring-2 focus-visible:ring-[var(--brand)] sm:inline-flex";
   return (
-    <div className="flex items-center gap-1.5">
+    <div className="flex flex-wrap items-center gap-1.5">
       <ReactionButtons
         id={clip.id}
         initial={clip.reaction}
@@ -523,7 +533,6 @@ export function StageLine({ clip }: { clip: Clip }) {
     return (
       <Link
         href={clip.href}
-        title={lyricReason}
         className="text-xs font-medium text-[var(--brand)] underline"
       >
         {lang === "it"
@@ -718,7 +727,7 @@ export function ClipCard({
       onClick={onCardClick}
       {...dragProps}
       className={cn(
-        "flex h-[110px] items-center gap-3 rounded-[20px] p-3",
+        "flex min-h-[110px] items-center gap-3 rounded-[20px] p-3",
         card,
       )}
     >
@@ -740,7 +749,7 @@ export function ClipCard({
           <Subtitle clip={clip} className="mt-0.5" />
         </div>
         <div className="flex items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 sm:gap-x-3">
             {trash ? (
               <RestoreButton clip={clip} onMoved={onMoved} />
             ) : (

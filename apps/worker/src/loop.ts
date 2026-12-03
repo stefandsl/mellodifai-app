@@ -338,8 +338,9 @@ export class WorkerLoop {
       signal.throwIfAborted();
       if (!project)
         throw new MissingRecord(`Project ${version.project_id} not found`);
-      await authorizeStage(db, job, version, project);
+      const disposition = await authorizeStage(db, job, version, project);
       authorized = true;
+      if (disposition === "superseded") return {};
       if (
         process.env.MDF_DESKTOP === "1" &&
         process.env.MDF_CUSTOM_ENGINE !== "1"
@@ -365,7 +366,6 @@ export class WorkerLoop {
           return {
             patch: {
               status: "takes_review",
-              chosen_take_id: null,
               render_attempt: (version.render_attempt ?? 1) + 1,
             },
           };

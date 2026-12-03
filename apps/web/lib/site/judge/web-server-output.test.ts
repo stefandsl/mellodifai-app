@@ -1,7 +1,9 @@
 // @vitest-environment node
+import { spawnSync } from "node:child_process";
 import { expect, it, vi } from "vitest";
 
 it("pipes startup output from every studio and site server in CI", async () => {
+  vi.stubEnv("UNRELATED_SERVER_CANARY", "fixture");
   vi.stubEnv("CI", "true");
   vi.stubEnv("WORKER_FAKE", "1");
   vi.stubEnv("E2E_PORT", "3294");
@@ -20,8 +22,20 @@ it("pipes startup output from every studio and site server in CI", async () => {
     );
     const { default: site } = await import("../../../playwright.site.config");
     const servers = [studio.webServer, site.webServer].flat();
-    expect(servers).toHaveLength(5);
+    expect(servers.length).toBe(5);
     for (const server of servers) {
+      const probe = spawnSync(
+        process.execPath,
+        [
+          "-e",
+          "process.exit(Number(Object.hasOwn(process.env, 'UNRELATED_SERVER_CANARY')))",
+        ],
+        {
+          env: { ...process.env, ...server?.env },
+          stdio: "ignore",
+        },
+      );
+      expect(probe.status).toBe(0);
       expect([server?.stdout, server?.stderr]).toEqual(["pipe", "pipe"]);
     }
   } finally {

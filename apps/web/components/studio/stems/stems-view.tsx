@@ -150,7 +150,14 @@ function Status({ page, events }: { page: StemsPage; events: JobEvent[] }) {
     if (!result.ok) toast.error(st(lang, "tool.stemsFailed"));
     router.refresh();
   };
-  if (reason) return <p role="status">{reason}</p>;
+  if (reason)
+    return (
+      <p role="status">
+        {lang === "it"
+          ? "Per separare le tracce serve il motore esterno."
+          : "Separating tracks requires the external engine."}
+      </p>
+    );
   if (!job || job.status === "done") {
     if (!canSeparate(page.clip))
       return (

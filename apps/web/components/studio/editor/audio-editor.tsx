@@ -613,6 +613,13 @@ export function AudioEditor({
         current === "rewrite" ? "rw.subtitle" : "edit.subtitle",
       )}
     >
+      {current === "rewrite" && (
+        <link
+          rel="stylesheet"
+          href="/studio-assets/range.css"
+          precedence="studio"
+        />
+      )}
       <Segmented<EditorTab>
         label={`${st(lang, "tool.trim")} / ${st(lang, "tool.rewrite")}`}
         value={current}

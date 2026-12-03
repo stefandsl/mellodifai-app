@@ -283,10 +283,9 @@ for (const width of [390, 1024, 1440]) {
       name: /Segna o togli la riga: Le luci sul porto/,
     });
     await expect(line).toBeVisible({ timeout: 20000 });
-    if ((await line.getAttribute("aria-pressed")) === "true") {
-      await line.click();
-      await expect(line).toHaveAttribute("aria-pressed", "false");
-    }
+    await expect(line).toHaveAttribute("aria-pressed", "true");
+    await line.click();
+    await expect(line).toHaveAttribute("aria-pressed", "false");
     await line.click();
     await expect(line).toHaveAttribute("aria-pressed", "true");
     await expect

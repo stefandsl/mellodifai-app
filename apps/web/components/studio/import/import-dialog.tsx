@@ -371,7 +371,7 @@ export function ImportDialog() {
           lang: item.lang,
           upload: path,
           source: {
-            kind: "suno",
+            kind: item.file ? "upload" : "suno",
             title: item.title.trim(),
             ...(item.author ? { author: item.author } : {}),
             ...(item.link ? { url: item.link } : {}),

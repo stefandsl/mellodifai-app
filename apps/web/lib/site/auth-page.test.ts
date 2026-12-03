@@ -242,3 +242,16 @@ it("reads the desktop Mailpit port from the shared stack table instead of a lite
     vi.resetModules();
   }
 });
+
+it("shows the registration switch on hosted login only", async () => {
+  staticSite.body =
+    '<footer><a href="/terms">Terms</a><a href="/signup" data-auth-switch="true">Registrati</a></footer>';
+  for (const desktop of ["0", "1"]) {
+    vi.stubEnv("MDF_DESKTOP", desktop);
+    const html = await (
+      await getAuthPage(new NextRequest(base + "/login?next=%2Flibrary"))
+    ).text();
+    expect(html.includes("Registrati")).toBe(desktop === "0");
+    expect(html).toContain('href="/terms"');
+  }
+});

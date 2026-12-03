@@ -33,6 +33,8 @@ InstallDir ""
 InstallDirRegKey HKCU "${APP_KEY}" "InstallDir"
 SpaceTexts none
 ShowInstDetails show
+; NSIS shares this progress label between installation and removal.
+CompletedText "Operazione completata"
 BrandingText "${APP} ${VERSION}"
 VIProductVersion "1.0.0.0"
 VIAddVersionKey "ProductName" "${APP}"

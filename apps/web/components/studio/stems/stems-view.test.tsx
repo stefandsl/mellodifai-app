@@ -346,12 +346,26 @@ describe("the separated tracks", () => {
   });
 });
 
-it("explains the unavailable desktop stems action", () => {
-  render(
-    <WorkerStateProvider value={{ ...NO_WORKER, isDesktop: true }}>
-      <StemsView page={page()} />
-    </WorkerStateProvider>,
-  );
-  expect(screen.getByRole("status")).toHaveTextContent("Demucs");
-  expect(screen.queryByRole("button", { name: "Separa le tracce" })).toBeNull();
-});
+it.each(["it", "en"] as const)(
+  "explains the unavailable desktop stems action in %s",
+  (lang) => {
+    render(
+      <LocaleProvider value={lang}>
+        <WorkerStateProvider value={{ ...NO_WORKER, isDesktop: true }}>
+          <StemsView page={page()} />
+        </WorkerStateProvider>
+      </LocaleProvider>,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent(
+      lang === "it" ? /motore esterno/iu : /external engine/iu,
+    );
+    expect(screen.getByRole("status")).not.toHaveTextContent(
+      /Python|PyTorch|Demucs/iu,
+    );
+    expect(
+      screen.queryByRole("button", {
+        name: /Separa le tracce|Separate tracks/iu,
+      }),
+    ).toBeNull();
+  },
+);

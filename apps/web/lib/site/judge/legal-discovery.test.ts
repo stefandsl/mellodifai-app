@@ -43,11 +43,12 @@ it("starts the built site on the selected lab port", async () => {
   vi.stubEnv("E2E_PORT", "3297");
   try {
     const { default: config } = await import("../../../playwright.site.config");
-    expect(config.webServer).toMatchObject({
-      command: "pnpm exec next start -H 127.0.0.1 -p 3297",
-      url: "http://127.0.0.1:3297/",
-      reuseExistingServer: false,
-    });
+    const server = Array.isArray(config.webServer)
+      ? config.webServer[0]
+      : config.webServer;
+    expect(server?.command).toBe("pnpm exec next start -H 127.0.0.1 -p 3297");
+    expect(server?.url).toBe("http://127.0.0.1:3297/");
+    expect(server?.reuseExistingServer).toBe(false);
   } finally {
     vi.unstubAllEnvs();
   }

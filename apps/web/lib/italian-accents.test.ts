@@ -46,7 +46,7 @@ it("flags Italian apostrophe-accent typos when introduced", () => {
   ).toEqual([]);
 });
 
-it("has zero Italian apostrophe-accent typos across web, desktop, installer, ops, worker and shared copy (Finding 7)", () => {
+it("checks Italian words for missing accents and apostrophe-accent typos across web, desktop, installer, ops, worker and shared copy (Finding 7)", () => {
   const files = execFileSync(
     "git",
     [
@@ -77,6 +77,10 @@ it("has zero Italian apostrophe-accent typos across web, desktop, installer, ops
   for (const rel of files) {
     const content = fs.readFileSync(path.join(REPO_ROOT, rel), "utf8");
     const found = findItalianApostropheAccents(content);
+    for (const match of content.matchAll(
+      /\b(?:piu|puo|cosi|perche|finche|gia|sara|aprira|velocita|lunedi|martedi|mercoledi|giovedi|venerdi)\b/giu,
+    ))
+      found.push(match[0]);
     for (const hit of found) violations.push(`${rel}: ${hit}`);
   }
   expect(violations).toEqual([]);

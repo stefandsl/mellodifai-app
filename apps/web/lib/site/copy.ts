@@ -1860,7 +1860,7 @@ const it: SiteCopy = {
       play: "Riproduci clip",
       pause: "Metti in pausa",
       seek: "Sposta nella linea temporale",
-      speed: "Velocita anteprima",
+      speed: "Velocità anteprima",
       mute: "Disattiva audio",
       volume: "Volume audio",
       fullscreen: "Schermo intero",
@@ -2153,12 +2153,12 @@ const it: SiteCopy = {
         a: "Si collega in locale tramite il ponte stdio mellodifai mcp dalla CLI del repository oppure via Streamable HTTP sul server locale; i connettori HTTPS pubblici aprono al lancio.",
       },
       {
-        q: "Quali permessi puo chiedere un agente?",
+        q: "Quali permessi può chiedere un agente?",
         a: "Esistono tre permessi espliciti: read (leggere brani, job, costi e rifacimenti), create (scegliere take, stem, bozze e video) e spend (riscritture e generazioni a pagamento).",
       },
       {
-        q: "Un agente puo pubblicare un video da solo?",
-        a: "No. L'agente prepara metadati, imposta uno slot e chiede conferma, ma il video resta privato finche non lo approvi nell'app o non esiste una regola scritta da te.",
+        q: "Un agente può pubblicare un video da solo?",
+        a: "No. L'agente prepara metadati, imposta uno slot e chiede conferma, ma il video resta privato finché non lo approvi nell'app o non esiste una regola scritta da te.",
       },
       {
         q: "Come vengono applicati i limiti di spesa?",

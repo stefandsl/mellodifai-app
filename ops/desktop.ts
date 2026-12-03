@@ -498,12 +498,35 @@ function edgeExe(): string | null {
   return null;
 }
 
+async function desktopWorkAreas(probe = run) {
+  const result = await probe(
+    join(app, "..", "MellodifAI.exe"),
+    ["work-areas"],
+    5000,
+  );
+  if (result.code !== 0) return [];
+  return result.stdout
+    .trim()
+    .split(/\r?\n/u)
+    .map((line) => line.split(" ").map(Number))
+    .filter(
+      (row): row is [number, number, number, number, number] =>
+        row.length === 5 &&
+        row.every(Number.isSafeInteger) &&
+        Number(row[3]) > 0 &&
+        Number(row[4]) > 0,
+    )
+    .sort(([primaryA], [primaryB]) => primaryB - primaryA)
+    .map(([, left, top, width, height]) => ({ left, top, width, height }));
+}
+
 const SIGN_IN_PAGE = join(P.run, "sign-in.html");
 
 export async function openBrowser(
   deps: {
     siteUrl?: string;
     browserDir?: string;
+    runDisplayProbe?: typeof run;
     signInPagePath?: string;
     edgeExe?: string | null;
     ownerExists?: boolean;
@@ -525,6 +548,7 @@ export async function openBrowser(
   await launchDesktopSignIn({
     siteUrl: deps.siteUrl ?? SITE_URL,
     browserDir: deps.browserDir ?? P.browser,
+    workAreas: () => desktopWorkAreas(deps.runDisplayProbe),
     signInPagePath: deps.signInPagePath ?? SIGN_IN_PAGE,
     edgeExe: deps.edgeExe !== undefined ? deps.edgeExe : edgeExe(),
     ownerExists: deps.ownerExists ?? existsSync(P.owner),

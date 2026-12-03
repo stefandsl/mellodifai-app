@@ -24,6 +24,16 @@
 20. Keep a single production `signalLauncherReady` implementation in `ops/lib/desktop.ts` and exercise it directly in the GUI launcher E2E test instead of maintaining an unused copy in `apps/windows/src/run.mjs`.
 21. Verify a pipe or object DACL by resolving its ACEs to binary SIDs (exactly one allow ACE, `EqualSid` with the token user), in the launcher after creation and in tests, never by matching SDDL text, because Windows writes well-known accounts as aliases such as `LA` for the built-in Administrator.
 
+22. Measure fresh Edge window bounds against the work area at 100%, 125% and 150% scaling and reopen a resized profile.
+23. Check translation switches on the dedicated Edge launch with an English browser and Italian content.
+24. Inspect the final progress label as well as the uninstaller header.
+25. Measure first preparation from timestamped package, native, database, build and service startup markers.
+
+26. Reopen the real sign-in HTML in headed Edge after resizing, then move its saved rectangle to a disconnected display and reopen it again.
+27. Seed both tabbed-window placement and unrelated app placement before checking a fresh owner window.
+28. Remove display metrics at each launcher boundary and verify the resulting Edge arguments at the spawn call.
+29. Exercise the native display query and count display probes when the default browser handles sign-in.
+
 ## General
 
 1. Route every custom Enter action, including modified shortcuts and menu activation, through the shared IME helper and include its handler in the call-site tests.
@@ -52,6 +62,12 @@
 15. Hold navigation in Next's action queue across a refresh timeout and verify the pathname commit preserves a retry already posting to the destination.
 16. Verify that the router state published to React resolves to the clicked destination while a trailing background POST is still held.
 
+10. Measure the localized repair link within a real list card at narrow column widths on wide screens.
+11. Render queued audio-only and Visualizer songs alongside deferred lyric songs before changing the repair guard.
+12. Read the rotating creation examples in Italian and check accented weekdays.
+13. Scan the Italian interface, including public agent guides, for missing final accents.
+14. Load the rewrite stylesheet with the initial editor document and toggle the first selected line after a cold navigation.
+
 ## Auth
 
 1. Keep any app-side non-owner email send cap strictly below GoTrue's configured `auth.rate_limit.email_sent` with reserved owner headroom, and test owner delivery against that GoTrue cap after non-owner sends hit their limit.
@@ -62,6 +78,8 @@
 6. Describe quota guarantees by recipient address. Identify who can exhaust each budget and document recovery with the latest emailed link or the local link generator.
 7. Test successful verification past the per-IP failure threshold with distinct emails from one IP.
 8. Bound the number of active sign-in map entries one IPv6 /48 can create by rotating /64s. Exercise sends, checks, an unrelated /48 and window expiry.
+
+9. Check the registration link on the single-owner desktop login and the hosted login.
 
 ## Installed media workflows
 
@@ -112,7 +130,24 @@
 42. Charge missing ffmpeg preparation for both the pinned archive and every file retained during extraction.
 43. Exercise the disk threshold with real artifact markers and required files, including a missing ffprobe in an otherwise installed ffmpeg directory.
 
+44. Stop a worker after recovering a timing job, reclaim the job and verify the replacement render attempt survives.
+45. Exercise bundled timing recovery with the master assets seeded by a rerender and verify the selected take survives.
+
+46. Reclaim a timing job whose idempotency key includes a retry suffix after its replacement attempt is saved.
+47. Recover a changed take without a seeded master and check the selected take after the attempt increases.
+48. Render an audio-ready desktop card, open its stems menu and check the disabled action and localized reason.
+49. Submit a local recording through the file picker and verify the source used by card and video labels.
+50. Advance the balance refresh clock with no Kie key and count refresh calls.
+51. Check native button disability and a real click with a valid song prompt and missing keys.
+
+52. Start the worker with and without a Kie key and count balance reads at startup and after ten minutes.
+53. Read the unavailable stems message and inspect the deferred lyric repair link's hover title for internal tool names.
+54. Measure the menu button width on the narrowest real localized card.
+55. Submit a fetched Suno share link and check the recorded source, author and URL.
+
 ## Windows runner
 
 1. Exercise the effective Playwright server configurations for CI and verify each forwards stdout and stderr during startup, including the rollback site server.
 2. Run the isolated install with distinct runner-temp and restored-store paths and verify which store pnpm actually receives.
+3. Probe each Playwright server child with an unrelated parent variable and assert only selected scalar fields or exit codes.
+4. Exercise GUI launchers with a junction to the test runtime so removing the fixture never needs to unlink a mapped executable.

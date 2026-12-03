@@ -477,7 +477,7 @@ function MakeVideoButton({ clip }: { clip: Clip }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const reason = useDesktopFeatureReason("timing", lang);
-  if (reason) return <p role="status">{reason}</p>;
+  if (reason) return null;
   return (
     <button
       type="button"

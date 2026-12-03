@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { importSong } from "@/app/actions/songs-from-songs";
 import { LocaleProvider } from "@/components/locale-provider";
 import {
   NO_WORKER,
@@ -11,9 +12,64 @@ import { AudioCard } from "../create/audio-card";
 import { ImportDialog } from "./import-dialog";
 
 const { error } = vi.hoisted(() => ({ error: vi.fn() }));
-vi.mock("sonner", () => ({ toast: { error } }));
+vi.mock("sonner", () => ({ toast: { error, success: vi.fn() } }));
 vi.mock("@/lib/studio/refresh", () => ({ refreshStudio: vi.fn() }));
 vi.mock("@/app/actions/songs-from-songs", () => ({ importSong: vi.fn() }));
+vi.mock("@/lib/supabase/browser", () => ({ createClient: () => ({}) }));
+vi.mock("@/lib/studio/audio-files", async (original) => ({
+  ...(await original<typeof import("@/lib/studio/audio-files")>()),
+  uploadAudio: async () => "uploads/recording.mp3",
+}));
+it("records a file picked on the PC as uploaded audio", async () => {
+  vi.mocked(importSong).mockResolvedValueOnce({ ok: true, id: "song" });
+  const input = open("it").querySelector("input[type=file]");
+  if (!input) throw new Error("Missing file picker");
+  const file = new File([""], "recording.mp3", { type: "audio/mpeg" });
+  Object.defineProperty(file, "arrayBuffer", {
+    value: async () => Uint8Array.of(255, 241, 80, 128).buffer,
+  });
+  fireEvent.change(input, { target: { files: [file] } });
+  await screen.findByDisplayValue("recording");
+  fireEvent.click(screen.getByRole("button", { name: "Importa la canzone" }));
+  await waitFor(() => expect(importSong).toHaveBeenCalled());
+  expect(importSong).toHaveBeenCalledWith(
+    expect.objectContaining({
+      source: expect.objectContaining({ kind: "upload" }),
+    }),
+  );
+});
+it("keeps the source of a fetched Suno share link", async () => {
+  vi.mocked(importSong).mockClear();
+  const url = "https://suno.com/s/sample";
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      Response.json({
+        path: "uploads/shared.mp3",
+        title: "Shared song",
+        author: "Singer",
+        url,
+      }),
+    ),
+  );
+  vi.mocked(importSong).mockResolvedValueOnce({ ok: true, id: "song" });
+  open("it");
+  fireEvent.change(screen.getByLabelText("Link di condivisione di Suno"), {
+    target: { value: url },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Recupera" }));
+  await screen.findByDisplayValue("Shared song");
+  fireEvent.click(screen.getByRole("button", { name: "Importa la canzone" }));
+  await waitFor(() => expect(importSong).toHaveBeenCalled());
+  expect(vi.mocked(importSong).mock.lastCall?.[0]).toMatchObject({
+    source: {
+      kind: "suno",
+      url,
+      author: "Singer",
+    },
+  });
+});
+
 afterEach(() => {
   useImportDialog.getState().hide();
   vi.unstubAllGlobals();

@@ -7,6 +7,7 @@ import {
 import { AUTH_ORIGINS } from "../../ops/lib/auth-origins";
 import { assertTestWebStack } from "../../ops/test-db-guard";
 import { localSupabaseUrl } from "./e2e/local-env";
+import { maskedServerEnvironment } from "./e2e/server-env";
 
 // The public site on three browser engines. The site needs no sign-in, so only the web server
 // runs (on E2E_PORT, the same guarded test stack as e2e/, never the owner's server on 3000).
@@ -61,7 +62,7 @@ const webServer = {
   stderr: "pipe",
   reuseExistingServer: false,
   env: {
-    ...process.env,
+    ...maskedServerEnvironment("web"),
     TEMP: process.env.TEMP ?? runtime,
     TMP: process.env.TMP ?? runtime,
     TMPDIR: process.env.TMPDIR ?? runtime,

@@ -63,6 +63,10 @@ async function render(request: NextRequest, notice = "", email = "") {
         `${prefix}?${escapeHtml(new URLSearchParams({ next }).toString())}"`,
     );
   if (page === "login" && isDesktopApp()) {
+    html = html.replace(
+      /<a\b[^>]*\bdata-auth-switch="true"[^>]*>[\s\S]*?<\/a>/u,
+      "",
+    );
     const dest = safeNext(next ?? "", isRemote(request.headers));
     const desktopError = query.get("desktop_error");
     html = html.replace(

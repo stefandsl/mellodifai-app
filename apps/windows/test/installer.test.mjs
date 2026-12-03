@@ -144,3 +144,7 @@ it("backs up through the windowed launcher", () => {
     /else if \(!silent && cmd == CMD_BACKUP\) \{\s*create_status_window\([^;]*Salvataggio del backup/u,
   );
 });
+
+it("sets the progress completion label for the uninstall page", () => {
+  expect(nsi.split(/\r?\n/)).toContain('CompletedText "Operazione completata"');
+});

@@ -1,6 +1,16 @@
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 import { LocaleProvider } from "@/components/locale-provider";
 import type { Clip } from "@/lib/studio/clips";
@@ -359,6 +369,21 @@ describe("audio tools from the card menu", () => {
     };
   };
 
+  it("explains unavailable stem extraction only inside the desktop menu", async () => {
+    render(
+      <WorkerStateProvider value={{ ...NO_WORKER, isDesktop: true }}>
+        <WorkspaceFeed clips={[withTake()]} />
+      </WorkerStateProvider>,
+    );
+    expect(card("Canzone a")).not.toHaveTextContent(/Python|Demucs|pipeline/);
+    await userEvent.click(
+      inCard("Canzone a").getByRole("button", { name: "Altre opzioni" }),
+    );
+    const item = await screen.findByRole("menuitem", { name: /Estrai stems/ });
+    expect(item).toHaveAttribute("aria-disabled", "true");
+    expect(item).toHaveTextContent("Richiede il motore esterno");
+  });
+
   it("opens the editor and asks for the stems of a song with a chosen take", async () => {
     feed([withTake()]);
     await userEvent.click((await menu()).edit);
@@ -408,10 +433,112 @@ it.each(["drafting", "song_queued"] as const)(
         <WorkspaceFeed clips={[song]} />
       </WorkerStateProvider>,
     );
-    expect(
-      screen.getByRole("link", {
-        name: /video con testo.*scegli.*audio.*Visualizer/i,
-      }),
-    ).toHaveAttribute("href", song.href);
+    const repair = screen.getByRole("link", {
+      name: /video con testo.*scegli.*audio.*Visualizer/i,
+    });
+    expect(repair).toHaveAttribute("href", song.href);
+    expect(repair.getAttribute("title") ?? "").not.toMatch(
+      /pipeline|\.sh|python/iu,
+    );
   },
 );
+
+it.each(["off", "visualizer"] as const)(
+  "keeps the normal queued stage for %s output",
+  (video) => {
+    const song = clip("waiting", {
+      status: "song_queued",
+      settings: { video },
+    });
+    render(
+      <WorkerStateProvider value={{ ...NO_WORKER, isDesktop: true }}>
+        <WorkspaceFeed clips={[song]} />
+      </WorkerStateProvider>,
+    );
+    expect(screen.queryByRole("link", { name: /video con testo/i })).toBeNull();
+  },
+);
+
+describe("card geometry in a browser", () => {
+  let browser: import("@playwright/test").Browser;
+  let compiler: Awaited<ReturnType<typeof import("tailwindcss").compile>>;
+
+  beforeAll(async () => {
+    const require = createRequire(import.meta.url);
+    const { chromium } =
+      require("@playwright/test") as typeof import("@playwright/test");
+    const { compile } = require("tailwindcss") as typeof import("tailwindcss");
+    const css = ["theme", "preflight"]
+      .map((name) =>
+        readFileSync(require.resolve(`tailwindcss/${name}.css`), "utf8"),
+      )
+      .join("\n");
+    compiler = await compile(`${css}\n@tailwind utilities;`);
+    browser = await chromium.launch();
+  });
+  afterAll(() => browser?.close());
+
+  it("keeps the deferred repair link inside list cards at desktop window widths", async () => {
+    const song = clip("waiting", { status: "drafting" });
+    render(
+      <WorkerStateProvider value={{ ...NO_WORKER, isDesktop: true }}>
+        <WorkspaceFeed clips={[song]} />
+      </WorkerStateProvider>,
+    );
+    const article = card("Canzone waiting");
+    const classes = [article, ...article.querySelectorAll("[class]")].flatMap(
+      (el) => [...el.classList],
+    );
+    const page = await browser.newPage();
+    await page.setContent(article.outerHTML);
+    await page.addStyleTag({ content: compiler.build(classes) });
+    for (const windowWidth of [1366, 1920]) {
+      await page.setViewportSize({ width: windowWidth, height: 768 });
+      for (const width of [326, 360, 420, 480]) {
+        const measured = await page.locator("article").evaluate((el, width) => {
+          el.style.width = `${width}px`;
+          const card = el.getBoundingClientRect();
+          const target = el.querySelector("a.underline");
+          if (!target) throw new Error("Missing repair link");
+          const link = target.getBoundingClientRect();
+          return {
+            height: card.height,
+            menuWidth: el
+              .querySelector('button[aria-label="Altre opzioni"]')!
+              .getBoundingClientRect().width,
+            lines:
+              link.height / parseFloat(getComputedStyle(target).lineHeight),
+            actionClearance:
+              el
+                .querySelector('button[aria-label="Altre opzioni"]')!
+                .getBoundingClientRect().left -
+              el
+                .querySelector('button[aria-label="Aggiungi a playlist"]')!
+                .getBoundingClientRect().right,
+            bottom: link.bottom - card.bottom,
+            right: link.right - card.right,
+            obscured: [...el.querySelectorAll("button")]
+              .filter((button) => {
+                const rect = button.getBoundingClientRect();
+                if (!rect.width) return false;
+                return !button.contains(
+                  document.elementFromPoint(
+                    rect.x + rect.width / 2,
+                    rect.y + rect.height / 2,
+                  ),
+                );
+              })
+              .map((button) => button.getAttribute("aria-label")),
+          };
+        }, width);
+        console.info("deferred card geometry", windowWidth, width, measured);
+        expect.soft(measured.menuWidth).toBe(32);
+        expect.soft(measured.bottom).toBeLessThanOrEqual(0);
+        expect.soft(measured.right).toBeLessThanOrEqual(0);
+        expect.soft(measured.obscured).toEqual([]);
+        expect.soft(measured.lines).toBeLessThanOrEqual(4);
+        expect.soft(measured.actionClearance).toBeGreaterThanOrEqual(0);
+      }
+    }
+  });
+});

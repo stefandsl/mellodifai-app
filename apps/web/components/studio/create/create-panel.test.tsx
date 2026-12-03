@@ -471,6 +471,7 @@ describe("provider key readiness before queuing", () => {
       "/settings#keys",
     );
     const submit = screen.getByRole("button", { name: "Crea canzone" });
+    expect(submit).toBeDisabled();
     expect(submit).toHaveAttribute("aria-disabled", "true");
     await userEvent.click(submit);
     expect(mock.create).not.toHaveBeenCalled();
