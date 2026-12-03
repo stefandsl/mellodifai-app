@@ -62,6 +62,34 @@ export async function prepareE2EServer(
   return target;
 }
 
+export function installE2EDependencies(
+  target: string,
+  pnpm: string,
+  runtime: string,
+  env: NodeJS.ProcessEnv,
+): void {
+  console.log("E2E Next: installing workspace dependencies");
+  const install = spawnSync(
+    process.execPath,
+    [
+      pnpm,
+      "install",
+      "--frozen-lockfile",
+      "--ignore-scripts",
+      "--store-dir",
+      runtimePath(env.npm_config_store_dir || join(runtime, "cache/pnpm")),
+    ],
+    {
+      cwd: target,
+      env,
+      windowsHide: true,
+      stdio: "inherit",
+    },
+  );
+  if (install.error || install.status !== 0)
+    throw new Error("E2E runtime dependency installation failed");
+}
+
 async function main() {
   assertTestStack(process.env);
   const port = Number(process.argv[2]);
@@ -85,26 +113,7 @@ async function main() {
     npm_config_cache: join(runtime, "cache/npm"),
     NEXT_TELEMETRY_DISABLED: "1",
   };
-  console.log("E2E Next: installing workspace dependencies");
-  const install = spawnSync(
-    process.execPath,
-    [
-      pnpm,
-      "install",
-      "--frozen-lockfile",
-      "--ignore-scripts",
-      "--store-dir",
-      join(runtime, "cache/pnpm"),
-    ],
-    {
-      cwd: target,
-      env,
-      windowsHide: true,
-      stdio: "inherit",
-    },
-  );
-  if (install.error || install.status !== 0)
-    throw new Error("E2E runtime dependency installation failed");
+  installE2EDependencies(target, pnpm, runtime, env);
   console.log(`E2E Next runtime: ${target}`);
   const child = spawn(
     process.execPath,

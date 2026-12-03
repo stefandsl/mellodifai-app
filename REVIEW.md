@@ -59,3 +59,4 @@
 ## Windows runner
 
 1. Exercise the effective Playwright server configurations for CI and verify each forwards stdout and stderr during startup, including the rollback site server.
+2. Run the isolated install with distinct runner-temp and restored-store paths and verify which store pnpm actually receives.
