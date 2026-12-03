@@ -23,6 +23,11 @@ it("reopens the sign-in window maximized only for a saved boolean preference", (
     );
     const args = appWindowArgs(page.href, profile, [area]);
     expect(args.includes("--start-maximized")).toBe(maximized === true);
-    expect(args).toContain("--window-size=900,700");
+    const geometry = args.filter((arg) => arg.startsWith("--window-"));
+    expect(geometry).toEqual(
+      maximized === true
+        ? []
+        : ["--window-position=30,40", "--window-size=900,700"],
+    );
   }
 });

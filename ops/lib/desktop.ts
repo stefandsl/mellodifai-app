@@ -639,8 +639,9 @@ function launchBounds(
 ) {
   const primary = areas[0];
   const saved = savedAppBounds(profile, url);
-  const state = saved?.maximized ? ["--start-maximized"] : [];
-  if (!primary) return state;
+  // Edge forces a normal window when either geometry switch accompanies this flag.
+  if (saved?.maximized) return ["--start-maximized"];
+  if (!primary) return [];
   // Pick the display containing the largest part of the window, or the primary
   // display when its old monitor has been disconnected.
   let area = primary;
@@ -675,7 +676,6 @@ function launchBounds(
     Math.min(saved?.top ?? area.top, area.top + area.height - height),
   );
   return [
-    ...state,
     "--window-position=" + left + "," + top,
     "--window-size=" + width + "," + height,
   ];

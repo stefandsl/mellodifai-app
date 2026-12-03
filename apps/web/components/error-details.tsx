@@ -10,8 +10,11 @@ const SHORT_ERROR = 200;
 
 export function ErrorDetails({ text }: { text: string }) {
   const lang = useLocale();
-  const { customEngineFolder } = useWorkerState();
-  const formatted = formatJobError(text, lang, { customEngineFolder });
+  const { customEngineFolder, isDesktop } = useWorkerState();
+  const formatted = formatJobError(text, lang, {
+    customEngineFolder,
+    showTechnicalDetails: !isDesktop,
+  });
   if (formatted.length <= SHORT_ERROR)
     return (
       <p role="alert" className="text-sm">

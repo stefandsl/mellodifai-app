@@ -34,7 +34,7 @@
 28. Remove display metrics at each launcher boundary and verify the resulting Edge arguments at the spawn call.
 29. Exercise the native display query and count display probes when the default browser handles sign-in.
 
-30. Reopen a maximized sign-in window and check that its normal restore rectangle survives.
+30. Verify Edge reports a maximized window on reopen and that normal windows still receive the saved, clamped geometry.
 
 ## General
 
@@ -92,7 +92,8 @@
 3. Pin the yt-dlp archive with its notices and pass its Node and ffmpeg locations to the downloader.
 4. Audit each stage through its child processes, scripts, Python packages, models and assets. Explain unavailable desktop workflows in Italian and English before dispatch.
 5. Check dependencies again at paid submission. Remove a later tool in a test and count both reservations and provider calls.
-6. Keep dependency names in service logs and exercise the localized feature, repair and legacy job messages in both interface languages.
+6. Keep desktop dependency names in service logs and exercise the localized feature, repair and legacy job messages in both interface languages.
+   Check hosted error details and uncertain paid submissions when changing the shared formatter.
 7. Exercise both the rendering notification and the studio error panel with a subprocess failure containing a private path.
 8. Try a text file named like audio and verify the import dialog refuses it before creating a song.
 9. Exercise analysis and AI writing with a valid input and a missing OpenRouter key.

@@ -29,3 +29,25 @@ it("uses custom engine folder copy when worker reports a custom engine folder (T
   expect(alert).toHaveTextContent(/cartella del motore che hai scelto/u);
   expect(alert).not.toHaveTextContent(/programma di installazione/u);
 });
+
+it.each(["en", "it"] as const)(
+  "keeps raw failure details in the hosted view and explains uncertain desktop submissions in %s",
+  (lang) => {
+    const raw = "outcome unknown from generate.mjs";
+    const view = (isDesktop: boolean) => (
+      <LocaleProvider value={lang}>
+        <WorkerStateProvider value={{ ...NO_WORKER, isDesktop }}>
+          <ErrorDetails text={raw} />
+        </WorkerStateProvider>
+      </LocaleProvider>
+    );
+    const { rerender } = render(view(false));
+    expect(screen.getByRole("alert")).toHaveTextContent(raw);
+    rerender(view(true));
+    expect(screen.getByRole("alert").textContent).toBe(
+      lang === "it"
+        ? "Esito dell’invio incerto. Verifica sul sito del servizio prima di riprovare."
+        : "Submission outcome unknown. Check the service before trying again.",
+    );
+  },
+);

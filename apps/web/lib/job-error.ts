@@ -23,6 +23,7 @@ export function stripFilePaths(text: string): string {
 
 export type FormatJobErrorOptions = {
   customEngineFolder?: boolean;
+  showTechnicalDetails?: boolean;
 };
 
 export function formatJobError(
@@ -34,6 +35,10 @@ export function formatJobError(
   if (!text) return "";
   const feature = /^desktop_feature:(\w+)$/u.exec(text)?.[1];
   if (feature) return desktopFeatureReason(feature, lang) ?? "";
+  if (!options?.showTechnicalDetails && /outcome unknown/iu.test(text))
+    return lang === "it"
+      ? "Esito dell’invio incerto. Verifica sul sito del servizio prima di riprovare."
+      : "Submission outcome unknown. Check the service before trying again.";
   if (
     /missing_media_tool:|spawn .*?(?:ffprobe|ffmpeg|yt-dlp|python)(?:\.exe)? ENOENT|manca il Chrome per i video|Missing required (?:component|Python environment):/iu.test(
       text,
@@ -103,6 +108,10 @@ export function formatJobError(
     return lang === "it"
       ? "Troppe richieste a kie. Riprova più tardi."
       : "Too many requests to kie. Try again later.";
+  if (options?.showTechnicalDetails && !/\b[\w.-]+ exited \d/iu.test(text)) {
+    const details = stripFilePaths(text);
+    if (details) return details;
+  }
   return lang === "it"
     ? "Elaborazione interrotta. Consulta il registro del worker."
     : "The processing stopped. See the worker log for details.";
