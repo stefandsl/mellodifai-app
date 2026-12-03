@@ -3288,7 +3288,6 @@ it.each([
   ["remake_ingest", "analysing"],
   ["remake_analyse", "analysing"],
   ["remake_rewrite", "analysing"],
-  ["timing", "producing"],
   ["storyboard", "producing"],
   ["render_master", "producing"],
   ["render_hook", "producing"],
@@ -3318,3 +3317,44 @@ it.each([
     expect(db.jobs[0]?.error).toBe("desktop_feature:" + stage);
   },
 );
+
+it("keeps an uncertain paid submission for reconciliation", async () => {
+  const { ctx, kieLedger } = await setup();
+  const run = ctx.engine.run.bind(ctx.engine);
+  vi.spyOn(ctx.engine, "run").mockImplementation(async (cmd, args, opts) => {
+    if (args[1] === "generate") throw new Error("pipe closed");
+    return run(cmd, args, opts);
+  });
+  await expect(stages.generate_song?.(ctx)).rejects.toThrow("pipe closed");
+  expect(kieLedger.settle).not.toHaveBeenCalled();
+  expect(ctx.version.kie_submit_state).toBe("submitting");
+  expect(await readdir(ctx.ws.outDir)).toContain("submitting-1.json");
+});
+
+it("returns a legacy timing job to take review without losing the paid takes", async () => {
+  const { ctx, db } = await setup();
+  vi.stubEnv("MDF_DESKTOP", "1");
+  vi.stubEnv("MDF_CUSTOM_ENGINE", "0");
+  ctx.job.stage = "timing";
+  ctx.version.status = "producing";
+  db.jobs.push(ctx.job);
+  const takes = db.takes.map((take) => take.id);
+  const attempt = ctx.version.render_attempt ?? 1;
+  const handler = vi.fn(async () => ({}));
+  await workerWithTestStages({
+    db,
+    workerId: "worker",
+    stages: { timing: handler },
+    engine: ctx.engine,
+    storage: ctx.storage,
+    secrets: ctx.secrets,
+    workspace: { forVersion: async () => ctx.ws },
+  }).runOnce();
+  expect(handler).not.toHaveBeenCalled();
+  expect(ctx.job.status).toBe("done");
+  expect(ctx.version.status).toBe("takes_review");
+  expect(ctx.version.chosen_take_id).toBeNull();
+  expect(ctx.version.render_attempt).toBe(attempt + 1);
+  expect(db.takes.map((take) => take.id)).toEqual(takes);
+  expect(db.jobs).toHaveLength(1);
+});

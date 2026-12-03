@@ -1,5 +1,6 @@
 "use client";
 
+import { resolveSongVideo } from "@mellodifai/shared";
 import { cn } from "cn";
 import {
   Clapperboard,
@@ -56,6 +57,7 @@ import { AddToPlaylistDialog } from "../playlist-dialog";
 import { ReactionButtons } from "../reaction-buttons";
 import { ShareDialog } from "../share-dialog";
 import { StemsBadge } from "../stems/stems-badge";
+import { useDesktopFeatureReason } from "../worker-state";
 import { clipBadge, detailFor } from "./clip-detail";
 import { hasNextStep, NextStep } from "./next-step";
 
@@ -512,6 +514,23 @@ export function QueueBadge({ clip }: { clip: Clip }) {
 
 export function StageLine({ clip }: { clip: Clip }) {
   const lang = useLocale();
+  const lyricReason = useDesktopFeatureReason("timing", lang);
+  if (
+    lyricReason &&
+    (clip.status === "drafting" || clip.status === "song_queued") &&
+    resolveSongVideo(clip.settings.video) === "lyric"
+  )
+    return (
+      <Link
+        href={clip.href}
+        title={lyricReason}
+        className="text-xs font-medium text-[var(--brand)] underline"
+      >
+        {lang === "it"
+          ? "Video con testo non disponibile. Scegli solo audio o Visualizer."
+          : "Lyric video unavailable. Choose audio only or Visualizer."}
+      </Link>
+    );
   const label = st(lang, `stage.${clip.status}` as "stage.drafting");
   const action = needsAction(clip.status);
   // From sm up the status badge already says this; phones show only this line.
@@ -732,9 +751,7 @@ export function ClipCard({
                 {hasNextStep(clip) ? (
                   <NextStep clip={clip} />
                 ) : (
-                  <span className="truncate">
-                    <StageLine clip={clip} />
-                  </span>
+                  <StageLine clip={clip} />
                 )}
               </>
             )}
