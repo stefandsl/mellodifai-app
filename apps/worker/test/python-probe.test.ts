@@ -1,6 +1,13 @@
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { promisify } from "node:util";
 import { expect, it, vi } from "vitest";
-import { probePython } from "../src/job-tools.js";
+import {
+  preflightPaidJob,
+  probePython,
+  withJobTools,
+} from "../src/job-tools.js";
 
 const { execute } = vi.hoisted(() => ({ execute: vi.fn() }));
 vi.mock("node:child_process", async (original) => ({
@@ -30,4 +37,27 @@ it("shares an asynchronous bounded Python check and retries failed probes", asyn
   await probePython(process.execPath, ["torch"]);
   await probePython(process.execPath, ["torch"]);
   expect(execute).toHaveBeenCalledTimes(2);
+});
+
+it("checks an installed remake stems environment before paid analysis", async () => {
+  const root = await mkdtemp(join(tmpdir(), "remake-probe-"));
+  try {
+    vi.stubEnv("REMAKE_ENGINE_ROOT", root);
+    vi.stubEnv("MDF_FFPROBE", process.execPath);
+    vi.stubEnv("MDF_FFMPEG", process.execPath);
+    vi.stubEnv("REMAKE_PYTHON", process.execPath);
+    vi.stubEnv("REMAKE_STEMS_PYTHON", process.execPath);
+    vi.stubEnv("REMAKE_LABSE_PYTHON", process.execPath);
+    await mkdir(join(root, "tools"));
+    await writeFile(join(root, "tools", "analyze_audio.py"), "");
+    execute.mockImplementation(async (_cmd, args: string[]) => ({
+      stdout: args.includes("demucs") ? "demucs" : "",
+    }));
+    await expect(
+      withJobTools("remake_analyse", {}, preflightPaidJob),
+    ).rejects.toThrow("Missing required Python environment: demucs");
+  } finally {
+    vi.unstubAllEnvs();
+    await rm(root, { recursive: true, force: true });
+  }
 });

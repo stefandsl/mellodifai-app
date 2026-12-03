@@ -785,3 +785,20 @@ describe("lyrics_assist (songless job)", () => {
     expect(stranger.jobs[0]?.error).toMatch(/Unauthorized/u);
   });
 });
+
+it("rechecks dependencies at the remake transcription callback", async () => {
+  const db = setup({}, [job("remake_ingest")]);
+  const engine = fakeRemakeEngine(async () => {});
+  vi.spyOn(engine, "ingest").mockImplementation(async (_url, opts) => {
+    vi.stubEnv("MDF_FFPROBE", join(scratch(), "absent"));
+    await opts.beforeTranscription();
+    throw new Error("transcription reached");
+  });
+  try {
+    vi.stubEnv("MDF_FFMPEG", process.execPath);
+    await loop(db, engine).runOnce();
+    expect(db.jobs[0]?.error).toBe("missing_media_tool:ffprobe");
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});

@@ -136,3 +136,29 @@ describe("VisualizerWatcher", () => {
     unmount();
   });
 });
+
+it("shows a localized renderer error in the failure notification", async () => {
+  mock.jobsIn.mockResolvedValue({
+    data: [
+      {
+        id: "job-1",
+        status: "failed",
+        error: "Remotion exited 1 C:/private/render.js",
+      },
+    ],
+  });
+  await act(async () => {
+    render(
+      <LocaleProvider value="it">
+        <VisualizerWatcher />
+      </LocaleProvider>,
+    );
+  });
+  expect(mock.toast.error).toHaveBeenCalledWith(
+    expect.any(String),
+    expect.objectContaining({
+      description:
+        "Il motore video si è fermato. Consulta il registro del worker per i dettagli.",
+    }),
+  );
+});

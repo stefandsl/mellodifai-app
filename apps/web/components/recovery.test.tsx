@@ -4,6 +4,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 const actions = vi.hoisted(() => ({
   resolveUpload: vi.fn(async () => ({ ok: true })),
   resolveKieSubmission: vi.fn(async () => ({ ok: true })),
+  setSongVideo: vi.fn(async () => ({ ok: true })),
   retryStage: vi.fn(async () => ({ ok: true })),
 }));
 vi.mock("@/app/actions/checkpoints", () => ({ ...actions }));
@@ -14,6 +15,7 @@ import {
   type PublicationView,
   PublishPanel,
 } from "./project-workspace";
+import { NO_WORKER, WorkerStateProvider } from "./studio/worker-state";
 
 beforeEach(() => vi.clearAllMocks());
 it("localizes the current privacy in the Italian publication panel", () => {
@@ -247,6 +249,46 @@ it.each([false, true])(
         charged,
         ...(charged ? { taskId: "task-123" } : {}),
       }),
+    );
+  },
+);
+
+it.each(["draft_lyrics", "generate_song"])(
+  "repairs a failed desktop %s before retrying the same stage",
+  async (stage) => {
+    render(
+      <WorkerStateProvider value={{ ...NO_WORKER, isDesktop: true }}>
+        <ProjectWorkspace
+          version={{
+            id: "version",
+            status: "failed",
+            lang: "it",
+            lyric_pack: null,
+            generation_count: 1,
+            render_attempt: 1,
+          }}
+          takes={[]}
+          renders={[]}
+          publication={null}
+          failedJob={{ id: "job", stage, error: "desktop_feature:timing" }}
+        />
+      </WorkerStateProvider>,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Usa Visualizer e riprova" }),
+    );
+    await waitFor(() =>
+      expect(actions.retryStage).toHaveBeenCalledWith({
+        versionId: "version",
+        jobId: "job",
+      }),
+    );
+    expect(actions.setSongVideo).toHaveBeenCalledWith({
+      versionId: "version",
+      video: "visualizer",
+    });
+    expect(actions.setSongVideo.mock.invocationCallOrder[0]).toBeLessThan(
+      actions.retryStage.mock.invocationCallOrder[0]!,
     );
   },
 );

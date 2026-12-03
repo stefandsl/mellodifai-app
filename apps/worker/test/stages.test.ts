@@ -18,6 +18,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { InMemoryDb } from "../src/db.js";
 import { Engine, type Spawn } from "../src/engine.js";
 import { createFakeStages, fakePack } from "../src/fake/index.js";
+import { preflightPaidJob, withJobTools } from "../src/job-tools.js";
 import type { StageContext } from "../src/loop.js";
 import { startBalanceRefresh } from "../src/main.js";
 import { workerTempDir } from "../src/runtime.js";
@@ -354,7 +355,11 @@ it.each([
   },
 );
 it.each([
-  [4, "balance 3 credits < 12 needed", true],
+  [
+    4,
+    "balance 5 credits < 12 needed for one call: top up at kie.ai first",
+    true,
+  ],
   [1, "Error: HTTP 503 /api/v1/chat/credit: unavailable", true],
   [1, "Error: HTTP 500 /api/v1/jobs/createTask: internal error", false],
   [1, "Error: HTTP 502 /api/v1/jobs/createTask: bad gateway", false],
@@ -391,7 +396,11 @@ it.each([
     output.submitCode = code;
     output.submitError = stderr;
     await expect(stages.generate_song?.(ctx)).rejects.toThrow(
-      notCharged ? "not charged" : "unknown",
+      code === 4
+        ? "kie_insufficient_credits"
+        : notCharged
+          ? "not charged"
+          : "unknown",
     );
     expect(ctx.version.kie_submit_state).toBe(notCharged ? null : "submitting");
     if (notCharged)
@@ -1885,6 +1894,7 @@ async function installTimingFixture(root: string) {
     await writeFile(join(packages, name + ".py"), "# fixture");
   await writeFile(join(bin, win ? "bash.exe" : "bash"), "", { mode: 0o755 });
   vi.stubEnv("PATH", [bin, process.env.PATH].join(delimiter));
+  return packages;
 }
 
 it("pre-migration job reserves on demand before the first paid call", async () => {
@@ -3185,25 +3195,75 @@ it.each(["w", "word", "missing"])(
   },
 );
 
-it("stops a bundled desktop song without an explicit video mode before generation", async () => {
-  const { ctx, db, kieLedger } = await setup();
-  vi.stubEnv("MDF_DESKTOP", "1");
-  vi.stubEnv("MDF_CUSTOM_ENGINE", "0");
-  ctx.project.song_settings = {};
-  ctx.job.stage = "generate_song";
-  ctx.version.status = "song_queued";
-  db.jobs.push(ctx.job);
-  const generate = vi.fn();
-  await workerWithTestStages({
-    db,
-    workerId: "worker",
-    stages: { generate_song: generate },
-    engine: ctx.engine,
-    storage: ctx.storage,
-    secrets: ctx.secrets,
-    workspace: { forVersion: async () => ctx.ws },
-    kieLedger: () => kieLedger,
-  }).runOnce();
-  expect(generate).not.toHaveBeenCalled();
-  expect(db.jobs[0]?.error).toContain("desktop_feature:timing");
+it.each(["draft_lyrics", "generate_song"] as const)(
+  "resumes queued desktop %s after the video choice is repaired",
+  async (stage) => {
+    const { ctx, db, kieLedger } = await setup();
+    vi.stubEnv("MDF_DESKTOP", "1");
+    vi.stubEnv("MDF_CUSTOM_ENGINE", "0");
+    ctx.project.song_settings = {};
+    ctx.job.stage = stage;
+    ctx.version.status = stage === "draft_lyrics" ? "drafting" : "song_queued";
+    db.jobs.push(ctx.job);
+    const generate = vi.fn(async () => ({}));
+    const worker = workerWithTestStages({
+      db,
+      workerId: "worker",
+      stages: { [stage]: generate },
+      engine: ctx.engine,
+      storage: ctx.storage,
+      secrets: ctx.secrets,
+      workspace: { forVersion: async () => ctx.ws },
+      kieLedger: () => kieLedger,
+    });
+    await worker.runOnce();
+    expect(generate).not.toHaveBeenCalled();
+    expect(db.jobs[0]?.error).toContain("desktop_feature:timing");
+    expect(db.jobs[0]?.status).toBe("queued");
+    expect(ctx.version.status).not.toBe("failed");
+    ctx.project.song_settings = { video: "off" };
+    ctx.job.not_before = null;
+    await worker.runOnce();
+    expect(generate).toHaveBeenCalledOnce();
+    expect(db.jobs[0]?.status).toBe("done");
+  },
+);
+
+it("settles at zero when paid subprocess preflight refuses before spawn", async () => {
+  const { ctx, kieLedger, calls } = await setup();
+  const run = ctx.engine.run.bind(ctx.engine);
+  vi.spyOn(ctx.engine, "run").mockImplementation(async (cmd, args, opts) => {
+    if (args[1] !== "generate") return run(cmd, args, opts);
+    const engine = new Engine({
+      log: ctx.log,
+      secrets: ctx.secrets,
+      validateEntries: async () => {
+        vi.stubEnv("MDF_DESKTOP", "1");
+        vi.stubEnv("MDF_FFPROBE", join(ctx.ws.root, "absent"));
+        return true;
+      },
+      spawn: () => {
+        throw new Error("unexpected spawn");
+      },
+    });
+    return engine.run(cmd, args, opts);
+  });
+  await expect(stages.generate_song?.(ctx)).rejects.toThrow(
+    "missing_media_tool:",
+  );
+  expect(kieLedger.settle).toHaveBeenCalledWith("entry", { credit: 0 });
+  expect(ctx.version.kie_submit_state).toBeNull();
+  expect(await readdir(ctx.ws.outDir)).not.toContain("submitting-1.json");
+  expect(calls.some((c) => c.args[1] === "generate")).toBe(false);
+});
+
+it("requires the stems Python modules for lyric timing", async () => {
+  const { ctx } = await setup();
+  const packages = await installTimingFixture(ctx.ws.root);
+  vi.stubEnv("MDF_FFMPEG", process.execPath);
+  vi.stubEnv("MDF_FFPROBE", process.execPath);
+  await rm(join(packages, "demucs.py"));
+  await expect(withJobTools("timing", {}, preflightPaidJob)).rejects.toThrow(
+    "Missing required Python environment: demucs",
+  );
 });

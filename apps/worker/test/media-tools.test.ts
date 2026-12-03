@@ -5,7 +5,8 @@ import {
 } from "@mellodifai/shared/media-tools";
 import { afterEach, expect, it, vi } from "vitest";
 import { Engine } from "../src/engine.js";
-import { withJobTools } from "../src/job-tools.js";
+import { preflightPaidJob, withJobTools } from "../src/job-tools.js";
+import { KieClient } from "../src/providers/kie-client.js";
 import type { Ledger } from "../src/providers/ledger.js";
 import { paidCall } from "../src/providers/paid.js";
 
@@ -118,4 +119,34 @@ it("uses the configured Bash with no PATH and reports a missing interpreter", ()
   expect(mediaTool("bash")).toBe(process.execPath);
   vi.stubEnv("MDF_BASH", join(process.execPath, "missing.exe"));
   expect(() => mediaTool("bash")).toThrow("missing_media_tool:bash");
+});
+
+it("checks Chrome before charging for a visualizer song", async () => {
+  isolatedDesktop();
+  vi.stubEnv("REMOTION_BROWSER", join(process.execPath, "gone"));
+  await expect(
+    withJobTools(
+      "draft_lyrics",
+      { engine: "ace-step", video: "visualizer" },
+      preflightPaidJob,
+    ),
+  ).rejects.toThrow("missing_media_tool:chrome-headless-shell");
+});
+it("checks tools before a direct Kie task POST", async () => {
+  isolatedDesktop();
+  vi.stubEnv("MDF_FFPROBE", join(process.execPath, "gone"));
+  const request = vi.fn();
+  const client = new KieClient("test", request);
+  await expect(client.createTask({ model: "test", input: {} })).rejects.toThrow(
+    "missing_media_tool:ffprobe",
+  );
+  expect(request).not.toHaveBeenCalled();
+});
+
+it("checks configured Chrome for lyric timing", async () => {
+  isolatedDesktop();
+  vi.stubEnv("REMOTION_BROWSER", join(process.execPath, "gone"));
+  await expect(withJobTools("timing", {}, preflightPaidJob)).rejects.toThrow(
+    "missing_media_tool:chrome-headless-shell",
+  );
 });

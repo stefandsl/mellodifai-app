@@ -606,22 +606,25 @@ it.each(["lyrics_assist_request", "remake_start"])(
     }
   },
 );
-it("refuses the default lyric output before dispatch in the bundled desktop", async () => {
-  vi.stubEnv("MDF_DESKTOP", "1");
-  try {
-    const { runOp } = await import("./run");
-    const { desktopFeatureReason } = await import("@mellodifai/shared");
-    expect(
-      await runOp({ ...def, name: "song_create" }, keyedCtx, { value: "test" }),
-    ).toMatchObject({
-      ok: false,
-      message: desktopFeatureReason("timing", "en"),
-    });
-    expect(mocks.callOps).not.toHaveBeenCalled();
-  } finally {
-    vi.unstubAllEnvs();
-  }
-});
+it.each(["song_create", "song_video_set"])(
+  "refuses lyric output for %s before desktop dispatch",
+  async (name) => {
+    vi.stubEnv("MDF_DESKTOP", "1");
+    try {
+      const { runOp } = await import("./run");
+      const { desktopFeatureReason } = await import("@mellodifai/shared");
+      expect(
+        await runOp({ ...def, name }, keyedCtx, { value: "test" }),
+      ).toMatchObject({
+        ok: false,
+        message: desktopFeatureReason("timing", "en"),
+      });
+      expect(mocks.callOps).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  },
+);
 
 it("dispatches a desktop take selection without forcing lyric rendering", async () => {
   vi.stubEnv("MDF_DESKTOP", "1");
@@ -639,4 +642,35 @@ it("dispatches a desktop take selection without forcing lyric rendering", async 
   } finally {
     vi.unstubAllEnvs();
   }
+});
+
+it("guards the saved video during desktop lyric approval", async () => {
+  vi.stubEnv("MDF_DESKTOP", "1");
+  try {
+    const { runOp } = await import("./run");
+    await runOp({ ...def, name: "lyrics_approve" }, keyedCtx, {
+      value: "version",
+    });
+    expect(mocks.callOps).toHaveBeenCalledWith(def.fn, [
+      expect.objectContaining({ desktop_lyrics_approval: true }),
+      "version",
+    ]);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
+it("translates a desktop feature refusal in the session action", async () => {
+  const { remoteAction } = await import("../run-action");
+  mocks.callOps.mockResolvedValueOnce({
+    ok: false,
+    code: "validation",
+    message: "English",
+    details: { reason: "desktop_feature", stage: "timing" },
+  });
+  const result = await remoteAction(def, { value: "test" });
+  expect(result).toMatchObject({
+    ok: false,
+    error: expect.stringContaining("Questa funzione richiede"),
+  });
 });

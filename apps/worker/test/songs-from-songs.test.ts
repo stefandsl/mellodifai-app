@@ -16,8 +16,9 @@ import { kieTrackIds } from "../src/stages/generate-song.js";
 import { IMPORT_TEXT } from "../src/stages/import-audio.js";
 import { stages } from "../src/stages/index.js";
 import { LOCAL_TEXT } from "../src/stages/local-engine.js";
-import { storeHeardTiming } from "../src/stages/score-takes.js";
+import { scoreTakes, storeHeardTiming } from "../src/stages/score-takes.js";
 import {
+  inspectSource,
   kieSourceTask,
   SOURCE_TEXT,
   songSource,
@@ -57,6 +58,7 @@ async function setup(
   seconds = 200,
   // Whether the uploaded file carries artwork (an attached picture ffmpeg can map).
   artwork = true,
+  codec = seconds > 0 ? "pcm_s16le" : "",
 ) {
   const root = await mkdtemp(join(tmpdir(), "mellodifai-sfs-"));
   roots.push(root);
@@ -78,7 +80,7 @@ async function setup(
     setImmediate(() => {
       void (async () => {
         if (cmd === "ffprobe" && args.includes("stream=codec_name"))
-          child.stdout.emit("data", seconds > 0 ? "pcm_s16le" : "");
+          child.stdout.emit("data", codec);
         else if (cmd === "ffprobe") child.stdout.emit("data", `${seconds}\n`);
         if (!artwork && cmd === "ffmpeg" && args.includes("0:v:0")) {
           child.stderr.emit("data", "Stream map '0:v:0' matches no streams.\n");
@@ -506,3 +508,55 @@ it("rejects a cover without an audio stream before any reservation or provider r
   expect(ledger.open).not.toHaveBeenCalled();
   expect(provider).not.toHaveBeenCalled();
 });
+
+it("logs the bundled scoring limitation once per song in one language", async () => {
+  const { ctx } = await setup();
+  vi.stubEnv("MDF_DESKTOP", "1");
+  try {
+    await scoreTakes(ctx, []);
+    expect(ctx.log).toHaveBeenCalledWith(
+      "Valutazione non disponibile: manca score_takes.py.",
+    );
+    ctx.version.lang = "en";
+    await scoreTakes(ctx, []);
+    expect(ctx.log).toHaveBeenLastCalledWith(
+      "Take scoring unavailable: score_takes.py is missing.",
+    );
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+it("checks uploaded audio before drafting any lyrics", async () => {
+  const { ctx } = await setup({ source: { mode: "cover", upload: UPLOAD } }, 0);
+  await expect(stages.draft_lyrics?.(ctx)).rejects.toThrow(SOURCE_TEXT.invalid);
+});
+
+it("rejects video-only source audio even with positive container duration", async () => {
+  const { ctx } = await setup({}, 200, true, "");
+  await expect(
+    inspectSource(ctx, { mode: "cover", upload: UPLOAD }),
+  ).rejects.toThrow(SOURCE_TEXT.invalid);
+});
+it.each(["mp3", "pcm_s16le"])(
+  "uploads %s as MP3 and transcodes only when required",
+  async (codec) => {
+    const { ctx, calls } = await setup({}, 200, true, codec);
+    const client = new KieClient("test");
+    vi.spyOn(client, "credits").mockResolvedValue(100);
+    const upload = vi
+      .spyOn(client, "upload")
+      .mockResolvedValue("https://example.test/recording");
+    vi.spyOn(client, "createTask").mockResolvedValue("task");
+    await submitSourceTask(
+      ctx,
+      { mode: "cover", upload: UPLOAD },
+      pack(),
+      client,
+    );
+    expect(calls.some((c) => c.cmd === "ffmpeg")).toBe(codec !== "mp3");
+    expect(upload).toHaveBeenCalledWith(
+      expect.stringContaining(codec === "mp3" ? "source.wav" : "encoded.mp3"),
+      "audio/mpeg",
+    );
+  },
+);

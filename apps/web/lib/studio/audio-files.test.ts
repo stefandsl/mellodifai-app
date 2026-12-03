@@ -50,3 +50,14 @@ it.each(["adpcm.wav", "adts.mp3", "layer2.mp3"])(
     }
   },
 );
+
+it.each([
+  ["Windows-1252", [0x63, 0x61, 0x66, 0xe9]],
+  ["UTF-16LE", [0xff, 0xfe, 0x61, 0]],
+  ["UTF-16BE", [0xfe, 0xff, 0, 0x61]],
+  ["PDF", [37, 80, 68, 70, 45, 0, 255]],
+  ["JPEG", [255, 216, 255, 224, 0]],
+] as const)("rejects %s disguised as MP3", async (_, bytes) => {
+  const { inspectAudio } = await import("./audio-files");
+  expect(await inspectAudio(new Blob([Uint8Array.from(bytes)]))).toBeNull();
+});

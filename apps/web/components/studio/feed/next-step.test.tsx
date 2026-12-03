@@ -404,3 +404,18 @@ it("keeps the audio choice available on a bundled desktop without the lyric engi
     dialog.getByRole("button", { name: "Tieni solo l'audio" }),
   ).toBeEnabled();
 });
+
+it("saves a supported output before approving a legacy desktop song", async () => {
+  render(withWorker(<NextStep clip={clip()} />, { isDesktop: true }));
+  await userEvent.click(screen.getByRole("button", { name: "Approva e crea" }));
+  const approve = screen.getByRole("button", { name: "Approva · 12 crediti" });
+  mock.video.mockResolvedValueOnce({ ok: false, error: "save failed" });
+  await userEvent.click(approve);
+  expect(mock.approve).not.toHaveBeenCalled();
+  await userEvent.click(approve);
+  expect(mock.video).toHaveBeenCalledWith({
+    versionId: "v1",
+    video: "visualizer",
+  });
+  expect(mock.approve).toHaveBeenCalledOnce();
+});

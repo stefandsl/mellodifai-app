@@ -10,6 +10,14 @@ vi.mock("node:fs", async (original) => ({
 vi.mock("../../lib/native/build.js", async (original) => ({
   ...(await original<typeof import("../../lib/native/build.js")>()),
   installNative: vi.fn(),
+  nativeTools: vi.fn(),
+}));
+
+vi.mock("../../lib/native/artifacts.js", async (original) => ({
+  ...(await original<typeof import("../../lib/native/artifacts.js")>()),
+  requireArtifact: (name: string) => {
+    if (name !== "go") throw new Error("Missing " + name);
+  },
 }));
 
 afterEach(() => {
@@ -38,3 +46,9 @@ it.skipIf(process.platform !== "win32")(
     expect(installNative).toHaveBeenCalledOnce();
   },
 );
+
+it("uses the media repair budget with core installed and ffmpeg missing", async () => {
+  available.mockReturnValue(6 * 1024 ** 3);
+  await runNativeCommand("install", "desktop", {}, { writeEnvFile: vi.fn() });
+  expect(installNative).toHaveBeenCalledOnce();
+});

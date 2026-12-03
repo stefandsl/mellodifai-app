@@ -121,7 +121,26 @@ it.each([
   ["node exited 1\ntools/kie.mjs KIE_API_KEY missing", "kie key"],
   ["node exited 2\ntools/kie.mjs HTTP 402 Credits insufficient", "credits"],
   ["node exited 2\nRemotion renderer failed", "video engine"],
+  ["Remotion exited 1: ENOENT", "video engine"],
+  ["Remotion exited 1: Cannot find module render.js", "video engine"],
+  [
+    "node exited 2\nbalance 5 credits < 12 needed for one call: top up at kie.ai first",
+    "credits",
+  ],
+  [
+    "node exited 2\nError: HTTP 429 /api/v1/chat/credit: too many requests",
+    "later",
+  ],
+  ["kie_insufficient_credits", "credits."],
   ["node exited 2", "processing"],
 ])("explains the subprocess failure %s", (error, expected) => {
   expect(formatJobError(error, "en")).toContain(expected);
+});
+
+it("removes complete paths containing spaces", () => {
+  expect(
+    stripFilePaths(
+      String.raw`Cannot read C:\Users\Mario Rossi\x.wav during render`,
+    ),
+  ).toBe("Cannot read during render");
 });

@@ -573,3 +573,43 @@ describe("provider key readiness before queuing", () => {
     expect(mock.create).toHaveBeenCalledOnce();
   });
 });
+
+it("blocks a valid song when audio tools are missing", async () => {
+  useCreateForm.setState({
+    mode: "simple",
+    prompt: "Una canzone pop allegra sul mare",
+  });
+  render(panel(worker({ missingMedia: ["ffprobe"] })));
+  expect(screen.getByRole("status")).toHaveTextContent("ffprobe");
+  const button = screen.getByRole("button", { name: "Crea canzone" });
+  expect(button).toHaveAttribute("aria-disabled", "true");
+  await userEvent.click(button);
+  expect(mock.create).not.toHaveBeenCalled();
+});
+it("switches the restored desktop lyric output to visualizer", () => {
+  useCreateForm.getState().setVideo({ mode: "lyric" });
+  render(panel(worker({ isDesktop: true })));
+  expect(useCreateForm.getState().video.mode).toBe("visualizer");
+});
+it("blocks creation while an unavailable lyric choice is still selected", async () => {
+  useCreateForm.setState({
+    mode: "simple",
+    prompt: "Una canzone pop allegra sul mare",
+  });
+  useCreateForm.getState().setVideo({ mode: "lyric" });
+  const switching = vi
+    .spyOn(useCreateForm.getState(), "setVideo")
+    .mockImplementation(() => {});
+  try {
+    render(panel(worker({ isDesktop: true })));
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "workspace_pipeline.sh",
+    );
+    const button = screen.getByRole("button", { name: "Crea canzone" });
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(button);
+    expect(mock.create).not.toHaveBeenCalled();
+  } finally {
+    switching.mockRestore();
+  }
+});

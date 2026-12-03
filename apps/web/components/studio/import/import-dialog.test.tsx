@@ -1,6 +1,10 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { LocaleProvider } from "@/components/locale-provider";
+import {
+  NO_WORKER,
+  WorkerStateProvider,
+} from "@/components/studio/worker-state";
 import { useCreateForm } from "@/store/create-form";
 import { useImportDialog } from "@/store/import-dialog";
 import { AudioCard } from "../create/audio-card";
@@ -68,4 +72,26 @@ it("rejects disguised text in the Create audio card before upload", async () => 
     expect(error).toHaveBeenCalledWith(expect.stringContaining(file.name)),
   );
   expect(useCreateForm.getState().audio).toBeNull();
+});
+
+it("blocks importing a valid recording when ffmpeg is missing", async () => {
+  useImportDialog.getState().show();
+  render(
+    <WorkerStateProvider value={{ ...NO_WORKER, missingMedia: ["ffmpeg"] }}>
+      <ImportDialog />
+    </WorkerStateProvider>,
+  );
+  const input = screen.getByRole("dialog").querySelector("input[type=file]")!;
+  const file = new File([""], "valid.mp3", { type: "audio/mpeg" });
+  Object.defineProperty(file, "arrayBuffer", {
+    value: async () => Uint8Array.of(255, 241, 80, 128).buffer,
+  });
+  fireEvent.change(input, { target: { files: [file] } });
+  await screen.findByDisplayValue("valid");
+  expect(
+    screen.getByText(/Strumenti multimediali mancanti: ffmpeg/u),
+  ).toBeVisible();
+  expect(
+    screen.getByRole("button", { name: "Importa la canzone" }),
+  ).toBeDisabled();
 });
