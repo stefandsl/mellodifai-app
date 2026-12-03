@@ -15,6 +15,14 @@
 11. Show one localized space requirement on the directory page, including its reserve.
 12. Test a first boot that failed before creating data: it must start over by itself, and only a data folder with content may block a start.
 13. Keep the message of a NativeDiagnosticError intact at every boundary that reduces unsafe errors; test the reduction with both error kinds.
+14. Signal the GUI launcher to close its startup status window right after opening the app browser instead of waiting for post-launch sign-in checks, while keeping process-exit closure as fallback; test both the signal path and the exit/failure fallbacks.
+15. Never pass build, output, icon, or source paths through `cmd.exe` batch parsing when compiling Windows helpers; capture the MSVC environment separately and invoke `rc.exe` and `cl.exe` directly on staged ASCII filenames, and test paths containing non-ASCII characters, `%`, and `&`.
+16. Test workflow liveness checks by running the actual workflow step against both an exited process with fresh status output and a live poller, not by substring-matching a command name shared with later lines.
+17. Save `GetLastError()` immediately after `CreateProcessW` before closing handles or canceling overlapped pipe I/O, and verify the logged Windows error code when `node.exe` is missing on an interactive launch.
+18. Create the launcher ready pipe with `FILE_FLAG_FIRST_PIPE_INSTANCE`, a cryptographically random suffix, and a protected current-user DACL; test that a pre-created pipe is refused and that process-exit fallback still closes the status window.
+19. Test production launcher-signal wiring by running the real `ops/desktop.ts` `openBrowser` function against the real `MellodifAI.exe` launcher rather than substring-matching source text, so filtering the environment through `desktopBaseEnv` fails the test.
+20. Keep a single production `signalLauncherReady` implementation in `ops/lib/desktop.ts` and exercise it directly in the GUI launcher E2E test instead of maintaining an unused copy in `apps/windows/src/run.mjs`.
+21. Verify a pipe or object DACL by resolving its ACEs to binary SIDs (exactly one allow ACE, `EqualSid` with the token user), in the launcher after creation and in tests, never by matching SDDL text, because Windows writes well-known accounts as aliases such as `LA` for the built-in Administrator.
 
 ## General
 
@@ -46,3 +54,7 @@
 2. Enforce a per-IP (IPv6 `/64`) code-check limit across emails before reserving per-email maps, key IPv6 rate limits by `/64` in the edge proxy as well as the web app, and never refuse the configured owner email solely because a rate-limit map is full.
 3. State only the real auth lockout guarantees in documentation and name the emailed sign-in link as the fallback when distributed guessing invalidates 6-digit codes.
 4. Release every pre-reserved rate-limit and failure-counter slot in `catch` when `verifyOtp` or another upstream verification call throws.
+5. Charge owner-address and other sends to separate hourly budgets whose sum fits GoTrue. Check both flood orders and count upstream calls.
+6. Describe quota guarantees by recipient address. Identify who can exhaust each budget and document recovery with the latest emailed link or the local link generator.
+7. Test successful verification past the per-IP failure threshold with distinct emails from one IP.
+8. Bound the number of active sign-in map entries one IPv6 /48 can create by rotating /64s. Exercise sends, checks, an unrelated /48 and window expiry.

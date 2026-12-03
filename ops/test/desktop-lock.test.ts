@@ -3,7 +3,13 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 import { oneAtATime, StartBusy } from "../lib/desktop-lock.js";
 
-const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+function signal() {
+  let notify!: () => void;
+  const promise = new Promise<void>((done) => {
+    notify = done;
+  });
+  return { notify, promise };
+}
 
 it.skipIf(process.platform !== "win32")(
   "runs two starts of the same install one after the other and tells the second it waits",
@@ -13,13 +19,8 @@ it.skipIf(process.platform !== "win32")(
     );
     const lock = join(root, "start.lease");
     const events: string[] = [];
-    // Every try starts a PowerShell helper, which under load takes longer than any fixed
-    // sleep: the logon start holds the lock until the icon start says it waits.
-    const iconWaits = async () => {
-      const deadline = Date.now() + 40_000;
-      while (!events.includes("icon waits") && Date.now() < deadline)
-        await sleep(50);
-    };
+    const logonEntered = signal();
+    const waiting = signal();
     const start = (name: string, hold: () => Promise<void>) =>
       oneAtATime(
         lock,
@@ -28,12 +29,20 @@ it.skipIf(process.platform !== "win32")(
           await hold();
           events.push(`${name} out`);
         },
-        { onWait: () => events.push(`${name} waits`) },
+        {
+          onWait: () => {
+            events.push(`${name} waits`);
+            waiting.notify();
+          },
+        },
       );
     try {
       await Promise.all([
-        start("logon", iconWaits),
-        sleep(300).then(() => start("icon", () => sleep(100))),
+        start("logon", () => {
+          logonEntered.notify();
+          return waiting.promise;
+        }),
+        logonEntered.promise.then(() => start("icon", async () => {})),
       ]);
       // The icon click came second: it said it waits, then ran after the logon start left.
       expect(events).toEqual([
@@ -53,25 +62,19 @@ it.skipIf(process.platform !== "win32")(
       // Still held at the deadline: a StartBusy, never a generic error.
       // The holder takes the lock through a PowerShell helper too, so wait until it is
       // inside, and keep it there until the late start was refused.
-      let entered = () => {};
-      const inside = new Promise<void>((done) => {
-        entered = done;
-      });
-      let release = () => {};
-      const released = new Promise<void>((done) => {
-        release = done;
-      });
+      const inside = signal();
+      const released = signal();
       const holder = oneAtATime(lock, async () => {
-        entered();
-        await released;
+        inside.notify();
+        await released.promise;
       });
-      await inside;
+      await inside.promise;
       try {
         await expect(
           oneAtATime(lock, async () => "late", { timeoutMs: 500 }),
         ).rejects.toBeInstanceOf(StartBusy);
       } finally {
-        release();
+        released.notify();
         await holder;
       }
     } finally {

@@ -1,4 +1,5 @@
 import { beforeEach as beforeDockerCase, vi as legacyRuntime } from "vitest";
+import { testTempBase } from "./temp-base.js";
 
 beforeDockerCase(() => legacyRuntime.stubEnv("MELLODIFAI_RUNTIME", "docker"));
 
@@ -62,7 +63,7 @@ afterEach(() => {
   if (root) rmSync(root, { recursive: true, force: true });
 });
 function fixture(belowFloor = false, legacy = false) {
-  const base = process.env.RUNNER_TEMP ?? "E:/mellodifai/tmp";
+  const base = testTempBase();
   mkdirSync(base, { recursive: true });
   root = mkdtempSync(join(base, "restore-unit-"));
   vi.stubEnv("MELLODIFAI_ROOT", root);

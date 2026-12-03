@@ -54,7 +54,11 @@ export async function findKeyMaterial(roots: string[]): Promise<Finding[]> {
   return findings;
 }
 
-async function main(args: string[]): Promise<void> {
+async function scan(
+  args: string[],
+  repo: string,
+  runtime: string,
+): Promise<Finding[]> {
   const roots: string[] = [];
   for (let i = 0; i < args.length; i += 2) {
     const root = args[i + 1];
@@ -64,8 +68,8 @@ async function main(args: string[]): Promise<void> {
     roots.push(root);
   }
   if (roots.length === 0) {
-    roots.push(fileURLToPath(new URL("../", import.meta.url)));
-    const stacks = join(runtimeRoot(), "stacks");
+    roots.push(repo);
+    const stacks = join(runtime, "stacks");
     try {
       await lstat(stacks);
       roots.push(stacks);
@@ -73,19 +77,30 @@ async function main(args: string[]): Promise<void> {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     }
   }
-  const findings = await findKeyMaterial(roots);
-  for (const finding of findings)
-    console.error(`${finding.reason}: ${finding.path}`);
-  if (findings.length) process.exitCode = 1;
+  return findKeyMaterial(roots);
+}
+
+export async function checkNoKeys(
+  args: string[],
+  repo = fileURLToPath(new URL("../", import.meta.url)),
+  runtime = runtimeRoot(),
+  report: (message: string) => void = console.error,
+): Promise<number> {
+  try {
+    const findings = await scan(args, repo, runtime);
+    for (const finding of findings)
+      report(`${finding.reason}: ${finding.path}`);
+    return findings.length ? 1 : 0;
+  } catch {
+    // Filesystem and parse errors must never expose file contents or credentials.
+    report("check-no-keys failed: check arguments and scan-root access");
+    return 1;
+  }
 }
 
 if (
   process.argv[1] &&
   resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
-  main(process.argv.slice(2)).catch(() => {
-    // Filesystem and parse errors must never expose file contents or credentials.
-    console.error("check-no-keys failed: check arguments and scan-root access");
-    process.exitCode = 1;
-  });
+  process.exitCode = await checkNoKeys(process.argv.slice(2));
 }

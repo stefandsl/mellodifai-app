@@ -5,11 +5,11 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { runtimePath, stackDir } from "../lib/envs.js";
 import { writePrivate } from "../lib/private-file.js";
-import { realRunner } from "../lib/run.js";
+import { realRunner, recordingRunner } from "../lib/run.js";
 import { serviceCommand } from "../lib/services.js";
 import {
   loadSmtpEnvironment,
@@ -18,11 +18,12 @@ import {
   SMTP_SETUP_NOTICE,
   smtpEnvironment,
 } from "../lib/smtp.js";
+import { testTempBase } from "./temp-base.js";
 
 let root = "";
 let path = "";
 beforeEach(() => {
-  const base = runtimePath(process.env.RUNNER_TEMP ?? "E:/mellodifai/tmp");
+  const base = runtimePath(testTempBase());
   mkdirSync(base, { recursive: true });
   root = mkdtempSync(join(base, "smtp-test-"));
   path = join(root, "secrets/smtp.env");
@@ -43,9 +44,12 @@ it.each([
 ])(
   "missing file/key or invalid value disables SMTP with one safe line (%s)",
   async (content) => {
-    if (content !== undefined) await writePrivate(path, content);
+    if (content !== undefined) {
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, content, { mode: 0o600 });
+    }
     const log = vi.fn();
-    expect(await loadSmtpEnvironment("prod", log)).toEqual({
+    expect(await loadSmtpEnvironment("prod", log, recordingRunner())).toEqual({
       MDF_SMTP_PASS: "",
     });
     expect(log.mock.calls).toEqual([[SMTP_SETUP_NOTICE]]);
@@ -74,7 +78,8 @@ it("loads only the file key without logging or changing the parent environment",
 it.each(["dev", "e2e", "ci"] as const)(
   "%s never reads the production secret",
   async (env) => {
-    await writePrivate(path, "MDF_SMTP_PASS=fake-production");
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, "MDF_SMTP_PASS=fake-production", { mode: 0o600 });
     const runner = vi.fn();
     const log = vi.fn();
     expect(await loadSmtpEnvironment(env, log, runner)).toEqual({

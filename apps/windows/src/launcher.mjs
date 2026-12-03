@@ -1,6 +1,7 @@
 // Compiles the GUI-subsystem launcher (MellodifAI.exe) with MSVC (/MT static CRT).
 import { execFileSync, spawnSync } from "node:child_process";
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -122,58 +123,126 @@ export function peSubsystem(buffer) {
   return buffer.readUInt16LE(optional + 68);
 }
 
-/**
- * Builds the GUI-subsystem launcher exe at `outExe`. Optionally embeds `iconPath`
- * (.ico) as the primary application icon resource.
- */
-export function buildLauncher(
-  outExe,
-  { iconPath, vsFolder = findMsvc(), tempBase = tmpdir() } = {},
-) {
+/** Captures the MSVC x64 toolchain environment from vcvars64.bat using UTF-16LE output. */
+export function loadMsvcEnv(vsFolder, env = process.env) {
   const vcvars = join(vsFolder, "VC", "Auxiliary", "Build", "vcvars64.bat");
   if (!existsSync(vcvars)) {
     throw new Error(`vcvars64.bat not found at ${vcvars}`);
   }
-  mkdirSync(dirname(resolve(outExe)), { recursive: true });
+  const captured = spawnSync(
+    "cmd.exe",
+    ["/u", "/d", "/s", "/c", '"call "%MDF_VCVARS%" >nul && set"'],
+    {
+      cwd: dirname(vcvars),
+      env: { ...env, MDF_VCVARS: vcvars },
+      windowsHide: true,
+      windowsVerbatimArguments: true,
+      maxBuffer: 16 * 1024 * 1024,
+    },
+  );
+  if (captured.status !== 0) {
+    throw new Error(
+      `vcvars64.bat failed (${captured.status}):\n${captured.error?.message ?? ""}\n${captured.stdout?.toString("utf16le") ?? ""}\n${captured.stderr?.toString("utf8") ?? ""}`,
+    );
+  }
+  const msvcEnv = {};
+  for (const line of captured.stdout.toString("utf16le").split(/\r?\n/)) {
+    const eq = line.indexOf("=");
+    if (eq > 0) msvcEnv[line.slice(0, eq)] = line.slice(eq + 1);
+  }
+  delete msvcEnv.MDF_VCVARS;
+  return msvcEnv;
+}
+
+/**
+ * Builds the GUI-subsystem launcher exe at `outExe`. Optionally embeds `iconPath`
+ * (.ico) as the primary application icon resource.
+ *
+ * All build inputs are staged as plain ASCII filenames in the temp working folder and
+ * rc.exe / cl.exe are invoked directly (never via a cmd.exe batch file), so paths with
+ * non-ASCII characters, `%`, `&`, or spaces never trigger cmd parsing or D8038 errors.
+ */
+export function buildLauncher(
+  outExe,
+  {
+    iconPath,
+    vsFolder = findMsvc(),
+    tempBase = tmpdir(),
+    sourcePath = LAUNCHER_SOURCE,
+  } = {},
+) {
+  const msvcEnv = loadMsvcEnv(vsFolder);
+  const absOut = resolve(outExe);
+  mkdirSync(dirname(absOut), { recursive: true });
   mkdirSync(tempBase, { recursive: true });
   const work = mkdtempSync(join(tempBase, "mdf-launcher-"));
   try {
-    const absOut = resolve(outExe);
-    const steps = [`call "${vcvars}" >nul`];
-    let resArg = "";
+    copyFileSync(resolve(sourcePath), join(work, "launcher.c"));
+    const clArgs = [
+      "/nologo",
+      "/O2",
+      "/W4",
+      "/WX",
+      "/MT",
+      "/utf-8",
+      "/DUNICODE",
+      "/D_UNICODE",
+      "launcher.c",
+    ];
     if (iconPath) {
-      const rcPath = join(work, "launcher.rc");
-      const resPath = join(work, "launcher.res");
-      const escaped = resolve(iconPath).replaceAll("\\", "\\\\");
-      writeFileSync(rcPath, `1 ICON "${escaped}"\r\n`, "utf8");
-      steps.push(`rc /nologo /fo "${resPath}" "${rcPath}"`);
-      resArg = ` "${resPath}"`;
+      copyFileSync(resolve(iconPath), join(work, "launcher.ico"));
+      writeFileSync(
+        join(work, "launcher.rc"),
+        '1 ICON "launcher.ico"\r\n',
+        "utf8",
+      );
+      const rc = spawnSync(
+        "rc.exe",
+        ["/nologo", "/fo", "launcher.res", "launcher.rc"],
+        {
+          cwd: work,
+          env: msvcEnv,
+          encoding: "utf8",
+          windowsHide: true,
+        },
+      );
+      if (rc.status !== 0) {
+        throw new Error(
+          `Resource compilation failed (${rc.status}):\n${rc.error?.message ?? ""}\n${rc.stdout ?? ""}\n${rc.stderr ?? ""}`,
+        );
+      }
+      clArgs.push("launcher.res");
     }
-    steps.push(
-      `cl /nologo /O2 /W4 /WX /MT /utf-8 /DUNICODE /D_UNICODE "${LAUNCHER_SOURCE}"${resArg} /Fe:"${absOut}" /link /SUBSYSTEM:WINDOWS /ENTRY:wWinMainCRTStartup user32.lib gdi32.lib shell32.lib`,
+    clArgs.push(
+      "/Fe:launcher.exe",
+      "/link",
+      "/SUBSYSTEM:WINDOWS",
+      "/ENTRY:wWinMainCRTStartup",
+      "user32.lib",
+      "gdi32.lib",
+      "shell32.lib",
+      "advapi32.lib",
+      "bcrypt.lib",
     );
-    const batPath = join(work, "build.cmd");
-    writeFileSync(
-      batPath,
-      `@echo off\r\n${steps.map((line) => `${line} || exit /b 1`).join("\r\n")}\r\n`,
-      "utf8",
-    );
-    const built = spawnSync("cmd.exe", ["/d", "/c", batPath], {
+    const built = spawnSync("cl.exe", clArgs, {
       cwd: work,
+      env: msvcEnv,
       encoding: "utf8",
       windowsHide: true,
     });
     if (built.status !== 0) {
       throw new Error(
-        `Launcher build failed (${built.status}):\n${built.stdout}\n${built.stderr}`,
+        `Launcher build failed (${built.status}):\n${built.error?.message ?? ""}\n${built.stdout ?? ""}\n${built.stderr ?? ""}`,
       );
     }
-    const subsystem = peSubsystem(readFileSync(absOut));
+    const stagedExe = join(work, "launcher.exe");
+    const subsystem = peSubsystem(readFileSync(stagedExe));
     if (subsystem !== IMAGE_SUBSYSTEM_WINDOWS_GUI) {
       throw new Error(
         `Expected GUI subsystem (${IMAGE_SUBSYSTEM_WINDOWS_GUI}), got ${subsystem}`,
       );
     }
+    copyFileSync(stagedExe, absOut);
     return absOut;
   } finally {
     rmSync(work, { recursive: true, force: true });

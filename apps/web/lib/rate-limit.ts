@@ -15,6 +15,16 @@ const limits = {
     hits: new Map<string, number[]>(),
   },
   signIn: { max: 5, windowMs: 15 * 60_000, hits: new Map<string, number[]>() },
+  signInNetworkHourly: {
+    max: 256,
+    windowMs: 3_600_000,
+    hits: new Map<string, number[]>(),
+  },
+  signInCodeNetwork: {
+    max: 256,
+    windowMs: 3_600_000,
+    hits: new Map<string, number[]>(),
+  },
   signInIpHourly: {
     max: 15,
     windowMs: 3_600_000,

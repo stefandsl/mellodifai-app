@@ -13,15 +13,18 @@ import { composeEnvironment, renderCompose } from "../lib/compose.js";
 import { ENV_TABLE, runtimePath, stackDir } from "../lib/envs.js";
 import { renderConfig } from "../lib/render.js";
 import { loadStackSecrets } from "../lib/stack-secrets.js";
+import { expectPrivateAcl } from "./private-acl.js";
+import { testTempBase } from "./temp-base.js";
+
+// This suite validates Compose configuration and signing material. Real owner-only
+// file permissions are asserted by the Windows rotation and log tests.
+vi.mock("../lib/windows-acl.js", () => ({ secureWindowsOwnerOnly: vi.fn() }));
 
 const base = readFileSync(
   fileURLToPath(new URL("../../supabase/config.toml", import.meta.url)),
   "utf8",
 );
-const fixtureBase = runtimePath(
-  process.env.RUNNER_TEMP ??
-    join(process.env.MELLODIFAI_ROOT ?? "E:/mellodifai", "tmp"),
-);
+const fixtureBase = runtimePath(testTempBase());
 let root = "";
 it("creates fixtures under the configured external temporary directory", () => {
   expect(dirname(root)).toBe(fixtureBase);
@@ -142,6 +145,8 @@ it("only production auth receives SMTP secret references; dev/e2e/ci retain Mail
 it("bootstraps production signing material once outside stacks without activating production", async () => {
   await loadStackSecrets("prod", true);
   const path = ENV_TABLE.prod.signingKeysPath;
+  expectPrivateAcl(path, true);
+  expectPrivateAcl(join(dirname(path), "stack-secrets.json"), true);
   const initial = readFileSync(path, "utf8");
   await loadStackSecrets("prod", true);
   expect(readFileSync(path, "utf8")).toBe(initial);

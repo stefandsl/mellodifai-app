@@ -9,6 +9,13 @@ import { superuserConnection } from "../../lib/native/postgres.js";
 import { runStack } from "../../stack.js";
 import { fixture } from "./fixtures.js";
 
+vi.mock("../../lib/native/lease.js", () => ({
+  withStackLease: async (
+    _env: string,
+    _command: string,
+    action: () => unknown,
+  ) => action(),
+}));
 vi.mock("../../stack.js", () => ({ runStack: vi.fn(async () => undefined) }));
 vi.mock("../../lib/native/backup.js", () => ({
   nativeDatabase: async () => ({ layout: {}, logins: {} }),

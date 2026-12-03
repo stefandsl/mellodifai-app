@@ -3,12 +3,16 @@
 // No processes here (only a loopback port probe), so all of it is unit tested.
 import { createHash, randomUUID } from "node:crypto";
 import {
+  closeSync,
+  constants,
   existsSync,
+  openSync,
   readdirSync,
   realpathSync,
   rmSync,
   statfsSync,
   statSync,
+  writeSync,
 } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
@@ -152,7 +156,7 @@ export function desktopBaseEnv(
   const env: Record<string, string | undefined> = {};
   for (const [name, value] of Object.entries(parent))
     if (
-      !/^(SUPABASE_|NEXT_PUBLIC_|MDF_|TEST_|SITE_URL$|E2E_|RUNNER_TEMP$|WORKER_FAKE$|MELLODIFAI_TRUSTED_PROXY$)/i.test(
+      !/^(SUPABASE_|NEXT_PUBLIC_|MDF_|TEST_|SITE_URL$|E2E_|RUNNER_TEMP$|WORKER_FAKE$|MELLODIFAI_TRUSTED_PROXY$|MELLODIFAI_LAUNCHER_READY_PIPE$)/i.test(
         name,
       ) &&
       !names.has(name.toUpperCase())
@@ -637,6 +641,40 @@ export type DesktopSignInResult =
       reason: DesktopSignInErrorReason;
     };
 
+export const LAUNCHER_READY_PIPE_ENV = "MELLODIFAI_LAUNCHER_READY_PIPE";
+export const LAUNCHER_READY_SIGNAL = "ready\n";
+
+/**
+ * Notifies the GUI launcher (MellodifAI.exe) over its named pipe that the app browser has
+ * been opened, so the startup status window closes immediately instead of staying open while
+ * node waits for the sign-in beacon. Never throws: if the pipe is absent or closed, the
+ * launcher still closes its window when node exits.
+ */
+export function signalLauncherReady(
+  pipePath: string | undefined,
+  log?: (line: string) => void,
+): boolean {
+  const target = pipePath?.trim();
+  if (!target) return false;
+  let fd: number | undefined;
+  try {
+    fd = openSync(target, constants.O_WRONLY);
+    writeSync(fd, LAUNCHER_READY_SIGNAL);
+    return true;
+  } catch (error) {
+    log?.(
+      `launcher ready signal failed: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    return false;
+  } finally {
+    if (fd !== undefined) {
+      try {
+        closeSync(fd);
+      } catch {}
+    }
+  }
+}
+
 /**
  * Launches the desktop app in Edge (app window) or, when Edge is missing, in the default
  * browser. The one-time sign-in link always travels in a private local HTML file, never on
@@ -657,6 +695,7 @@ export async function launchDesktopSignIn(deps: {
   removeFile: (path: string) => void;
   ensureBrowserDir: (path: string) => void;
   spawnBrowser: (command: string, args: string[]) => void;
+  onBrowserOpened?: () => void;
   log: (line: string) => void;
   waitMs?: number;
 }): Promise<DesktopSignInResult> {
@@ -694,6 +733,7 @@ export async function launchDesktopSignIn(deps: {
   if (!link) {
     const reason = errorReason ?? "link-failed";
     openTarget(desktopLoginErrorUrl(deps.siteUrl, reason));
+    deps.onBrowserOpened?.();
     return { mode, signedIn: false, reason };
   }
 
@@ -705,6 +745,7 @@ export async function launchDesktopSignIn(deps: {
   const html = signInPage(link, beacon?.url);
   await deps.writePrivateFile(deps.signInPagePath, html);
   openTarget(pathToFileURL(deps.signInPagePath).href);
+  deps.onBrowserOpened?.();
   // Delete the private page immediately once the browser's beacon confirms it was read.
   // Never delete it on a timer before the browser finishes cold-starting: if there is no
   // beacon (or it did not fire yet), leave the owner-only file until the next start/stop.
@@ -730,6 +771,7 @@ export const SIGN_IN_WAIT_MS = 60_000;
  */
 export async function signInBeacon(
   timeoutMs: number,
+  ports: readonly number[] = SIGN_IN_PORTS,
 ): Promise<{ url: string; loaded: Promise<boolean> }> {
   const path = `/${randomUUID()}`;
   let settle: (value: boolean) => void = () => {};
@@ -742,7 +784,7 @@ export async function signInBeacon(
     if (request.method === "POST" && request.url === path) settle(true);
   });
   let bound = false;
-  for (const port of SIGN_IN_PORTS) {
+  for (const port of ports) {
     bound = await new Promise<boolean>((done) => {
       server.once("error", () => done(false));
       server.listen(port, WEB_HOST, () => done(true));

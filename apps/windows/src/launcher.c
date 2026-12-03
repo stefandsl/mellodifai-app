@@ -2,8 +2,12 @@
 // Starts the bundled node.exe + run.mjs with CREATE_NO_WINDOW so Windows never creates
 // or flashes a console window, shows an Italian status window for interactive actions,
 // rotates launcher.log, keeps exit codes, and shows errors in Italian.
+#ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
+#endif
 #include <windows.h>
+#include <aclapi.h>
+#include <bcrypt.h>
 #include <shellapi.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -20,12 +24,30 @@
 #define IDC_STATUS_ICON 100
 #define IDC_STATUS_TITLE 101
 #define IDC_STATUS_SUBTITLE 102
+#define READY_PIPE_ENV L"MELLODIFAI_LAUNCHER_READY_PIPE"
+#define READY_SIGNAL_LINE "ready"
 
 typedef enum {
   CMD_OTHER = 0,
   CMD_START_OR_OPEN = 1,
   CMD_STOP = 2
 } LauncherCommand;
+
+typedef enum {
+  READY_PIPE_NONE = 0,
+  READY_PIPE_CONNECTING = 1,
+  READY_PIPE_READING = 2
+} ReadyPipeState;
+
+typedef struct {
+  HANDLE pipe;
+  HANDLE event;
+  OVERLAPPED ov;
+  ReadyPipeState state;
+  char buf[64];
+  DWORD len;
+  char readChunk[64];
+} ReadyPipe;
 
 typedef struct {
   HWND hwnd;
@@ -341,16 +363,332 @@ static void update_status_window(
   pump_messages();
 }
 
-static void wait_for_process_with_ui(HANDLE hProcess, StatusWindow *st) {
-  if (!st->hwnd) {
-    WaitForSingleObject(hProcess, INFINITE);
-    return;
+static void destroy_status_window(StatusWindow *st);
+
+static BOOL ready_buffer_has_signal(const char *buf, DWORD len, BOOL eof) {
+  DWORD start = 0;
+  while (start < len) {
+    DWORD end = start;
+    while (end < len && buf[end] != '\n' && buf[end] != '\r') end++;
+    BOOL hasLineEnd = (end < len);
+    if (hasLineEnd || eof) {
+      DWORD lineLen = end - start;
+      if (lineLen == sizeof(READY_SIGNAL_LINE) - 1 &&
+          memcmp(buf + start, READY_SIGNAL_LINE, lineLen) == 0) {
+        return TRUE;
+      }
+    }
+    if (!hasLineEnd) break;
+    start = end + 1;
   }
+  return FALSE;
+}
+
+static void ready_pipe_close(ReadyPipe *rp) {
+  if (!rp) return;
+  if (rp->pipe != INVALID_HANDLE_VALUE) {
+    if (rp->state != READY_PIPE_NONE && CancelIoEx(rp->pipe, &rp->ov)) {
+      DWORD dummy = 0;
+      GetOverlappedResult(rp->pipe, &rp->ov, &dummy, TRUE);
+    }
+    CloseHandle(rp->pipe);
+    rp->pipe = INVALID_HANDLE_VALUE;
+  }
+  if (rp->event) {
+    CloseHandle(rp->event);
+    rp->event = NULL;
+  }
+  rp->state = READY_PIPE_NONE;
+}
+
+static BOOL ready_pipe_start_read(ReadyPipe *rp) {
   for (;;) {
-    DWORD wait = MsgWaitForMultipleObjects(1, &hProcess, FALSE, 250, QS_ALLINPUT);
+    if (rp->len >= sizeof(rp->buf) - 1) {
+      rp->state = READY_PIPE_NONE;
+      ready_pipe_close(rp);
+      return FALSE;
+    }
+    ResetEvent(rp->event);
+    ZeroMemory(&rp->ov, sizeof(rp->ov));
+    rp->ov.hEvent = rp->event;
+    DWORD nRead = 0;
+    BOOL ok = ReadFile(
+        rp->pipe,
+        rp->readChunk,
+        (DWORD)(sizeof(rp->buf) - 1 - rp->len),
+        &nRead,
+        &rp->ov);
+    if (ok) {
+      if (nRead == 0) {
+        BOOL signaled = ready_buffer_has_signal(rp->buf, rp->len, TRUE);
+        rp->state = READY_PIPE_NONE;
+        ready_pipe_close(rp);
+        return signaled;
+      }
+      memcpy(rp->buf + rp->len, rp->readChunk, nRead);
+      rp->len += nRead;
+      if (ready_buffer_has_signal(rp->buf, rp->len, FALSE)) {
+        rp->state = READY_PIPE_NONE;
+        ready_pipe_close(rp);
+        return TRUE;
+      }
+      continue;
+    }
+    DWORD err = GetLastError();
+    if (err == ERROR_IO_PENDING) {
+      rp->state = READY_PIPE_READING;
+      return FALSE;
+    }
+    BOOL signaled = ready_buffer_has_signal(rp->buf, rp->len, TRUE);
+    rp->state = READY_PIPE_NONE;
+    ready_pipe_close(rp);
+    return signaled;
+  }
+}
+
+// Returns the current token user (free with free()), or NULL.
+static TOKEN_USER *current_token_user(void) {
+  HANDLE hToken = NULL;
+  if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &hToken)) {
+    return NULL;
+  }
+  DWORD needed = 0;
+  GetTokenInformation(hToken, TokenUser, NULL, 0, &needed);
+  if (GetLastError() != ERROR_INSUFFICIENT_BUFFER || needed == 0) {
+    CloseHandle(hToken);
+    return NULL;
+  }
+  TOKEN_USER *user = (TOKEN_USER *)malloc(needed);
+  if (!user) {
+    CloseHandle(hToken);
+    return NULL;
+  }
+  BOOL ok = GetTokenInformation(hToken, TokenUser, user, needed, &needed);
+  CloseHandle(hToken);
+  if (!ok || !IsValidSid(user->User.Sid)) {
+    free(user);
+    return NULL;
+  }
+  return user;
+}
+
+// Protected DACL with exactly one allow ACE (GENERIC_ALL) for the given SID,
+// built from the binary SID so no SDDL text or alias is involved.
+// Free *aclOut with free() once the security descriptor is no longer used.
+static BOOL create_single_user_sd(
+    PSID sid, SECURITY_DESCRIPTOR *sd, PACL *aclOut) {
+  *aclOut = NULL;
+  DWORD aclSize = (DWORD)sizeof(ACL) + (DWORD)sizeof(ACCESS_ALLOWED_ACE) -
+                  (DWORD)sizeof(DWORD) + GetLengthSid(sid);
+  aclSize = (aclSize + 3) & ~3u;
+  PACL acl = (PACL)malloc(aclSize);
+  if (!acl) return FALSE;
+  if (!InitializeAcl(acl, aclSize, ACL_REVISION) ||
+      !AddAccessAllowedAce(acl, ACL_REVISION, GENERIC_ALL, sid) ||
+      !InitializeSecurityDescriptor(sd, SECURITY_DESCRIPTOR_REVISION) ||
+      !SetSecurityDescriptorDacl(sd, TRUE, acl, FALSE) ||
+      !SetSecurityDescriptorControl(
+          sd, SE_DACL_PROTECTED, SE_DACL_PROTECTED)) {
+    free(acl);
+    return FALSE;
+  }
+  *aclOut = acl;
+  return TRUE;
+}
+
+// Reads the DACL back from the kernel object and requires that it is present,
+// protected, and holds exactly one ACE: an allow ACE for the given SID.
+static BOOL handle_dacl_is_single_user(HANDLE h, PSID sid) {
+  PACL dacl = NULL;
+  PSECURITY_DESCRIPTOR sd = NULL;
+  if (GetSecurityInfo(
+          h,
+          SE_KERNEL_OBJECT,
+          DACL_SECURITY_INFORMATION,
+          NULL,
+          NULL,
+          &dacl,
+          NULL,
+          &sd) != ERROR_SUCCESS) {
+    return FALSE;
+  }
+  BOOL ok = FALSE;
+  SECURITY_DESCRIPTOR_CONTROL control = 0;
+  DWORD revision = 0;
+  ACL_SIZE_INFORMATION info;
+  void *ace = NULL;
+  if (dacl && GetSecurityDescriptorControl(sd, &control, &revision) &&
+      (control & SE_DACL_PROTECTED) &&
+      GetAclInformation(dacl, &info, sizeof(info), AclSizeInformation) &&
+      info.AceCount == 1 && GetAce(dacl, 0, &ace)) {
+    ACE_HEADER *hdr = (ACE_HEADER *)ace;
+    if (hdr->AceType == ACCESS_ALLOWED_ACE_TYPE) {
+      ACCESS_ALLOWED_ACE *allow = (ACCESS_ALLOWED_ACE *)ace;
+      ok = EqualSid((PSID)&allow->SidStart, sid);
+    }
+  }
+  LocalFree(sd);
+  return ok;
+}
+
+static BOOL ready_pipe_format_name(wchar_t *nameOut, size_t nameCap) {
+  unsigned char rnd[16];
+  if (!BCRYPT_SUCCESS(BCryptGenRandom(
+          NULL, rnd, (ULONG)sizeof(rnd), BCRYPT_USE_SYSTEM_PREFERRED_RNG))) {
+    return FALSE;
+  }
+  static const wchar_t hexDigits[] = L"0123456789abcdef";
+  wchar_t suffix[sizeof(rnd) * 2 + 1];
+  for (size_t i = 0; i < sizeof(rnd); i++) {
+    suffix[i * 2] = hexDigits[(rnd[i] >> 4) & 0x0f];
+    suffix[i * 2 + 1] = hexDigits[rnd[i] & 0x0f];
+  }
+  suffix[sizeof(rnd) * 2] = L'\0';
+  return _snwprintf_s(
+             nameOut,
+             nameCap,
+             _TRUNCATE,
+             L"\\\\.\\pipe\\mellodifai-ready-%ls",
+             suffix) > 0;
+}
+
+static BOOL ready_pipe_init(ReadyPipe *rp, wchar_t *nameOut, size_t nameCap) {
+  ZeroMemory(rp, sizeof(*rp));
+  rp->pipe = INVALID_HANDLE_VALUE;
+  if (!ready_pipe_format_name(nameOut, nameCap)) {
+    return FALSE;
+  }
+  TOKEN_USER *user = current_token_user();
+  if (!user) return FALSE;
+  SECURITY_DESCRIPTOR sd;
+  PACL acl = NULL;
+  if (!create_single_user_sd(user->User.Sid, &sd, &acl)) {
+    free(user);
+    return FALSE;
+  }
+  SECURITY_ATTRIBUTES sa;
+  ZeroMemory(&sa, sizeof(sa));
+  sa.nLength = sizeof(sa);
+  sa.lpSecurityDescriptor = &sd;
+  sa.bInheritHandle = FALSE;
+
+  rp->pipe = CreateNamedPipeW(
+      nameOut,
+      PIPE_ACCESS_INBOUND | FILE_FLAG_OVERLAPPED |
+          FILE_FLAG_FIRST_PIPE_INSTANCE,
+      PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT |
+          PIPE_REJECT_REMOTE_CLIENTS,
+      1,
+      0,
+      256,
+      0,
+      &sa);
+  free(acl);
+  if (rp->pipe == INVALID_HANDLE_VALUE) {
+    free(user);
+    return FALSE;
+  }
+  // Never hand out a pipe whose DACL lets anyone but the current user in.
+  BOOL daclOk = handle_dacl_is_single_user(rp->pipe, user->User.Sid);
+  free(user);
+  if (!daclOk) {
+    CloseHandle(rp->pipe);
+    rp->pipe = INVALID_HANDLE_VALUE;
+    return FALSE;
+  }
+
+  rp->event = CreateEventW(NULL, TRUE, FALSE, NULL);
+  if (!rp->event) {
+    CloseHandle(rp->pipe);
+    rp->pipe = INVALID_HANDLE_VALUE;
+    return FALSE;
+  }
+  rp->ov.hEvent = rp->event;
+  BOOL connected = ConnectNamedPipe(rp->pipe, &rp->ov);
+  if (connected) {
+    ready_pipe_start_read(rp);
+    return TRUE;
+  }
+  DWORD err = GetLastError();
+  if (err == ERROR_IO_PENDING) {
+    rp->state = READY_PIPE_CONNECTING;
+    return TRUE;
+  }
+  if (err == ERROR_PIPE_CONNECTED) {
+    ready_pipe_start_read(rp);
+    return TRUE;
+  }
+  ready_pipe_close(rp);
+  return FALSE;
+}
+
+static BOOL ready_pipe_on_event(ReadyPipe *rp) {
+  if (rp->state == READY_PIPE_CONNECTING) {
+    DWORD dummy = 0;
+    if (!GetOverlappedResult(rp->pipe, &rp->ov, &dummy, FALSE)) {
+      rp->state = READY_PIPE_NONE;
+      ready_pipe_close(rp);
+      return FALSE;
+    }
+    rp->state = READY_PIPE_NONE;
+    return ready_pipe_start_read(rp);
+  }
+  if (rp->state == READY_PIPE_READING) {
+    DWORD nRead = 0;
+    BOOL ok = GetOverlappedResult(rp->pipe, &rp->ov, &nRead, FALSE);
+    rp->state = READY_PIPE_NONE;
+    if (!ok) {
+      BOOL signaled = ready_buffer_has_signal(rp->buf, rp->len, TRUE);
+      ready_pipe_close(rp);
+      return signaled;
+    }
+    if (nRead > 0 && rp->len + nRead < sizeof(rp->buf)) {
+      memcpy(rp->buf + rp->len, rp->readChunk, nRead);
+      rp->len += nRead;
+    }
+    if (ready_buffer_has_signal(rp->buf, rp->len, FALSE)) {
+      ready_pipe_close(rp);
+      return TRUE;
+    }
+    if (nRead == 0) {
+      BOOL signaled = ready_buffer_has_signal(rp->buf, rp->len, TRUE);
+      ready_pipe_close(rp);
+      return signaled;
+    }
+    return ready_pipe_start_read(rp);
+  }
+  return FALSE;
+}
+
+static void wait_for_process_with_ui(
+    HANDLE hProcess,
+    StatusWindow *st,
+    ReadyPipe *rp) {
+  for (;;) {
+    if (!st->hwnd) {
+      ready_pipe_close(rp);
+      WaitForSingleObject(hProcess, INFINITE);
+      return;
+    }
+    HANDLE handles[2];
+    handles[0] = hProcess;
+    DWORD count = 1;
+    if (rp && rp->state != READY_PIPE_NONE && rp->event) {
+      handles[1] = rp->event;
+      count = 2;
+    }
+    DWORD wait =
+        MsgWaitForMultipleObjects(count, handles, FALSE, 250, QS_ALLINPUT);
     if (wait == WAIT_OBJECT_0 || wait == WAIT_FAILED) break;
+    if (count == 2 && wait == WAIT_OBJECT_0 + 1) {
+      if (ready_pipe_on_event(rp)) {
+        destroy_status_window(st);
+        continue;
+      }
+    }
     pump_messages();
   }
+  ready_pipe_close(rp);
 }
 
 static void show_stop_confirmation(StatusWindow *st) {
@@ -545,6 +883,17 @@ int WINAPI wWinMain(
   si.hStdOutput = hOut;
   si.hStdError = hErr;
 
+  ReadyPipe readyPipe;
+  ZeroMemory(&readyPipe, sizeof(readyPipe));
+  readyPipe.pipe = INVALID_HANDLE_VALUE;
+  wchar_t readyPipeName[128];
+  if (!silent && cmd == CMD_START_OR_OPEN &&
+      ready_pipe_init(&readyPipe, readyPipeName, _countof(readyPipeName))) {
+    SetEnvironmentVariableW(READY_PIPE_ENV, readyPipeName);
+  } else {
+    SetEnvironmentVariableW(READY_PIPE_ENV, NULL);
+  }
+
   PROCESS_INFORMATION pi;
   ZeroMemory(&pi, sizeof(pi));
 
@@ -559,6 +908,7 @@ int WINAPI wWinMain(
       installDir,
       &si,
       &pi);
+  DWORD createErr = started ? 0 : GetLastError();
 
   free(cmdLine);
   if (hIn != INVALID_HANDLE_VALUE) CloseHandle(hIn);
@@ -566,14 +916,14 @@ int WINAPI wWinMain(
   if (hOut != INVALID_HANDLE_VALUE) CloseHandle(hOut);
 
   if (!started) {
-    DWORD winErr = GetLastError();
+    ready_pipe_close(&readyPipe);
     char msg[256];
     int n = _snprintf_s(
         msg,
         sizeof(msg),
         _TRUNCATE,
         "CreateProcessW failed (%lu)\r\n",
-        (unsigned long)winErr);
+        (unsigned long)createErr);
     if (n > 0) append_bytes(logPath, msg, (DWORD)n);
     DeleteFileW(errPath);
     show_error(
@@ -598,7 +948,7 @@ int WINAPI wWinMain(
         L"Attendi qualche secondo...");
   }
 
-  wait_for_process_with_ui(pi.hProcess, &status);
+  wait_for_process_with_ui(pi.hProcess, &status, &readyPipe);
   DWORD exitCode = 1;
   GetExitCodeProcess(pi.hProcess, &exitCode);
   CloseHandle(pi.hProcess);

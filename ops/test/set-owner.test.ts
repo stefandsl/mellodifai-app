@@ -6,6 +6,7 @@ import { addUser } from "../add-user.js";
 import { runtimePath } from "../lib/envs.js";
 import { ownerEmail } from "../set-owner.js";
 import { signInLink } from "../sign-in-link.js";
+import { testTempBase } from "./temp-base.js";
 
 it("addUser inserts the allowlist row before createUser", async () => {
   const calls: string[] = [];
@@ -63,9 +64,7 @@ it("signInLink targets the selected origin and returns a token-hash confirmation
 });
 
 it("owner email uses the environment before runtime config and fails closed when missing", () => {
-  const directory = runtimePath(
-    join(process.env.RUNNER_TEMP ?? "E:/mellodifai/tmp", "task-9-owner-"),
-  );
+  const directory = runtimePath(join(testTempBase(), "task-9-owner-"));
   const root = mkdtempSync(directory);
   try {
     mkdirSync(join(root, "config"));
