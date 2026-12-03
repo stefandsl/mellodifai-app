@@ -32,7 +32,7 @@ import {
   AUDIO_ACCEPT,
   AUDIO_LIMIT_MB,
   audioProblem,
-  audioSeconds,
+  inspectAudio,
   titleFromFile,
   uploadAudio,
   uploadedAudioUrl,
@@ -215,10 +215,13 @@ export function AudioCard({ engine }: { engine: SongEngine }) {
     }
     setUploading(true);
     try {
-      const [path, seconds] = await Promise.all([
-        uploadAudio(createClient(), file, file.name),
-        audioSeconds(file),
-      ]);
+      const recording = await inspectAudio(file);
+      if (!recording) {
+        toast.error(stf(lang, "imp.unreadable", { name: file.name }));
+        return;
+      }
+      const { seconds } = recording;
+      const path = await uploadAudio(createClient(), file, file.name);
       setAudio({
         mode,
         upload: path,

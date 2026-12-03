@@ -587,3 +587,51 @@ it("refuses song_create in runOp before idem_begin when required keys are missin
     vi.unstubAllEnvs();
   }
 });
+
+it.each(["lyrics_assist_request", "remake_start"])(
+  "refuses %s before dispatch without the writer key",
+  async (name) => {
+    vi.stubEnv("MDF_KEY_OPENROUTER", "0");
+    try {
+      const { runOp } = await import("./run");
+      expect(
+        await runOp({ ...def, name }, keyedCtx, { value: "test" }),
+      ).toMatchObject({
+        ok: false,
+        details: { reason: "missing_keys", missing: ["openrouter"] },
+      });
+      expect(mocks.callOps).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  },
+);
+it("refuses the default lyric output before dispatch in the bundled desktop", async () => {
+  vi.stubEnv("MDF_DESKTOP", "1");
+  try {
+    const { runOp } = await import("./run");
+    const { desktopFeatureReason } = await import("@mellodifai/shared");
+    expect(
+      await runOp({ ...def, name: "song_create" }, keyedCtx, { value: "test" }),
+    ).toMatchObject({
+      ok: false,
+      message: desktopFeatureReason("timing", "en"),
+    });
+    expect(mocks.callOps).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
+it("dispatches a desktop take selection without forcing lyric rendering", async () => {
+  vi.stubEnv("MDF_DESKTOP", "1");
+  try {
+    const { runOp } = await import("./run");
+    expect(
+      await runOp({ ...def, name: "take_pick" }, keyedCtx, { value: "take" }),
+    ).toMatchObject({ ok: true });
+    expect(mocks.callOps).toHaveBeenCalledOnce();
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});

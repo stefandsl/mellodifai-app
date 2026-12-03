@@ -15,6 +15,7 @@ import {
   loadManifest,
   type Manifest,
   obtainArchive,
+  requireArtifact,
 } from "../../lib/native/artifacts.js";
 import { fixture, zip } from "./fixtures.js";
 
@@ -273,4 +274,23 @@ it("does not retry ENOENT on rename", async () => {
   expect((thrown as NodeJS.ErrnoException).code).toBe("ENOENT");
   expect(renameImpl).toHaveBeenCalledTimes(1);
   expect(waits).toEqual([]);
+});
+
+it("refuses an entry quarantined after successful verification", async () => {
+  const options = {
+    cache: fixture(),
+    platform: "win32-x64",
+    manifest: installManifest,
+    fetchImpl: vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(new Response(new Uint8Array(bytes))),
+  };
+  const dir = await installArtifact("tool", options);
+  expect(requireArtifact("tool", options).dir).toBe(dir);
+  renameSync(join(dir, "file"), join(dir, "quarantined"));
+  expect(() => requireArtifact("tool", options)).toThrow("not installed");
+  await installArtifact("tool", options);
+  expect(readFileSync(requireArtifact("tool", options).entry, "utf8")).toBe(
+    "verified bytes",
+  );
 });

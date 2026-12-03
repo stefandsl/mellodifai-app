@@ -222,7 +222,7 @@ export class Engine {
     ])
       await rm(file, { force: true });
     signal?.throwIfAborted();
-    if (paidChild) preflightPaidJob();
+    if (paidChild) await preflightPaidJob();
     const child = (this.dependencies.spawn ?? spawnTool)(command, staged, {
       shell: false,
       windowsHide: true,
@@ -297,7 +297,9 @@ export class Engine {
       signal?.throwIfAborted();
       if (logError) throw new Error("Engine log delivery failed");
       if (code !== 0 && !options.allowNonZero)
-        throw new Error(`${command} exited ${code}\n${tail.join("\n")}`);
+        throw new Error(
+          `${staged[0]?.endsWith("render.mjs") ? "Remotion" : command} exited ${code}\n${tail.join("\n")}`,
+        );
       if (code === 0)
         for (const [file, part] of parts) await rename(part, file);
       return { code };

@@ -2,6 +2,7 @@
 
 import {
   normalizeVisualizerParams,
+  resolveSongVideo,
   suggestTake,
   validateLyricPack,
 } from "@mellodifai/shared";
@@ -79,12 +80,14 @@ function ApproveDialog({
           m: minutesPhrase(lang, minutes),
         });
   // R31: the video choice is saved at once; take_pick reads it after the song is made.
-  const [videoOn, setVideoOn] = useState(clip.settings.video !== "off");
+  const [videoOn, setVideoOn] = useState(
+    resolveSongVideo(clip.settings.video) !== "off",
+  );
   // Switching back on restores the song's own video (a visualizer stays a visualizer), read
   // once so a refresh that brings back "off" does not lose it.
   const lyricUnavailable = useDesktopFeatureReason("timing", lang);
   const [videoKind] = useState(() =>
-    lyricUnavailable || clip.settings.video === "visualizer"
+    lyricUnavailable || resolveSongVideo(clip.settings.video) === "visualizer"
       ? "visualizer"
       : "lyric",
   );
@@ -246,8 +249,8 @@ function TakesDialog({
   const play = usePlayer((s) => s.play);
   const toggle = usePlayer((s) => s.toggle);
   const lyricReason = useDesktopFeatureReason("timing", lang);
-  const videoOff = clip.settings.video === "off";
-  const visualizer = clip.settings.video === "visualizer";
+  const videoOff = resolveSongVideo(clip.settings.video) === "off";
+  const visualizer = resolveSongVideo(clip.settings.video) === "visualizer";
   type Action = "audio" | "video" | "visualizer";
   const run = (action: Action) =>
     start(async () => {

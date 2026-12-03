@@ -1,3 +1,5 @@
+import { desktopFeatureReason } from "@mellodifai/shared";
+
 // Maps raw worker errors to plain localized messages and strips any filesystem paths
 // so users never see ENOENT dumps or local directory paths on screen.
 const WINDOWS_PATH_RE = /(?:[A-Za-z]:[\\/]|\\\\[^\s'"]+[\\/])[^\s'",;)\]}]+/gu;
@@ -28,6 +30,8 @@ export function formatJobError(
 ): string {
   const text = raw.trim();
   if (!text) return "";
+  const feature = /^desktop_feature:(\w+)$/u.exec(text)?.[1];
+  if (feature) return desktopFeatureReason(feature, lang) ?? "";
   const tool =
     /missing_media_tool:([a-z0-9-]+(?:, [a-z0-9-]+)*)/iu.exec(text)?.[1] ??
     /spawn .*?(ffprobe|ffmpeg|yt-dlp|python)(?:\.exe)? ENOENT/iu.exec(
@@ -38,8 +42,8 @@ export function formatJobError(
       : undefined);
   if (tool)
     return lang === "it"
-      ? `Strumenti multimediali mancanti: ${tool}. Ripeti la preparazione dei componenti.`
-      : `Missing media tools: ${tool}. Run component preparation again.`;
+      ? `Strumenti multimediali mancanti: ${tool}. Ferma e riapri MellodifAI per ripetere la preparazione dei componenti.`
+      : `Missing media tools: ${tool}. Stop and reopen MellodifAI to retry component preparation.`;
   const component =
     /Missing required (component|Python environment): ([\w./, -]+)/iu.exec(
       text,
@@ -54,11 +58,6 @@ export function formatJobError(
       ? `Componente richiesto mancante: ${name}.`
       : `Missing required component: ${name}.`;
   }
-  if (/node(?:\.exe)? exited \d/iu.test(text))
-    return lang === "it"
-      ? "Il motore video si è fermato. Consulta il registro del worker per i dettagli."
-      : "The video engine stopped. See the worker log for details.";
-
   if (
     /OPENROUTER_API_KEY|LYRICS_OPENROUTER_KEY|missing_key:openrouter/iu.test(
       text,
@@ -102,6 +101,19 @@ export function formatJobError(
       : "Spending limit reached. Try again later or check your configured limits.";
   }
 
+  if (/HTTP 402|credits insufficient/iu.test(text))
+    return lang === "it"
+      ? "Crediti kie insufficienti."
+      : "Insufficient kie credits.";
+  if (/\bRemotion\b.*(?:exited|failed)/iu.test(text))
+    return lang === "it"
+      ? "Il motore video si è fermato. Consulta il registro del worker per i dettagli."
+      : "The video engine stopped. See the worker log for details.";
+
+  if (/node(?:\.exe)? exited \d/iu.test(text))
+    return lang === "it"
+      ? "Elaborazione interrotta. Consulta il registro del worker."
+      : "The processing stopped. See the worker log for details.";
   const sanitized = stripFilePaths(text);
   if (!sanitized) {
     return lang === "it"

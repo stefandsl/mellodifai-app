@@ -181,3 +181,9 @@ export function readControls(raw: unknown): SongControls {
   }
   return result;
 }
+
+export function resolveSongVideo(
+  value: unknown,
+): "off" | "visualizer" | "lyric" {
+  return value === "off" || value === "visualizer" ? value : "lyric";
+}

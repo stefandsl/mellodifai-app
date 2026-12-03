@@ -354,7 +354,7 @@ static void wait_for_process_with_ui(HANDLE hProcess, StatusWindow *st) {
   }
 }
 
-static void show_stop_confirmation(StatusWindow *st) {
+static void show_confirmation(StatusWindow *st, BOOL backup) {
   if (!st->hwnd) return;
   st->allowDismiss = TRUE;
   st->dismissed = FALSE;
@@ -362,8 +362,8 @@ static void show_stop_confirmation(StatusWindow *st) {
       st->hwnd, GCLP_HCURSOR, (LONG_PTR)LoadCursorW(NULL, IDC_ARROW));
   update_status_window(
       st,
-      L"MellodifAI è spento.",
-      L"Puoi riaprirlo dall'icona quando vuoi.");
+      backup ? L"Backup salvato." : L"MellodifAI è spento.",
+      backup ? L"Lo trovi nella cartella data\\\\backups." : L"Puoi riaprirlo dall'icona quando vuoi.");
   ULONGLONG startTick = GetTickCount64();
   while (!st->dismissed) {
     ULONGLONG elapsed = GetTickCount64() - startTick;
@@ -448,6 +448,13 @@ int WINAPI wWinMain(
     return 1;
   }
   *slash = L'\0';
+
+  if (cmd == CMD_BACKUP) {
+    // The process owns the handle until it exits, including the confirmation dialog.
+    HANDLE backupLock = CreateMutexW(NULL, FALSE, L"Local\\\\MellodifAI-DesktopBackup");
+    if (!backupLock) { show_error(silent, L"Impossibile avviare il backup."); return 1; }
+    if (GetLastError() == ERROR_ALREADY_EXISTS) { CloseHandle(backupLock); return 0; }
+  }
 
   wchar_t nodeExe[PATH_CAP];
   wchar_t runScript[PATH_CAP];
@@ -593,6 +600,8 @@ int WINAPI wWinMain(
         hInstance,
         L"MellodifAI si sta avviando...",
         L"La finestra dell'app si aprirà da sola tra poco.");
+  } else if (!silent && cmd == CMD_BACKUP) {
+    create_status_window(&status, hInstance, L"Salvataggio del backup...", L"Attendi il completamento del backup.");
   } else if (!silent && cmd == CMD_STOP) {
     create_status_window(
         &status,
@@ -627,11 +636,8 @@ int WINAPI wWinMain(
   }
   DeleteFileW(errPath);
 
-  if (exitCode == 0 && !silent && cmd == CMD_STOP) {
-    show_stop_confirmation(&status);
-  }
-  if (exitCode == 0 && !silent && cmd == CMD_BACKUP)
-    MessageBoxW(NULL, L"Backup salvato nella cartella data\\backups.", L"MellodifAI", MB_OK | MB_ICONINFORMATION);
+  if (exitCode == 0 && !silent && (cmd == CMD_STOP || cmd == CMD_BACKUP))
+    show_confirmation(&status, cmd == CMD_BACKUP);
   destroy_status_window(&status);
 
   if (exitCode != 0) {

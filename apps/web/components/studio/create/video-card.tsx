@@ -1,6 +1,6 @@
 "use client";
 
-import { desktopFeatureReason } from "@mellodifai/shared";
+import { desktopFeatureReason, resolveSongVideo } from "@mellodifai/shared";
 import { cn } from "cn";
 import { AudioLines, Clapperboard, Music2, Type, X } from "lucide-react";
 
@@ -90,9 +90,7 @@ export function VideoCard() {
       <div className="space-y-3">
         <Segmented<VideoMode>
           label={st(lang, "create.videoMode")}
-          value={
-            off ? "off" : video.mode === "visualizer" ? "visualizer" : "lyric"
-          }
+          value={resolveSongVideo(video.mode)}
           onChange={(mode) => mode && setVideo({ mode })}
           size="sm"
           options={[

@@ -157,6 +157,19 @@ jobs:
               throw "Shortcut $name failed (exit $($p.ExitCode))"
             }
           }
+          $backupShortcut = $shell.CreateShortcut("$sm\MellodifAI\Salva un backup.lnk")
+          if ($backupShortcut.TargetPath -ine $expectedLauncher) { throw 'Incorrect backup launcher' }
+          $before = @(Get-ChildItem "$target\data\backups\*-desktop" -Directory -ErrorAction SilentlyContinue).FullName
+          $backup = Start-Process $backupShortcut.TargetPath -ArgumentList $backupShortcut.Arguments -PassThru
+          $deadline = [DateTime]::UtcNow.AddSeconds(15)
+          do { Start-Sleep -Milliseconds 100; $backup.Refresh() } until ($backup.MainWindowHandle -ne 0 -or $backup.HasExited -or [DateTime]::UtcNow -gt $deadline)
+          if (!$backup.MainWindowHandle) { throw 'Backup status window missing' }
+          $second = Start-Process $backupShortcut.TargetPath -ArgumentList $backupShortcut.Arguments -PassThru
+          if (!$second.WaitForExit(5000) -or $second.ExitCode -ne 0) { throw 'Repeated backup click started another job' }
+          if (!$backup.WaitForExit(300000) -or $backup.ExitCode -ne 0) { throw 'Backup launcher failed' }
+          $created = @(Get-ChildItem "$target\data\backups\*-desktop" -Directory | Where-Object { $_.FullName -notin $before })
+          if ($created.Count -ne 1 -or !(Test-Path (Join-Path $created[0].FullName 'manifest.json') -PathType Leaf)) { throw 'Backup manifest missing' }
+          if ((Get-Item (Join-Path $created[0].FullName 'database.sql')).Length -le 0) { throw 'Empty backup dump' }
           Invoke-Shortcut 'stop' 180000
           $stillUp = $false
           try { Invoke-RestMethod http://127.0.0.1:46300/api/health -TimeoutSec 2 | Out-Null; $stillUp = $true } catch {}

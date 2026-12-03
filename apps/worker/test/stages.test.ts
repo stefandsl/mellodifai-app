@@ -1890,6 +1890,7 @@ async function installTimingFixture(root: string) {
 it("pre-migration job reserves on demand before the first paid call", async () => {
   const { ctx, db, kieLedger, groqLedger } = await setup();
   vi.stubEnv("MELLODIFAI_ENGINE_ROOT", shippedEngine);
+  ctx.project.song_settings = { video: "off" };
   ctx.job.stage = "generate_song";
   ctx.job.attempts = 0;
   ctx.version.status = "song_queued";
@@ -1987,6 +1988,7 @@ it("timing.ts is treated as paid Groq (the 11.5 default)", async () => {
 it("a kie submit timeout marks the reservation ambiguous before failing the stage", async () => {
   const { ctx, db, output, calls, kieLedger } = await setup();
   vi.stubEnv("MELLODIFAI_ENGINE_ROOT", shippedEngine);
+  ctx.project.song_settings = { video: "off" };
   ctx.job.stage = "generate_song";
   ctx.job.attempts = 0;
   ctx.version.status = "song_queued";
@@ -3182,3 +3184,26 @@ it.each(["w", "word", "missing"])(
     });
   },
 );
+
+it("stops a bundled desktop song without an explicit video mode before generation", async () => {
+  const { ctx, db, kieLedger } = await setup();
+  vi.stubEnv("MDF_DESKTOP", "1");
+  vi.stubEnv("MDF_CUSTOM_ENGINE", "0");
+  ctx.project.song_settings = {};
+  ctx.job.stage = "generate_song";
+  ctx.version.status = "song_queued";
+  db.jobs.push(ctx.job);
+  const generate = vi.fn();
+  await workerWithTestStages({
+    db,
+    workerId: "worker",
+    stages: { generate_song: generate },
+    engine: ctx.engine,
+    storage: ctx.storage,
+    secrets: ctx.secrets,
+    workspace: { forVersion: async () => ctx.ws },
+    kieLedger: () => kieLedger,
+  }).runOnce();
+  expect(generate).not.toHaveBeenCalled();
+  expect(db.jobs[0]?.error).toContain("desktop_feature:timing");
+});

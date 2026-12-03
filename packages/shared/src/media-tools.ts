@@ -13,7 +13,8 @@ export function mediaTool(
   env: NodeJS.ProcessEnv = process.env,
 ): string {
   if (command === "node") return process.execPath;
-  const variable = variables[command];
+  const variable =
+    command === "bash" && env.MDF_BASH ? "MDF_BASH" : variables[command];
   const configured = isAbsolute(command)
     ? command
     : variable
@@ -46,9 +47,9 @@ export function mediaTool(
 
 export function desktopMediaPreflight(
   env: NodeJS.ProcessEnv = process.env,
-): void {
-  if (env.MDF_DESKTOP !== "1") return;
-  const missing = Object.keys(variables).filter((command) => {
+): string[] {
+  if (env.MDF_DESKTOP !== "1") return [];
+  return Object.keys(variables).filter((command) => {
     try {
       mediaTool(command, env);
       return false;
@@ -56,6 +57,4 @@ export function desktopMediaPreflight(
       return true;
     }
   });
-  if (missing.length)
-    throw new Error("missing_media_tool:" + missing.join(", "));
 }

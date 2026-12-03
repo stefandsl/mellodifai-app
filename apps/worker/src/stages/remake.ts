@@ -50,7 +50,7 @@ export type RemakeEngine = {
     url: string,
     options: {
       env: Env;
-      beforeTranscription: () => void;
+      beforeTranscription: () => void | Promise<void>;
       outRoot: string;
       signal: AbortSignal;
       log: (line: string) => void;

@@ -64,3 +64,16 @@
 12. Run the backup shortcut through the windowed launcher and present the result in Italian.
 13. Render the installed visualizer on a host with fewer than eight cores. Match the default concurrency to the CPUs available to the process.
 14. Exercise an MP3 with embedded artwork on Windows WebKit. Validate the encoded audio even when the browser lacks a playback decoder.
+
+15. Remove each optional media tool and fail its verified download on a fresh install and an upgrade. Start core services, exercise unaffected jobs, then retry preparation.
+16. Feed provider key and credit errors through the Node subprocess wrapper. Identify the renderer before showing a video failure.
+17. Check failed-job text and hover titles in the library, Video Studio and rewrite editor in each interface language.
+18. Disable each dispatch, key, artifact-file and executable-path guard independently and require its regression test to fail.
+19. Submit a song without a video choice through every paid entry point and exercise take selection for audio and visualizer songs.
+20. Store language-independent worker failure codes and translate them once in the reader’s interface language.
+21. Submit disguised text through both audio pickers and probe the stored recording before the first paid draft or generation.
+22. Compare browser admission with ffprobe on padded MP3, ADPCM, zero-size WAV data chunks and renamed MP2 and AAC. Check duration rounding.
+23. Run waveform extraction with an empty PATH using the executable supplied to the installed web process.
+24. Launch a real backup twice while observing its status window, console visibility and the completed database dump.
+25. Stall a Python capability check and exercise concurrent calls, time limits, cached success and retry after failure. Verify Bash resolution with an empty PATH.
+26. Read the preparation message during media-only repair as well as first installation.

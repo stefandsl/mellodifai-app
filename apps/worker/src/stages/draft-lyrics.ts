@@ -25,6 +25,7 @@ import {
   toneLine,
   type Writer,
 } from "./lyric-jury.js";
+import { inspectSource, songSource } from "./source-audio.js";
 import { ENGINE_ROOT } from "./utils.js";
 
 type ReferenceFileName = "lyrics.txt" | "title.txt" | "style.txt";
@@ -229,6 +230,8 @@ function worst(jury: JuryReport): number {
 }
 
 export const draftLyrics: StageHandler = async (context) => {
+  const source = songSource(context.project.song_settings);
+  if (source) await inspectSource(context, source);
   const secrets = context.secrets.values;
   const call = openRouterCall(context);
   const budget = await lyricsBudget(secrets);

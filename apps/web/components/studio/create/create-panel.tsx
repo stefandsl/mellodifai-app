@@ -12,6 +12,7 @@ import {
   desktopFeatureReason,
   KIE_SOURCE_MAX_SECONDS,
   MAX_SONGS_PER_CLICK,
+  resolveSongVideo,
   sourceModesFor,
 } from "@mellodifai/shared";
 import { cn } from "cn";
@@ -60,7 +61,7 @@ import {
 } from "@/store/create-form";
 import { useVideoStudio } from "@/store/video-studio";
 import { Counter, InfoTip, Segmented, Tip } from "../ui";
-import { useWorkerState } from "../worker-state";
+import { useMissingMedia, useWorkerState } from "../worker-state";
 import { AudioCard } from "./audio-card";
 import { ClearButton } from "./clear-field";
 import { EngineSelect } from "./engine-select";
@@ -116,12 +117,7 @@ export function payloadFor(
         controls.duration && form.durationMode === "custom"
           ? form.duration
           : null,
-      video:
-        form.video.mode === "off"
-          ? ("off" as const)
-          : form.video.mode === "visualizer"
-            ? ("visualizer" as const)
-            : ("lyric" as const),
+      video: resolveSongVideo(form.video.mode),
       // The Video Studio's remembered look, rendered once the take is picked.
       ...(form.video.mode === "visualizer" && visualizer ? { visualizer } : {}),
       // The audio the song starts from (T12): advanced mode only.
@@ -248,12 +244,19 @@ export function CreatePanel({
       ? ("audioMode" as const)
       : null;
   const formBlock = blocker(form) ?? audioBlock;
+  const mediaReason = useMissingMedia(
+    form.video.mode === "visualizer" ? "visualizer" : "audio",
+    lang,
+  );
   const lyricUnavailable =
     worker.isDesktop &&
     !worker.customEngineFolder &&
     form.video.mode === "lyric";
   const block =
-    lyricUnavailable || missingKeys.length > 0 || Boolean(formBlock);
+    Boolean(mediaReason) ||
+    lyricUnavailable ||
+    missingKeys.length > 0 ||
+    Boolean(formBlock);
 
   // A local engine that stops qualifying (PC offline, language added) hands the form back to
   // kie; the stored choice follows so the form never keeps a stale engine.
@@ -495,6 +498,8 @@ export function CreatePanel({
               </Link>
             ) : null}
           </div>
+        ) : mediaReason ? (
+          <p role="status">{mediaReason}</p>
         ) : lyricUnavailable ? (
           <p role="status">{desktopFeatureReason("timing", lang)}</p>
         ) : formBlock && hasContent(form) ? (

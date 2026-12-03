@@ -27,6 +27,9 @@ it.skipIf(process.platform !== "win32")(
     );
     const deps = { writeEnvFile: vi.fn() };
     await runNativeCommand("install", "desktop", {}, deps);
+    expect(installNative).toHaveBeenCalledWith(
+      expect.objectContaining({ desktopMedia: true }),
+    );
     expect(available).toHaveBeenCalledWith(root);
     expect(installNative).toHaveBeenCalledOnce();
     await expect(runNativeCommand("install", "e2e", {}, deps)).rejects.toThrow(

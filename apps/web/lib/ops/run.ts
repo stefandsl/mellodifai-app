@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { OpsResult, SongEngine } from "@mellodifai/shared";
-import { desktopFeatureReason } from "@mellodifai/shared";
+import { desktopFeatureReason, resolveSongVideo } from "@mellodifai/shared";
 import { revalidatePath } from "next/cache";
 import { callOps } from "@/lib/db/ops-client";
 import {
@@ -131,18 +131,19 @@ export async function runOp<I, O>(
             remake_retry: "remake_ingest",
             video_make: "timing",
             video_rerender: "render_master",
-            take_pick: "timing",
           } as Record<string, string>
         )[def.name] ??
-        (value?.settings?.video === "lyric" || value?.video === "lyric"
+        ((SONG_CREATE_OPS.has(def.name) || def.name === "song_video_set") &&
+        resolveSongVideo(value?.settings?.video ?? value?.video) === "lyric"
           ? "timing"
           : "");
-      const reason = desktopFeatureReason(feature, "it");
+      const reason = desktopFeatureReason(feature, "en");
       if (reason)
         return {
           ok: false,
           code: "validation",
-          message: reason + " " + desktopFeatureReason(feature, "en"),
+          message: reason,
+          details: { reason: "desktop_feature", stage: feature },
         };
     }
     const textOp = ["lyrics_assist_request", "remake_start"].includes(def.name);

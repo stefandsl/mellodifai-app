@@ -327,8 +327,7 @@ export async function installNative(
     "mailpit",
     "go",
     "node",
-    "ffmpeg",
-    ...(options.desktopMedia ? ["chrome-headless-shell", "yt-dlp"] : []),
+    ...(options.desktopMedia ? [] : ["ffmpeg"]),
   ])
     dirs[id] = await installArtifact(id, shared);
   const ids = recipeIds(manifest);
@@ -349,6 +348,15 @@ export async function installNative(
       },
     },
   });
+  if (options.desktopMedia) {
+    for (const id of ["ffmpeg", "chrome-headless-shell", "yt-dlp"]) {
+      try {
+        await installArtifact(id, shared);
+      } catch (error) {
+        options.log?.(id + ": " + String(error));
+      }
+    }
+  }
 }
 
 /** Installed tool locations for routine start; never downloads or builds. */

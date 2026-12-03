@@ -95,11 +95,35 @@ export async function audioSeconds(file: Blob): Promise<number | null> {
       const packet = await new EncodedPacketSink(track).getFirstPacket();
       if (!packet?.data.byteLength) return null;
       const seconds = await track.computeDuration();
-      return Number.isFinite(seconds) && seconds > 0 ? seconds : null;
+      return Number.isFinite(seconds) && seconds > 0
+        ? Math.round(seconds * 100) / 100
+        : null;
     } finally {
       input.dispose();
     }
   } catch {
     return null;
   }
+}
+
+// A browser demuxer can miss a format ffprobe supports. Reject empty files and
+// plain text, and allow binary recordings with unknown duration to reach the worker.
+export async function inspectAudio(
+  file: Blob,
+): Promise<{ seconds: number | null } | null> {
+  const seconds = await audioSeconds(file);
+  if (seconds !== null) return { seconds };
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (!bytes.length) return null;
+  try {
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    for (let i = 0; i < text.length; i++) {
+      if (text.charCodeAt(i) < 32 && !/\s/u.test(text.charAt(i)))
+        return { seconds: null };
+    }
+    return null;
+  } catch {
+    /* Binary data with an unknown codec. */
+  }
+  return { seconds: null };
 }

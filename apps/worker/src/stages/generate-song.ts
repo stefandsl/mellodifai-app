@@ -27,7 +27,7 @@ import { callKey, openPaidEntry } from "../providers/paid.js";
 import { decodedFrames } from "./audio-util.js";
 import { generateLocal, songEngine } from "./local-engine.js";
 import { scoreTakes } from "./score-takes.js";
-import { songSource, submitSourceTask } from "./source-audio.js";
+import { inspectSource, songSource, submitSourceTask } from "./source-audio.js";
 import { ENGINE_ROOT, key, language, upload, writePack } from "./utils.js";
 
 async function exists(path: string): Promise<boolean> {
@@ -223,6 +223,8 @@ export const generateSong: StageHandler = async (context) => {
   )
     throw new Error("kie submission state unknown, check the kie dashboard");
   if (!taskId && !(await exists(taskFile))) {
+    const source = songSource(context.project.song_settings);
+    const audio = source ? await inspectSource(context, source) : undefined;
     const ledger = kieLedger(context);
     await ensureReservation(ledger, context.job);
     if ((context.job.attempts ?? 1) > 1) {
@@ -234,7 +236,6 @@ export const generateSong: StageHandler = async (context) => {
       secretEnv: ["KIE_API_KEY"],
       freeCall: "kie:job",
     });
-    const source = songSource(context.project.song_settings);
     const operation =
       source?.mode === "extend" ? "extend" : source ? "cover" : "generate";
     const estimate = { credit: KIE_CREDITS[operation] };
@@ -261,13 +262,19 @@ export const generateSong: StageHandler = async (context) => {
     // A cover, reference or extension starts from audio: kie's upload endpoints instead of
     // `kie.mjs generate`, the same task.json and the same two outcomes on a failure.
     const submit = source
-      ? await submitSourceTask(context, source, {
-          ...pack,
-          style: withMusicTags(
-            pack.style,
-            readControls(context.project.song_settings),
-          ),
-        }).then(
+      ? await submitSourceTask(
+          context,
+          source,
+          {
+            ...pack,
+            style: withMusicTags(
+              pack.style,
+              readControls(context.project.song_settings),
+            ),
+          },
+          undefined,
+          audio,
+        ).then(
           () => ({ code: 0 }),
           (error: unknown) => {
             const message =

@@ -16,6 +16,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   buildStepSpawnOptions,
   desktopBuildSteps,
+  desktopPaths,
   detachedSpawnOptions,
   runSpawnOptions,
   tsxLoaderUrl,
@@ -165,6 +166,12 @@ describe("desktop and native spawn behavior keeps Windows consoles hidden", () =
     vi.resetModules();
     try {
       const desktop = await import("../desktop.js");
+      const paths = desktopPaths();
+      mkdirSync(paths.stack, { recursive: true });
+      writeFileSync(paths.webEnv, "MDF_DESKTOP=1");
+      expect(desktop.webEnv().MDF_FFMPEG?.replaceAll("\\", "/")).toMatch(
+        /\/bin\/ffmpeg\.exe$/u,
+      );
       const calls: Array<{
         cmd: string;
         env: string;
@@ -203,6 +210,19 @@ describe("desktop and native spawn behavior keeps Windows consoles hidden", () =
       ]);
       expect(stderr).not.toHaveBeenCalled();
 
+      // r6 still has the core stack. Retry a failed new media download on the next start.
+      const all = vi
+        .fn(checkTools)
+        .mockImplementationOnce(() => {
+          throw Error("yt-dlp missing");
+        })
+        .mockImplementationOnce(() => {
+          throw Error("yt-dlp missing");
+        });
+      const download = vi.fn(fakeStack).mockRejectedValueOnce(Error("offline"));
+      await desktop.ensureComponents(download, all, checkTools);
+      await desktop.ensureComponents(download, all, checkTools);
+      expect(download).toHaveBeenCalledTimes(2);
       const day = new Date().toISOString().slice(0, 10);
       const desktopLog = readFileSync(
         join(dir, "logs", `desktop-${day}.log`),

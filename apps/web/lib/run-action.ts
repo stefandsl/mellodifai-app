@@ -1,4 +1,9 @@
-import { type OpsErrorCode, type SongEngine, t } from "@mellodifai/shared";
+import {
+  desktopFeatureReason,
+  type OpsErrorCode,
+  type SongEngine,
+  t,
+} from "@mellodifai/shared";
 import { headers } from "next/headers";
 import type { ZodType } from "zod";
 import type { ActionResult } from "./action-result";
@@ -91,6 +96,17 @@ export async function remoteAction<I, O>(
       input,
     );
     if (!result.ok) {
+      const feature = result.details as
+        | { reason?: string; stage?: string }
+        | undefined;
+      if (feature?.reason === "desktop_feature" && feature.stage)
+        return {
+          ok: false,
+          code: result.code,
+          error:
+            desktopFeatureReason(feature.stage, await getLocale()) ??
+            result.message,
+        };
       const missingKeys = missingKeysDetails(result.details);
       if (missingKeys) {
         return {

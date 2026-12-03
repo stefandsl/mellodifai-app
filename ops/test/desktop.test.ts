@@ -276,6 +276,13 @@ describe("desktop env files", () => {
     expect(settings.WORKER_ID).toBe("desktop-PC1");
     expect(settings.WORKER_OWNER_ID).toBe("owner-1");
     // Later files win: the stack's own keys override the owner's file.
+    expect(settings.MDF_FFMPEG?.replaceAll("\\", "/")).toMatch(
+      /\/ffmpeg\/[^/]+\/win32-x64\/bin\/ffmpeg\.exe$/u,
+    );
+    expect(settings.MDF_YTDLP?.replaceAll("\\", "/")).toMatch(
+      /\/yt-dlp\/[^/]+\/win32-x64\/.*yt-dlp\.exe$/u,
+    );
+    expect(MSG.components).toContain("multimediali");
     expect(settings.WORKER_ENV_FILES).toBe("D:/keys.env;D:/stack.env");
     expect(
       workerSettings("I:/app", paths, undefined, engineSettings({}, "I:/app")),

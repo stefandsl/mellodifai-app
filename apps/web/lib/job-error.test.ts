@@ -116,3 +116,12 @@ it("names a missing media tool in both languages and keeps renderer paths privat
     expect(error).not.toMatch(/Program Files|node.exe|exited 2/);
   }
 });
+
+it.each([
+  ["node exited 1\ntools/kie.mjs KIE_API_KEY missing", "kie key"],
+  ["node exited 2\ntools/kie.mjs HTTP 402 Credits insufficient", "credits"],
+  ["node exited 2\nRemotion renderer failed", "video engine"],
+  ["node exited 2", "processing"],
+])("explains the subprocess failure %s", (error, expected) => {
+  expect(formatJobError(error, "en")).toContain(expected);
+});

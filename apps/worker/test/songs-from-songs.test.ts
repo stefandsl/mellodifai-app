@@ -77,7 +77,9 @@ async function setup(
     });
     setImmediate(() => {
       void (async () => {
-        if (cmd === "ffprobe") child.stdout.emit("data", `${seconds}\n`);
+        if (cmd === "ffprobe" && args.includes("stream=codec_name"))
+          child.stdout.emit("data", seconds > 0 ? "pcm_s16le" : "");
+        else if (cmd === "ffprobe") child.stdout.emit("data", `${seconds}\n`);
         if (!artwork && cmd === "ffmpeg" && args.includes("0:v:0")) {
           child.stderr.emit("data", "Stream map '0:v:0' matches no streams.\n");
           child.emit("close", 1);
@@ -488,4 +490,19 @@ describe("timed lines for the rewrite", () => {
       ],
     });
   });
+});
+
+it("rejects a cover without an audio stream before any reservation or provider request", async () => {
+  const { ctx } = await setup({ source: { mode: "cover", upload: UPLOAD } }, 0);
+  const ledger = recordingLedger();
+  ctx.kieLedger = () => ledger;
+  const provider = vi.fn(() => {
+    throw new Error("unexpected request");
+  });
+  vi.stubGlobal("fetch", provider);
+  await expect(stages.generate_song?.(ctx)).rejects.toThrow(
+    SOURCE_TEXT.invalid,
+  );
+  expect(ledger.open).not.toHaveBeenCalled();
+  expect(provider).not.toHaveBeenCalled();
 });

@@ -572,13 +572,15 @@ describe("Video Studio", () => {
           v1: {
             ...clip,
             visualizers: [
-              { ...done, status: "failed", error: "Chrome crashed" },
+              { ...done, status: "failed", error: "missing_media_tool:ffmpeg" },
             ],
           } as Clip,
         },
       }),
     );
-    expect(within(dialog).getByText(/Chrome crashed/u)).toBeInTheDocument();
+    expect(
+      within(dialog).getByTitle(/Strumenti multimediali mancanti: ffmpeg/u),
+    ).toBeInTheDocument();
     expect(
       within(dialog).getByRole("button", { name: /Renderizza video \(MP4\)/u }),
     ).toBeEnabled();

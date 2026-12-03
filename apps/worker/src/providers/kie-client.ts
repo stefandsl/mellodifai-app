@@ -200,7 +200,7 @@ export class KieClient {
   // throws a plain Error, so the caller never submits twice.
   async createTask(body: { model: string; input: Record<string, unknown> }) {
     try {
-      preflightPaidJob();
+      await preflightPaidJob();
     } catch (cause) {
       throw new KieRefused(
         cause instanceof Error ? cause.message : String(cause),

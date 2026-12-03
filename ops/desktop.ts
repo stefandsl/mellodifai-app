@@ -29,6 +29,7 @@ import {
   type DesktopProcess,
   desktopBaseEnv,
   desktopBuildSteps,
+  desktopMediaEnv,
   desktopPaths,
   desktopWebEnvFlags,
   detachedSpawnOptions,
@@ -148,6 +149,7 @@ function desktopTools() {
 export async function ensureComponents(
   stack: typeof runStack = runStack,
   checkTools: typeof nativeTools = desktopTools,
+  checkCore = checkTools === desktopTools ? nativeTools : checkTools,
 ) {
   try {
     checkTools();
@@ -156,7 +158,17 @@ export async function ensureComponents(
   say(MSG.components);
   try {
     await stack("install", "desktop", { runtime: "native", log });
-    checkTools();
+  } catch (error) {
+    try {
+      checkCore();
+    } catch {
+      fail(nativeInstallMessage(error));
+    }
+    log(String(error));
+    return;
+  }
+  try {
+    checkCore();
   } catch (error) {
     fail(nativeInstallMessage(error));
   }
@@ -286,11 +298,12 @@ function engine() {
   return settings;
 }
 
-function webEnv(): NodeJS.ProcessEnv {
+export function webEnv(): NodeJS.ProcessEnv {
   const keys = readWorkerKeys();
   return {
     ...baseEnv(),
     ...readEnv(P.webEnv),
+    ...desktopMediaEnv(P.root),
     MDF_STOCK_DIR: join(app, "packages/visualizer/stock"),
     NODE_ENV: "production",
     ...desktopWebEnvFlags(keys),

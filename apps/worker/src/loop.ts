@@ -1,6 +1,7 @@
 import {
   desktopFeatureReason,
   keepsStatusOnFailure,
+  resolveSongVideo,
   type Stage,
   type VersionStatus,
 } from "@mellodifai/shared";
@@ -344,15 +345,15 @@ export class WorkerLoop {
         process.env.MDF_CUSTOM_ENGINE !== "1"
       ) {
         const lyric =
-          (project.song_settings as { video?: string } | null)?.video ===
-          "lyric";
+          resolveSongVideo(
+            (project.song_settings as { video?: string } | null)?.video,
+          ) === "lyric";
         const stage =
           lyric && ["generate_song", "draft_lyrics"].includes(job.stage)
             ? "timing"
             : job.stage;
         const reason = desktopFeatureReason(stage, "it");
-        if (reason)
-          throw new Error(reason + " " + desktopFeatureReason(stage, "en"));
+        if (reason) throw new Error("desktop_feature:" + stage);
       }
       const handler = (
         useFakes(job) ? this.options.fakeStages : this.options.stages

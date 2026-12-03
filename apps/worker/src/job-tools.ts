@@ -1,8 +1,13 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { spawnSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { existsSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
-import { normalizeVisualizerParams, stockBackground } from "@mellodifai/shared";
+import { promisify } from "node:util";
+import {
+  normalizeVisualizerParams,
+  resolveSongVideo,
+  stockBackground,
+} from "@mellodifai/shared";
 import {
   desktopMediaPreflight,
   mediaTool,
@@ -26,11 +31,54 @@ export function withJobTools<T>(
   return jobs.run({ ...song, stage }, run);
 }
 
+const exec = promisify(execFile);
+const probes = new Map<string, { until: number; result: Promise<void> }>();
+export async function probePython(command: string, modules: string[]) {
+  const interpreter = mediaTool(command);
+  const key = JSON.stringify([interpreter, modules]);
+  const now = Date.now();
+  for (const [id, probe] of probes) if (probe.until <= now) probes.delete(id);
+  const existing = probes.get(key);
+  if (existing) return existing.result;
+  const result = exec(
+    interpreter,
+    [
+      "-I",
+      "-B",
+      "-c",
+      "import importlib.util,sys; print(', '.join(m for m in sys.argv[1:] if importlib.util.find_spec(m) is None))",
+      ...modules,
+    ],
+    { timeout: 5000, windowsHide: true, maxBuffer: 8192 },
+  ).then(
+    ({ stdout }) => {
+      if (stdout.trim())
+        throw new Error(
+          "Missing required Python environment: " + stdout.trim(),
+        );
+    },
+    () => {
+      throw new Error(
+        "Missing required Python environment: " + modules.join(", "),
+      );
+    },
+  );
+  probes.set(key, { until: now + 60_000, result });
+  try {
+    await result;
+  } catch (error) {
+    probes.delete(key);
+    throw error;
+  }
+}
+
 // Re-evaluate the current job at every charge boundary. Concurrent jobs may have different engines.
-export function preflightPaidJob(): void {
+export async function preflightPaidJob(): Promise<void> {
   const job = jobs.getStore();
   if (!job) {
-    desktopMediaPreflight();
+    const missing = desktopMediaPreflight();
+    if (missing.length)
+      throw new Error("missing_media_tool:" + missing.join(", "));
     return;
   }
   if (job.stage === "lyrics_assist") return;
@@ -44,8 +92,9 @@ export function preflightPaidJob(): void {
   const song = ["draft_lyrics", "generate_song"].includes(job.stage);
   if (song && (!job.engine || job.engine === "kie"))
     file(join(engineRoot, "tools/kie.mjs"), "kie.mjs");
-  const lyric = job.stage === "timing" || (song && job.video === "lyric");
-  if (song && job.video === "visualizer") {
+  const lyric =
+    job.stage === "timing" || (song && resolveSongVideo(job.video) === "lyric");
+  if (song && resolveSongVideo(job.video) === "visualizer") {
     if (desktop || process.env.REMOTION_BROWSER)
       mediaTool("chrome-headless-shell");
     for (const script of [
@@ -62,25 +111,6 @@ export function preflightPaidJob(): void {
   if (process.env.REMOTION_BROWSER && lyric) mediaTool("chrome-headless-shell");
   if (desktop && song && !existsSync(process.env.MELLODIFAI_FONTS ?? ""))
     throw new Error("Missing required component: fonts");
-  const python = (command: string, modules: string[]) => {
-    const interpreter = mediaTool(command);
-    const probe = spawnSync(
-      interpreter,
-      [
-        "-I",
-        "-B",
-        "-c",
-        "import importlib.util,sys; print(', '.join(m for m in sys.argv[1:] if importlib.util.find_spec(m) is None))",
-        ...modules,
-      ],
-      { windowsHide: true, encoding: "utf8" },
-    );
-    if (probe.status !== 0 || probe.stdout.trim())
-      throw new Error(
-        "Missing required Python environment: " +
-          (probe.stdout?.trim() || modules.join(", ")),
-      );
-  };
   if (lyric) {
     mediaTool("bash");
     for (const script of [
@@ -99,8 +129,14 @@ export function preflightPaidJob(): void {
       "tools/make_srt.py",
     ])
       file(join(engineRoot, script), script);
-    python("python", ["PIL", "librosa", "numpy", "scipy", "soundfile"]);
-    python(stemsPython, ["demucs", "torch", "beat_this"]);
+    await probePython("python", [
+      "PIL",
+      "librosa",
+      "numpy",
+      "scipy",
+      "soundfile",
+    ]);
+    await probePython(stemsPython, ["demucs", "torch", "beat_this"]);
   }
   if (job.stage.startsWith("remake_")) {
     if (job.stage === "remake_ingest") mediaTool("yt-dlp");
@@ -112,13 +148,16 @@ export function preflightPaidJob(): void {
         ),
         "analyze_audio.py",
       );
-      python(process.env.REMAKE_PYTHON ?? "python", ["librosa", "numpy"]);
+      await probePython(process.env.REMAKE_PYTHON ?? "python", [
+        "librosa",
+        "numpy",
+      ]);
       // The remake analyser uses its stems/beat branch only when the optional venv exists.
       const stems = process.env.REMAKE_STEMS_PYTHON ?? stemsPython;
       if (existsSync(stems) || existsSync(stems + ".exe"))
-        python(stems, ["demucs", "beat_this"]);
+        await probePython(stems, ["demucs", "beat_this"]);
     }
-    python(
+    await probePython(
       process.env.REMAKE_LABSE_PYTHON ??
         join(root, "venvs/labse/Scripts/python.exe"),
       ["sentence_transformers"],

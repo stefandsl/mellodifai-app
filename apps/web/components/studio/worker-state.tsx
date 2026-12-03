@@ -2,6 +2,7 @@
 
 import { desktopFeatureReason } from "@mellodifai/shared";
 import { createContext, useContext, useEffect, useState } from "react";
+import { formatJobError } from "@/lib/job-error";
 
 import {
   type ProviderKeyStatus,
@@ -31,6 +32,7 @@ export type WorkerInfo = {
   customEngineFolder?: boolean;
   // True only on the Windows desktop install (MDF_DESKTOP=1).
   isDesktop?: boolean;
+  missingMedia?: string[];
   // Server clock at render time: the first client render judges freshness with the same
   // clock, so the online dot and the engine choice hydrate exactly as the server drew them.
   renderedAt: number;
@@ -49,6 +51,7 @@ export type WorkerState = {
   isAdmin: boolean;
   // True only on the Windows desktop install (MDF_DESKTOP=1).
   isDesktop?: boolean;
+  missingMedia?: string[];
   // The clock the freshness checks use; moves forward with every refresh of the row.
   now: number;
 };
@@ -121,6 +124,7 @@ export function useWorker(initial: WorkerInfo) {
       parseWorkerCustomEngine(worker.engines) ??
       worker.customEngineFolder ??
       false,
+    missingMedia: worker.missingMedia,
     isDesktop: worker.isDesktop ?? false,
     now,
   };
@@ -173,4 +177,20 @@ export function useDesktopFeatureReason(stage: string, lang: "en" | "it") {
   return worker.isDesktop && !worker.customEngineFolder
     ? desktopFeatureReason(stage, lang)
     : null;
+}
+
+export function useMissingMedia(
+  feature: "audio" | "visualizer" | "remake",
+  lang: "en" | "it",
+) {
+  const missing = useWorkerState().missingMedia ?? [];
+  const tool = missing.find(
+    (name) =>
+      name === "ffmpeg" ||
+      name === "ffprobe" ||
+      (feature === "visualizer" && name === "chrome-headless-shell") ||
+      (feature === "remake" && name === "yt-dlp"),
+  );
+  if (!tool) return null;
+  return formatJobError("missing_media_tool:" + tool, lang);
 }

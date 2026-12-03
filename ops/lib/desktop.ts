@@ -162,6 +162,29 @@ export function desktopBaseEnv(
   return { ...env, ...own } as NodeJS.ProcessEnv;
 }
 
+export function desktopMediaEnv(root: string) {
+  const manifest = loadManifest();
+  const entry = (id: string) => {
+    const file = manifest.artifacts[id]?.entry["win32-x64"];
+    if (!file) throw new Error("Missing Windows artifact: " + id);
+    return join(
+      artifactDir(id, {
+        cache:
+          process.env.MELLODIFAI_NATIVE_CACHE ?? join(root, "cache/native"),
+        platform: "win32-x64",
+        manifest,
+      }),
+      file,
+    );
+  };
+  return {
+    REMOTION_BROWSER: entry("chrome-headless-shell"),
+    MDF_FFMPEG: entry("ffmpeg"),
+    MDF_FFPROBE: join(dirname(entry("ffmpeg")), "ffprobe.exe"),
+    MDF_YTDLP: entry("yt-dlp"),
+  };
+}
+
 /**
  * The worker's own settings. Its workspaces copy fonts from MELLODIFAI_FONTS (default
  * `<data>\fonts`, which an install never has), so it gets the fonts the installer ships in
@@ -178,21 +201,6 @@ export function workerSettings(
   engine: ReturnType<typeof engineSettings>,
   computer = process.env.COMPUTERNAME,
 ): Record<string, string> {
-  const manifest = loadManifest();
-  const entry = (id: string) => {
-    const file = manifest.artifacts[id]?.entry["win32-x64"];
-    if (!file) throw new Error("Missing Windows artifact: " + id);
-    return join(
-      artifactDir(id, {
-        cache:
-          process.env.MELLODIFAI_NATIVE_CACHE ??
-          join(paths.root, "cache/native"),
-        platform: "win32-x64",
-        manifest,
-      }),
-      file,
-    );
-  };
   return {
     MDF_DESKTOP: "1",
     WORKER_ID: `desktop-${computer ?? "pc"}`,
@@ -222,10 +230,7 @@ export function workerSettings(
     HF_HOME: join(paths.root, "cache", "hf"),
     // Video renders: temp frames and the Chrome the app names (render.mjs refuses a missing one).
     RENDER_TMP: join(paths.root, "render-tmp"),
-    REMOTION_BROWSER: entry("chrome-headless-shell"),
-    MDF_FFMPEG: entry("ffmpeg"),
-    MDF_FFPROBE: join(dirname(entry("ffmpeg")), "ffprobe.exe"),
-    MDF_YTDLP: entry("yt-dlp"),
+    ...desktopMediaEnv(paths.root),
     REMAKE_STEMS_PYTHON: join(
       paths.root,
       "venvs",
@@ -822,7 +827,7 @@ export const MSG = {
   portBusy: (port: number) =>
     `La porta ${port} è usata da un altro programma. Chiudilo o riavvia il PC, poi riprova.`,
   components:
-    "Preparo i componenti del database (solo la prima volta, 5-35 minuti, serve Internet)...",
+    "Preparo i componenti del database e gli strumenti multimediali (serve Internet)...",
   alreadyStarting:
     "MellodifAI si sta già avviando (per esempio all'accesso a Windows): aspetto che finisca...",
   startBusy:

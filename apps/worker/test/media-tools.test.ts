@@ -45,7 +45,7 @@ it("reports every missing desktop tool at startup and blocks spending if a tool 
   vi.stubEnv("MDF_FFPROBE", missing);
   vi.stubEnv("REMOTION_BROWSER", missing);
   const reason = "missing_media_tool:ffprobe, chrome-headless-shell";
-  expect(() => desktopMediaPreflight()).toThrow(reason);
+  expect(desktopMediaPreflight()).toEqual(["ffprobe", "chrome-headless-shell"]);
   const open = vi.fn();
   const provider = vi.fn(async () => ({
     result: "sent",
@@ -110,4 +110,12 @@ it("checks again immediately before launching a paid subprocess", async () => {
     }),
   ).rejects.toThrow("missing_media_tool:ffprobe");
   expect(spawn).not.toHaveBeenCalled();
+});
+
+it("uses the configured Bash with no PATH and reports a missing interpreter", () => {
+  isolatedDesktop();
+  vi.stubEnv("MDF_BASH", process.execPath);
+  expect(mediaTool("bash")).toBe(process.execPath);
+  vi.stubEnv("MDF_BASH", join(process.execPath, "missing.exe"));
+  expect(() => mediaTool("bash")).toThrow("missing_media_tool:bash");
 });
