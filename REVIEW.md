@@ -85,3 +85,8 @@
 24. Launch a real backup twice while observing its status window, console visibility and the completed database dump.
 25. Stall a Python capability check and exercise concurrent calls, time limits, cached success and retry after failure. Verify Bash resolution with an empty PATH.
 26. Read the preparation message during media-only repair as well as first installation.
+
+## Windows runner
+
+1. Exercise the effective Playwright server configurations for CI and verify each forwards stdout and stderr during startup, including the rollback site server.
+2. Run the isolated install with distinct runner-temp and restored-store paths and verify which store pnpm actually receives.

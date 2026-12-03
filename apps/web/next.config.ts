@@ -56,7 +56,10 @@ const nextConfig: NextConfig = {
     },
   },
   // Confirmation URLs carry single-use sign-in credentials.
-  logging: { incomingRequests: { ignore: [/^\/auth\/confirm(?:\?|$)/] } },
+  logging:
+    process.env.CI === "true" && process.env.WORKER_FAKE === "1"
+      ? false
+      : { incomingRequests: { ignore: [/^\/auth\/confirm(?:\?|$)/] } },
   // The floating dev badge sits on the player bar; build errors still show as an overlay.
   devIndicators: false,
   transpilePackages: ["@mellodifai/shared"],

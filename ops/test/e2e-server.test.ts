@@ -10,7 +10,7 @@ import {
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { expect, it } from "vitest";
-import { prepareE2EServer } from "../e2e-server.js";
+import { installE2EDependencies, prepareE2EServer } from "../e2e-server.js";
 
 import { createGitHistory } from "./git-history.js";
 import { testTempBase } from "./temp-base.js";
@@ -99,3 +99,26 @@ it("writes content/changelog/tags.json from live git tags when copying a git rep
     rmSync(fixture, { recursive: true, force: true });
   }
 }, 15_000);
+
+it("passes the restored pnpm store to the isolated dependency install", () => {
+  const temp = mkdtempSync(join(testTempBase(), "e2e-pnpm-"));
+  try {
+    const recorder = join(temp, "record.cjs");
+    const argv = join(temp, "args.json");
+    writeFileSync(
+      recorder,
+      `require("node:fs").writeFileSync(process.env.ARGV_PATH, JSON.stringify(process.argv.slice(2)))`,
+    );
+    const store = join(temp, "provisioned", "cache", "pnpm");
+    installE2EDependencies(temp, recorder, join(temp, "runner"), {
+      ...process.env,
+      ARGV_PATH: argv,
+      npm_config_store_dir: store,
+    });
+    const args: string[] = JSON.parse(readFileSync(argv, "utf8"));
+    expect(args).toContain("--store-dir");
+    expect(args[args.indexOf("--store-dir") + 1]).toBe(store);
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+});
