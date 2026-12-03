@@ -363,7 +363,7 @@ static void show_confirmation(StatusWindow *st, BOOL backup) {
   update_status_window(
       st,
       backup ? L"Backup salvato." : L"MellodifAI è spento.",
-      backup ? L"Lo trovi nella cartella data\\\\backups." : L"Puoi riaprirlo dall'icona quando vuoi.");
+      backup ? L"Lo trovi nella cartella data\\backups." : L"Puoi riaprirlo dall'icona quando vuoi.");
   ULONGLONG startTick = GetTickCount64();
   while (!st->dismissed) {
     ULONGLONG elapsed = GetTickCount64() - startTick;
@@ -451,7 +451,7 @@ int WINAPI wWinMain(
 
   if (cmd == CMD_BACKUP) {
     // The process owns the handle until it exits, including the confirmation dialog.
-    HANDLE backupLock = CreateMutexW(NULL, FALSE, L"Local\\\\MellodifAI-DesktopBackup");
+    HANDLE backupLock = CreateMutexW(NULL, FALSE, L"MellodifAI-DesktopBackup");
     if (!backupLock) { show_error(silent, L"Impossibile avviare il backup."); return 1; }
     if (GetLastError() == ERROR_ALREADY_EXISTS) { CloseHandle(backupLock); return 0; }
   }

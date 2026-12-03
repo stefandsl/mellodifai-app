@@ -134,6 +134,9 @@ it("backs up through the windowed launcher", () => {
     launcher.indexOf("int WINAPI wWinMain"),
     launcher.indexOf("BOOL started = CreateProcessW"),
   );
+  expect(beforeLaunch).toContain(
+    'CreateMutexW(NULL, FALSE, L"MellodifAI-DesktopBackup")',
+  );
   expect(beforeLaunch).toMatch(
     /if \(cmd == CMD_BACKUP\) \{[^}]*CreateMutexW[\s\S]*?ERROR_ALREADY_EXISTS[^}]*return 0/u,
   );
