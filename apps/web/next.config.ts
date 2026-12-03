@@ -1,5 +1,5 @@
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import type { NextConfig } from "next";
 
 const importEsm = new Function("u", "return import(u)") as <T>(
@@ -124,6 +124,15 @@ const nextConfig: NextConfig = {
       "./viz-params.js": "../../packages/shared/src/visualizer/viz-params.ts",
     },
     rules: {
+      "**/router-reducer/reducers/server-action-reducer.js": {
+        condition: "browser",
+        loaders: [
+          fileURLToPath(
+            new URL("./scripts/abortable-action-loader.cjs", import.meta.url),
+          ),
+        ],
+        as: "*.js",
+      },
       "*.css": {
         loaders: ["@tailwindcss/turbopack"],
         as: "*.css",

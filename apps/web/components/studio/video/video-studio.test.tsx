@@ -855,7 +855,7 @@ describe("Video Studio", () => {
   });
 
   it("clears settled entries on fresh clips without reopening dialogs and bounds the settled map", () => {
-    // Settled jobs whose dialogs are never reopened are cleared when fresh clips arrive.
+    // A newer request supersedes a closed dialog's settlement, even if it already finished.
     const clips: Clip[] = [];
     for (let i = 0; i < 10; i++) {
       const jobId = `job-bg-${i}`;
@@ -877,7 +877,7 @@ describe("Video Studio", () => {
             jobId,
             error: null,
             startedAt: null,
-            requestedAt: `2026-12-02T10:00:0${i}Z`,
+            requestedAt: `2026-12-02T10:01:0${i}Z`,
             queuePosition: null,
           },
         ],
@@ -889,7 +889,9 @@ describe("Video Studio", () => {
 
     // Even when fresh clip updates never arrive for old jobs, settled stays bounded.
     for (let i = 0; i < MAX_SETTLED_JOBS + 30; i++) {
-      useVideoStudio.getState().unwatch(`job-unseen-${i}`);
+      useVideoStudio
+        .getState()
+        .unwatch(`job-unseen-${i}`, { requestedAt: "2026-12-02T10:00:00Z" });
     }
     const keys = Object.keys(useVideoStudio.getState().settled);
     expect(keys.length).toBeLessThanOrEqual(MAX_SETTLED_JOBS);

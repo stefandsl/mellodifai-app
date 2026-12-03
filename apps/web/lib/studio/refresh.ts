@@ -3,7 +3,7 @@ import { refreshStudioData } from "@/app/actions/refresh-studio";
 export const REFRESH_TIMEOUT_MS = 15_000;
 
 type InFlight = {
-  controller: AbortController;
+  abandon: (reason: "pagehide" | "client-navigation") => void;
   pathname: string | null;
   cleanup: () => void;
 };
@@ -29,27 +29,28 @@ function runRefresh() {
   pending = false;
   const controller = new AbortController();
   const startPath = currentLocationPathname();
+  const abandon = (reason: "pagehide" | "client-navigation") => {
+    controller.abort(reason);
+    release(flight, reason !== "pagehide");
+  };
+  // On timeout, keep coalescing until Next settles the aborted fetch. The
+  // action may still be waiting behind another user action in its queue.
   const onTimeout = () => controller.abort("timeout");
-  const onPageHide = () => controller.abort("pagehide");
+  const onPageHide = () => abandon("pagehide");
   const onPopState = () => {
     if (startPath !== null && currentLocationPathname() === startPath) return;
-    controller.abort("client-navigation");
+    abandon("client-navigation");
   };
   const timer = setTimeout(onTimeout, REFRESH_TIMEOUT_MS);
   if (typeof window !== "undefined") {
     window.addEventListener("pagehide", onPageHide, { once: true });
     window.addEventListener("popstate", onPopState);
   }
-  const onAbort = () => {
-    release(flight, controller.signal.reason !== "pagehide");
-  };
-  controller.signal.addEventListener("abort", onAbort, { once: true });
   const flight: InFlight = {
-    controller,
+    abandon,
     pathname: startPath,
     cleanup: () => {
       clearTimeout(timer);
-      controller.signal.removeEventListener("abort", onAbort);
       if (typeof window !== "undefined") {
         window.removeEventListener("pagehide", onPageHide);
         window.removeEventListener("popstate", onPopState);
@@ -61,7 +62,9 @@ function runRefresh() {
   // or is abandoned by a client navigation; only pagehide drops a queued follow-up.
   const settle = () => release(flight, true);
   try {
-    void refreshStudioData().then(settle, settle);
+    // The client reducer consumes the signal before encoding the zero-argument action.
+    const request: (signal: AbortSignal) => Promise<void> = refreshStudioData;
+    void request(controller.signal).then(settle, settle);
   } catch {
     settle();
   }
@@ -75,7 +78,7 @@ export function cancelStudioRefresh(nextPathname?: string) {
   ) {
     return;
   }
-  current?.controller.abort("client-navigation");
+  current?.abandon("client-navigation");
 }
 
 export function refreshStudio() {
@@ -87,7 +90,7 @@ export function refreshStudio() {
       current.pathname !== pathname
     ) {
       pending = true;
-      current.controller.abort("client-navigation");
+      current.abandon("client-navigation");
       return;
     }
     pending = true;

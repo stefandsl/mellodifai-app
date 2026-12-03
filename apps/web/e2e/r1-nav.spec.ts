@@ -161,7 +161,7 @@ for (const recovery of ["client navigation", "timeout"] as const) {
           .update({
             status: "lyrics_review",
             lyric_pack: {
-              title: "ClientNavRefresh",
+              title: "Recovered timeline",
               lyrics: "Una riga di prova",
               style: "Pop",
             },
@@ -174,7 +174,13 @@ for (const recovery of ["client navigation", "timeout"] as const) {
         if (recovery === "timeout") {
           // Keep the first route held. Only cancellation by the app can advance
           // the router on this page and send the pending action to the server.
-          await expect.poll(() => projectActionCount).toBe(2);
+          await expect(
+            page.getByRole("heading", {
+              name: "Recovered timeline",
+              exact: true,
+            }),
+          ).toBeVisible();
+          expect(projectActionCount).toBe(2);
           await expect(page).toHaveURL(new RegExp(`${path}$`, "u"));
           return;
         }

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const mock = vi.hoisted(() => ({
-  refreshStudioData: vi.fn<() => Promise<void>>(),
+  refreshStudioData: vi.fn<(signal: AbortSignal) => Promise<void>>(),
 }));
 vi.mock("@/app/actions/refresh-studio", () => ({
   refreshStudioData: mock.refreshStudioData,
@@ -84,39 +84,29 @@ it("still runs a queued pending refresh once when the in-flight refresh rejects"
   await Promise.resolve();
 });
 
-it("frees the slot after timeout when a refresh call never settles and ignores late settlement", async () => {
+it("aborts the timed-out action and waits for rejection before dispatching the pending refresh", async () => {
   vi.useFakeTimers();
   const stuck = deferred();
   const recovered = deferred();
-  const next = deferred();
   mock.refreshStudioData
     .mockReturnValueOnce(stuck.promise)
-    .mockReturnValueOnce(recovered.promise)
-    .mockReturnValueOnce(next.promise);
+    .mockReturnValueOnce(recovered.promise);
 
   refreshStudio();
   refreshStudio();
+  const signal = mock.refreshStudioData.mock.calls[0]?.[0];
+  expect(signal?.aborted).toBe(false);
+  vi.advanceTimersByTime(REFRESH_TIMEOUT_MS);
+  expect(signal?.aborted).toBe(true);
+  for (let i = 0; i < 10; i++) refreshStudio();
   expect(mock.refreshStudioData).toHaveBeenCalledTimes(1);
 
-  // Abandon the never-settling call on timeout and drain the queued trailing call.
-  vi.advanceTimersByTime(REFRESH_TIMEOUT_MS);
-  expect(mock.refreshStudioData).toHaveBeenCalledTimes(2);
-
-  // Late settlement of the abandoned call must not release the newer in-flight slot.
-  stuck.resolve();
+  stuck.reject(new DOMException("Aborted", "AbortError"));
   await Promise.resolve();
-  await Promise.resolve();
-  refreshStudio();
   expect(mock.refreshStudioData).toHaveBeenCalledTimes(2);
-
-  // Once the recovered call finishes, the trailing call runs normally.
   recovered.resolve();
   await Promise.resolve();
-  await Promise.resolve();
-  expect(mock.refreshStudioData).toHaveBeenCalledTimes(3);
-
-  next.resolve();
-  await Promise.resolve();
+  expect(mock.refreshStudioData).toHaveBeenCalledTimes(2);
 });
 
 it("frees the slot without a follow-up refresh when the page navigates", async () => {
