@@ -630,7 +630,12 @@ it("dispatches a desktop take selection without forcing lyric rendering", async 
     expect(
       await runOp({ ...def, name: "take_pick" }, keyedCtx, { value: "take" }),
     ).toMatchObject({ ok: true });
-    expect(mocks.callOps).toHaveBeenCalledOnce();
+    expect(mocks.callOps).toHaveBeenCalledWith(def.fn, [
+      expect.objectContaining({
+        desktop_take_defaults: expect.objectContaining({ aspect: "16:9" }),
+      }),
+      "take",
+    ]);
   } finally {
     vi.unstubAllEnvs();
   }

@@ -128,5 +128,16 @@ it("shows only the reserve-inclusive directory space requirement", () => {
 });
 
 it("backs up through the windowed launcher", () => {
-  expect(source("../src/launcher.c")).toContain('L"Backup salvato');
+  const launcher = source("../src/launcher.c");
+  expect(launcher).toContain('L"Backup salvato');
+  const beforeLaunch = launcher.slice(
+    launcher.indexOf("int WINAPI wWinMain"),
+    launcher.indexOf("BOOL started = CreateProcessW"),
+  );
+  expect(beforeLaunch).toMatch(
+    /if \(cmd == CMD_BACKUP\) \{[^}]*CreateMutexW[\s\S]*?ERROR_ALREADY_EXISTS[^}]*return 0/u,
+  );
+  expect(launcher).toMatch(
+    /else if \(!silent && cmd == CMD_BACKUP\) \{\s*create_status_window\([^;]*Salvataggio del backup/u,
+  );
 });

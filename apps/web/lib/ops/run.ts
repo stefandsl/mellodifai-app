@@ -1,6 +1,10 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { OpsResult, SongEngine } from "@mellodifai/shared";
-import { desktopFeatureReason, resolveSongVideo } from "@mellodifai/shared";
+import {
+  defaultVisualizerParams,
+  desktopFeatureReason,
+  resolveSongVideo,
+} from "@mellodifai/shared";
 import { revalidatePath } from "next/cache";
 import { callOps } from "@/lib/db/ops-client";
 import {
@@ -175,6 +179,11 @@ export async function runOp<I, O>(
     }
     const requestCtx = {
       ...ctx,
+      ...(def.name === "take_pick" &&
+      isDesktopApp() &&
+      process.env.MDF_CUSTOM_ENGINE !== "1"
+        ? { desktop_take_defaults: defaultVisualizerParams() }
+        : {}),
       request_hash: requestHash(def.name, parsed.data),
     };
     const args = def.args(parsed.data);
@@ -229,6 +238,12 @@ export async function runOp<I, O>(
       result.details.reason === "completion_unknown"
     )
       return uncertain();
+    if (result.message === "invalid desktop lyric video")
+      return {
+        ...result,
+        message: desktopFeatureReason("timing", "en")!,
+        ...(key ? { idempotency_key: key } : {}),
+      };
     return { ...result, ...(key ? { idempotency_key: key } : {}) };
   }
   let data: O;

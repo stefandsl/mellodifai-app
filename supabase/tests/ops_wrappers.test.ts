@@ -12,6 +12,7 @@ import {
   SongDetail,
   SongSummary,
 } from "../../packages/shared/src/ops/reads";
+import { defaultVisualizerParams } from "../../packages/shared/src/visualizer/viz-params";
 import { withRealCaps } from "./helpers/caps";
 import { ownerSql } from "./helpers/pg";
 import { actor, call, fixture, hash } from "./helpers/token-fixture";
@@ -601,3 +602,41 @@ it("token create rejects uploads while cookie schema preserves the existing crea
     });
   });
 });
+
+it.each(["off", "visualizer", "lyric", null])(
+  "selects only the saved bundled desktop output %s",
+  async (video) => {
+    await fixture(async (tx) => {
+      const a = await actor(tx);
+      const v = await song(tx, a.user_id, "takes_review");
+      if (video)
+        await tx`update public.projects set song_settings=jsonb_build_object('video',${video}::text) where id=(select project_id from public.versions where id=${v})`;
+      const [take] =
+        await tx`insert into public.takes(owner_id,version_id,audio_preview_path) values(${a.user_id},${v},'fixture.mp3') returning id`;
+      const result = await call(tx, "mdf_web", "take_pick", [
+        { ...a, desktop_take_defaults: defaultVisualizerParams() },
+        v,
+        take.id,
+      ]);
+      if (video === "off" || video === "visualizer") {
+        expect(result).toMatchObject({
+          ok: true,
+          data: { jobs: video === "off" ? [] : [{ stage: "visualizer" }] },
+        });
+        expect(
+          (await tx`select status from public.versions where id=${v}`)[0]
+            .status,
+        ).toBe("audio_ready");
+      } else {
+        expect(result).toMatchObject({
+          ok: false,
+          code: "validation",
+          details: { stage: "timing" },
+        });
+        expect(
+          await tx`select id from public.jobs where version_id=${v}`,
+        ).toHaveLength(0);
+      }
+    });
+  },
+);

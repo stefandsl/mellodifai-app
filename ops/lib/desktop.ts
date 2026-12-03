@@ -827,7 +827,7 @@ export const MSG = {
   portBusy: (port: number) =>
     `La porta ${port} è usata da un altro programma. Chiudilo o riavvia il PC, poi riprova.`,
   components:
-    "Preparo i componenti del database e gli strumenti multimediali (serve Internet)...",
+    "Preparo i componenti del database e gli strumenti multimediali (5-35 minuti alla prima preparazione, serve Internet)...",
   alreadyStarting:
     "MellodifAI si sta già avviando (per esempio all'accesso a Windows): aspetto che finisca...",
   startBusy:
