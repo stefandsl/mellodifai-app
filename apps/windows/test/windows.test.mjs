@@ -1,4 +1,5 @@
 import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import {
   copyFileSync,
   existsSync,
@@ -11,17 +12,20 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { deflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
+import { LAUNCHER_READY_PIPE_ENV } from "../../../ops/lib/desktop.ts";
 import { findMakensis, fontsSource, versionName } from "../src/build.mjs";
 import { decodePng, ICON_SIZES, pngToIco, resize } from "../src/icon.mjs";
 import {
   buildLauncher,
   findMsvc,
   IMAGE_SUBSYSTEM_WINDOWS_GUI,
+  LAUNCHER_SOURCE,
   peSubsystem,
 } from "../src/launcher.mjs";
+import * as runModule from "../src/run.mjs";
 import {
   childEnv,
   childSpawnOptions,
@@ -257,6 +261,16 @@ describe("shortcut shim", () => {
       "XDG_CONFIG_HOME",
     ])
       expect(cases.get(name)?.startsWith(paths.data)).toBe(true);
+  });
+
+  it("preserves the launcher ready pipe env var in childEnv and does not duplicate signalLauncherReady in run.mjs", () => {
+    const pipe = "\\\\.\\pipe\\mellodifai-ready-test-123";
+    const env = childEnv(paths, {
+      PATH: "C:\\Windows",
+      [LAUNCHER_READY_PIPE_ENV]: pipe,
+    });
+    expect(env[LAUNCHER_READY_PIPE_ENV]).toBe(pipe);
+    expect("signalLauncherReady" in runModule).toBe(false);
   });
 
   it("installs from the lockfile without running package scripts", () => {
@@ -658,6 +672,639 @@ describe("GUI launcher and visible-window poller", () => {
     }
   }, 30_000);
 
+  it("closes the startup status window on the ready signal while node keeps running, and still closes if node exits or fails first", () => {
+    const repoRoot = resolve(
+      fileURLToPath(new URL("../../..", import.meta.url)),
+    );
+    const opsDesktopLibUrl = pathToFileURL(
+      join(repoRoot, "ops", "lib", "desktop.ts"),
+    ).href;
+    const loader = tsxLoaderUrl(repoRoot);
+    const install = mkdtempSync(join(tmpdir(), "mdf-gui-ready-"));
+    const launcherExe = join(install, "MellodifAI.exe");
+    const nodeDir = join(install, "node");
+    const srcDir = join(install, "app", "apps", "windows", "src");
+    mkdirSync(nodeDir, { recursive: true });
+    mkdirSync(srcDir, { recursive: true });
+    const helperTs = join(install, "signal-helper.mts");
+    try {
+      buildLauncher(launcherExe, { tempBase: tmpdir() });
+      copyFileSync(process.execPath, join(nodeDir, "node.exe"));
+      writeFileSync(
+        helperTs,
+        [
+          "import { existsSync, writeFileSync } from 'node:fs';",
+          `import { LAUNCHER_READY_PIPE_ENV, signalLauncherReady } from ${JSON.stringify(opsDesktopLibUrl)};`,
+          "const waitForFile = (file: string, maxMs = 15000) => {",
+          "  const end = Date.now() + maxMs;",
+          "  while (!existsSync(file) && Date.now() < end) {",
+          "    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);",
+          "  }",
+          "};",
+          "const arg = (flag: string) => {",
+          "  const idx = process.argv.indexOf(flag);",
+          "  return idx >= 0 ? process.argv[idx + 1] : null;",
+          "};",
+          "const signalFlag = arg('--signal-flag');",
+          "const signaledFlag = arg('--signaled-flag');",
+          "const exitFlag = arg('--exit-flag');",
+          "if (signalFlag) {",
+          "  waitForFile(signalFlag);",
+          "  const pipe = process.env[LAUNCHER_READY_PIPE_ENV];",
+          "  const ok = signalLauncherReady(pipe);",
+          "  if (signaledFlag) {",
+          "    writeFileSync(signaledFlag, JSON.stringify({ ok, pipe: pipe ?? null }), 'utf8');",
+          "  }",
+          "}",
+          "if (exitFlag) waitForFile(exitFlag);",
+          "if (process.argv.includes('--fail')) {",
+          "  console.error('Errore di prova avvio launcher');",
+          "  process.exitCode = 42;",
+          "}",
+        ].join("\n"),
+        "utf8",
+      );
+      writeFileSync(
+        join(srcDir, "run.mjs"),
+        [
+          "import { spawnSync } from 'node:child_process';",
+          `const r = spawnSync(process.execPath, ['--import', ${JSON.stringify(loader)}, ${JSON.stringify(helperTs)}, ...process.argv.slice(2)], { stdio: 'inherit', windowsHide: true });`,
+          "process.exitCode = r.status ?? 1;",
+        ].join("\n"),
+        "utf8",
+      );
+
+      const inspectScript = [
+        "import ctypes, json, subprocess, sys, time",
+        "from ctypes import wintypes",
+        "from pathlib import Path",
+        "user32 = ctypes.windll.user32",
+        "WM_CLOSE = 0x0010",
+        "def win_info(pid):",
+        "    found = []",
+        "    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)",
+        "    def visit(hwnd, _):",
+        "        owner = wintypes.DWORD()",
+        "        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))",
+        "        if owner.value == pid and user32.IsWindowVisible(hwnd):",
+        "            t = ctypes.create_unicode_buffer(512)",
+        "            c = ctypes.create_unicode_buffer(256)",
+        "            user32.GetWindowTextW(hwnd, t, len(t))",
+        "            user32.GetClassNameW(hwnd, c, len(c))",
+        "            children = []",
+        "            @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)",
+        "            def visit_child(ch, __):",
+        "                ct = ctypes.create_unicode_buffer(512)",
+        "                user32.GetWindowTextW(ch, ct, len(ct))",
+        "                if ct.value:",
+        "                    children.append(ct.value)",
+        "                return True",
+        "            user32.EnumChildWindows(hwnd, visit_child, 0)",
+        "            found.append({'hwnd': int(hwnd), 'class': c.value, 'title': t.value, 'children': children})",
+        "        return True",
+        "    user32.EnumWindows(visit, 0)",
+        "    return found",
+        "def wait_status_open(pid, timeout=2.5):",
+        "    deadline = time.monotonic() + timeout",
+        "    while time.monotonic() < deadline:",
+        "        wins = [w for w in win_info(pid) if w['class'] == 'MellodifAIStatusWindow']",
+        "        if wins:",
+        "            return wins",
+        "        time.sleep(0.03)",
+        "    return []",
+        "def wait_status_closed(pid, timeout=2.5):",
+        "    t0 = time.monotonic()",
+        "    deadline = t0 + timeout",
+        "    while time.monotonic() < deadline:",
+        "        wins = [w for w in win_info(pid) if w['class'] == 'MellodifAIStatusWindow']",
+        "        if not wins:",
+        "            return time.monotonic() - t0",
+        "        time.sleep(0.03)",
+        "    return None",
+        "exe, install_dir = sys.argv[1], Path(sys.argv[2])",
+        "# 1. Signal path: window closes right after ready signal while node is still running.",
+        "sig_flag = install_dir / 'go-signal.flag'",
+        "sig_done = install_dir / 'signaled.json'",
+        "sig_exit = install_dir / 'go-exit.flag'",
+        "p_sig = subprocess.Popen([exe, 'start', '--signal-flag', str(sig_flag), '--signaled-flag', str(sig_done), '--exit-flag', str(sig_exit)])",
+        "sig_result = {}",
+        "try:",
+        "    sig_result['opened'] = bool(wait_status_open(p_sig.pid))",
+        "    sig_flag.write_text('1', encoding='utf-8')",
+        "    deadline = time.monotonic() + 3.0",
+        "    while not sig_done.exists() and time.monotonic() < deadline:",
+        "        time.sleep(0.03)",
+        "    sig_result['signaled'] = json.loads(sig_done.read_text(encoding='utf-8')) if sig_done.exists() else None",
+        "    sig_result['closedAfterSignalS'] = wait_status_closed(p_sig.pid, 2.0)",
+        "    sig_result['stillRunningAfterClose'] = (p_sig.poll() is None)",
+        "finally:",
+        "    sig_exit.write_text('1', encoding='utf-8')",
+        "    try:",
+        "        sig_result['exitCode'] = p_sig.wait(timeout=10)",
+        "    except subprocess.TimeoutExpired:",
+        "        p_sig.kill()",
+        "        sig_result['exitCode'] = -1",
+        "# 2. Fallback path (normal exit without signaling).",
+        "ok_exit = install_dir / 'ok-exit.flag'",
+        "p_ok = subprocess.Popen([exe, 'start', '--exit-flag', str(ok_exit)])",
+        "ok_result = {}",
+        "try:",
+        "    ok_result['opened'] = bool(wait_status_open(p_ok.pid))",
+        "    ok_exit.write_text('1', encoding='utf-8')",
+        "    ok_result['exitCode'] = p_ok.wait(timeout=10)",
+        "    ok_result['closedOnExit'] = (wait_status_closed(p_ok.pid, 1.0) is not None)",
+        "except Exception:",
+        "    p_ok.kill()",
+        "    raise",
+        "# 3. Fallback path (non-zero failure before signaling: closes status window and shows error dialog).",
+        "fail_exit = install_dir / 'fail-exit.flag'",
+        "p_fail = subprocess.Popen([exe, 'start', '--exit-flag', str(fail_exit), '--fail'])",
+        "fail_result = {}",
+        "try:",
+        "    fail_result['opened'] = bool(wait_status_open(p_fail.pid))",
+        "    fail_exit.write_text('1', encoding='utf-8')",
+        "    fail_result['statusClosedOnFailS'] = wait_status_closed(p_fail.pid, 3.0)",
+        "    deadline = time.monotonic() + 3.0",
+        "    err_dialog = None",
+        "    while time.monotonic() < deadline:",
+        "        dialogs = [w for w in win_info(p_fail.pid) if w['class'] == '#32770']",
+        "        if dialogs:",
+        "            err_dialog = dialogs[0]",
+        "            user32.PostMessageW(err_dialog['hwnd'], WM_CLOSE, 0, 0)",
+        "            break",
+        "        time.sleep(0.03)",
+        "    fail_result['errorDialogTexts'] = err_dialog['children'] if err_dialog else []",
+        "    fail_result['exitCode'] = p_fail.wait(timeout=10)",
+        "except Exception:",
+        "    p_fail.kill()",
+        "    raise",
+        "finally:",
+        "    if p_fail.poll() is None:",
+        "        for w in win_info(p_fail.pid):",
+        "            user32.PostMessageW(w['hwnd'], WM_CLOSE, 0, 0)",
+        "        try:",
+        "            p_fail.wait(timeout=2)",
+        "        except subprocess.TimeoutExpired:",
+        "            p_fail.kill()",
+        "print(json.dumps({'signal': sig_result, 'fallbackOk': ok_result, 'fallbackFail': fail_result}))",
+      ].join("\n");
+
+      const raw = execFileSync(
+        "python",
+        ["-B", "-c", inspectScript, launcherExe, install],
+        { encoding: "utf8", windowsHide: true },
+      );
+      const res = JSON.parse(raw);
+
+      expect(res.signal.opened).toBe(true);
+      expect(res.signal.signaled?.ok).toBe(true);
+      expect(res.signal.signaled?.pipe).toMatch(
+        /^\\\\\.\\pipe\\mellodifai-ready-/,
+      );
+      expect(res.signal.closedAfterSignalS).not.toBeNull();
+      expect(res.signal.closedAfterSignalS).toBeLessThan(1.5);
+      expect(res.signal.stillRunningAfterClose).toBe(true);
+      expect(res.signal.exitCode).toBe(0);
+
+      expect(res.fallbackOk.opened).toBe(true);
+      expect(res.fallbackOk.exitCode).toBe(0);
+      expect(res.fallbackOk.closedOnExit).toBe(true);
+
+      expect(res.fallbackFail.opened).toBe(true);
+      expect(res.fallbackFail.statusClosedOnFailS).not.toBeNull();
+      expect(res.fallbackFail.statusClosedOnFailS).toBeLessThan(2.0);
+      expect(res.fallbackFail.errorDialogTexts.join(" ")).toContain(
+        "Errore di prova avvio launcher",
+      );
+      expect(res.fallbackFail.exitCode).toBe(42);
+    } finally {
+      rmSync(install, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  it("logs the real CreateProcessW error code (3) instead of 995 when node.exe is missing on interactive start", () => {
+    const install = mkdtempSync(join(tmpdir(), "mdf-gui-missing-node-"));
+    const launcherExe = join(install, "MellodifAI.exe");
+    try {
+      buildLauncher(launcherExe, { tempBase: tmpdir() });
+      // Do not create node/node.exe so CreateProcessW fails with ERROR_PATH_NOT_FOUND (3)
+      // while interactive start has initialized the ready pipe.
+      const inspectScript = [
+        "import ctypes, json, subprocess, sys, time",
+        "from ctypes import wintypes",
+        "user32 = ctypes.windll.user32",
+        "WM_CLOSE = 0x0010",
+        "def find_dialogs(pid):",
+        "    found = []",
+        "    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)",
+        "    def visit(hwnd, _):",
+        "        owner = wintypes.DWORD()",
+        "        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))",
+        "        if owner.value == pid and user32.IsWindowVisible(hwnd):",
+        "            c = ctypes.create_unicode_buffer(256)",
+        "            user32.GetClassNameW(hwnd, c, len(c))",
+        "            if c.value == '#32770':",
+        "                found.append(int(hwnd))",
+        "        return True",
+        "    user32.EnumWindows(visit, 0)",
+        "    return found",
+        "p = subprocess.Popen([sys.argv[1], 'start'])",
+        "saw_dialog = False",
+        "try:",
+        "    deadline = time.monotonic() + 5.0",
+        "    while p.poll() is None and time.monotonic() < deadline:",
+        "        dialogs = find_dialogs(p.pid)",
+        "        if dialogs:",
+        "            saw_dialog = True",
+        "            for hwnd in dialogs:",
+        "                user32.PostMessageW(hwnd, WM_CLOSE, 0, 0)",
+        "            break",
+        "        time.sleep(0.03)",
+        "    exit_code = p.wait(timeout=10)",
+        "finally:",
+        "    if p.poll() is None:",
+        "        p.kill()",
+        "print(json.dumps({'exitCode': exit_code, 'sawDialog': saw_dialog}))",
+      ].join("\n");
+      const out = JSON.parse(
+        execFileSync("python", ["-B", "-c", inspectScript, launcherExe], {
+          encoding: "utf8",
+          windowsHide: true,
+        }),
+      );
+      expect(out.sawDialog).toBe(true);
+      expect(out.exitCode).toBe(1);
+      const logPath = join(install, "data", "logs", "launcher.log");
+      const logged = readFileSync(logPath, "utf8");
+      expect(logged).toContain("CreateProcessW failed (3)");
+      expect(logged).not.toContain("CreateProcessW failed (995)");
+    } finally {
+      rmSync(install, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  it("hardens the ready pipe with a random name, current-user DACL, and refuses a pre-created pipe while falling back to exit closure", () => {
+    const install = mkdtempSync(join(tmpdir(), "mdf-gui-pipe-sec-"));
+    const launcherExe = join(install, "MellodifAI.exe");
+    const squatExe = join(install, "MellodifAI-squat.exe");
+    const nodeDir = join(install, "node");
+    const srcDir = join(install, "app", "apps", "windows", "src");
+    mkdirSync(nodeDir, { recursive: true });
+    mkdirSync(srcDir, { recursive: true });
+    const testHex = randomBytes(16).toString("hex");
+    try {
+      buildLauncher(launcherExe, { tempBase: tmpdir() });
+      copyFileSync(process.execPath, join(nodeDir, "node.exe"));
+      writeFileSync(
+        join(srcDir, "run.mjs"),
+        [
+          "import { existsSync, writeFileSync } from 'node:fs';",
+          "const arg = (flag) => {",
+          "  const idx = process.argv.indexOf(flag);",
+          "  return idx >= 0 ? process.argv[idx + 1] : null;",
+          "};",
+          "const envOut = arg('--env-out');",
+          "const exitFlag = arg('--exit-flag');",
+          "if (envOut) {",
+          "  writeFileSync(envOut, JSON.stringify({ pipe: process.env.MELLODIFAI_LAUNCHER_READY_PIPE ?? null }), 'utf8');",
+          "}",
+          "if (exitFlag) {",
+          "  const end = Date.now() + 15000;",
+          "  while (!existsSync(exitFlag) && Date.now() < end) {",
+          "    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);",
+          "  }",
+          "}",
+        ].join("\n"),
+        "utf8",
+      );
+
+      // Build a test-only wrapper around launcher.c that supplies MDF_TEST_PIPE_HEX to
+      // BCryptGenRandom so we can pre-create the exact pipe name and test refusal.
+      const wrapperC = join(install, "launcher-squat-wrapper.c");
+      const escapedSrc = LAUNCHER_SOURCE.replaceAll("\\", "/");
+      writeFileSync(
+        wrapperC,
+        [
+          "#define WIN32_LEAN_AND_MEAN",
+          "#include <windows.h>",
+          "#include <bcrypt.h>",
+          "static NTSTATUS test_fixed_random(BCRYPT_ALG_HANDLE alg, PUCHAR buf, ULONG len, ULONG flags) {",
+          "  char hex[65];",
+          '  DWORD got = GetEnvironmentVariableA("MDF_TEST_PIPE_HEX", hex, (DWORD)sizeof(hex));',
+          "  if (got == len * 2) {",
+          "    for (ULONG i = 0; i < len; i++) {",
+          "      char c1 = hex[i * 2], c2 = hex[i * 2 + 1];",
+          "      unsigned int hi = (c1 >= 'a') ? (unsigned int)(c1 - 'a' + 10) : (unsigned int)(c1 - '0');",
+          "      unsigned int lo = (c2 >= 'a') ? (unsigned int)(c2 - 'a' + 10) : (unsigned int)(c2 - '0');",
+          "      buf[i] = (UCHAR)((hi << 4) | lo);",
+          "    }",
+          "    return 0;",
+          "  }",
+          "  return BCryptGenRandom(alg, buf, len, flags);",
+          "}",
+          "#define BCryptGenRandom test_fixed_random",
+          "// Simulates a pipe that Windows created without the requested DACL.",
+          "static HANDLE test_create_pipe(LPCWSTR n, DWORD o, DWORD m, DWORD i, DWORD ob, DWORD ib, DWORD t, LPSECURITY_ATTRIBUTES sa) {",
+          '  if (GetEnvironmentVariableA("MDF_TEST_DEFAULT_DACL", NULL, 0)) sa = NULL;',
+          "  return CreateNamedPipeW(n, o, m, i, ob, ib, t, sa);",
+          "}",
+          "#undef CreateNamedPipeW",
+          "#define CreateNamedPipeW test_create_pipe",
+          `#include "${escapedSrc}"`,
+        ].join("\r\n"),
+        "utf8",
+      );
+      buildLauncher(squatExe, { sourcePath: wrapperC, tempBase: tmpdir() });
+
+      const inspectScript = [
+        "import ctypes, json, os, subprocess, sys, time",
+        "from ctypes import wintypes",
+        "from pathlib import Path",
+        "kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)",
+        "advapi32 = ctypes.WinDLL('advapi32', use_last_error=True)",
+        "user32 = ctypes.windll.user32",
+        "INVALID_HANDLE_VALUE = ctypes.c_void_p(-1).value",
+        "kernel32.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]",
+        "kernel32.CreateFileW.restype = wintypes.HANDLE",
+        "kernel32.CreateNamedPipeW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p]",
+        "kernel32.CreateNamedPipeW.restype = wintypes.HANDLE",
+        "kernel32.CloseHandle.argtypes = [wintypes.HANDLE]",
+        "kernel32.LocalFree.argtypes = [ctypes.c_void_p]",
+        "kernel32.GetCurrentProcess.restype = wintypes.HANDLE",
+        "advapi32.OpenProcessToken.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE)]",
+        "advapi32.OpenProcessToken.restype = wintypes.BOOL",
+        "advapi32.GetTokenInformation.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD)]",
+        "advapi32.GetTokenInformation.restype = wintypes.BOOL",
+        "advapi32.ConvertSidToStringSidW.argtypes = [ctypes.c_void_p, ctypes.POINTER(wintypes.LPWSTR)]",
+        "advapi32.ConvertSidToStringSidW.restype = wintypes.BOOL",
+        "advapi32.GetSecurityInfo.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p)]",
+        "advapi32.GetSecurityInfo.restype = wintypes.DWORD",
+        "advapi32.GetSecurityDescriptorControl.argtypes = [ctypes.c_void_p, ctypes.POINTER(wintypes.WORD), ctypes.POINTER(wintypes.DWORD)]",
+        "advapi32.GetSecurityDescriptorControl.restype = wintypes.BOOL",
+        "advapi32.GetAclInformation.argtypes = [ctypes.c_void_p, ctypes.c_void_p, wintypes.DWORD, ctypes.c_int]",
+        "advapi32.GetAclInformation.restype = wintypes.BOOL",
+        "advapi32.GetAce.argtypes = [ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(ctypes.c_void_p)]",
+        "advapi32.GetAce.restype = wintypes.BOOL",
+        "advapi32.EqualSid.argtypes = [ctypes.c_void_p, ctypes.c_void_p]",
+        "advapi32.EqualSid.restype = wintypes.BOOL",
+        "advapi32.IsValidSid.argtypes = [ctypes.c_void_p]",
+        "advapi32.IsValidSid.restype = wintypes.BOOL",
+        "class ACL_SIZE_INFORMATION(ctypes.Structure):",
+        "    _fields_ = [('AceCount', wintypes.DWORD), ('AclBytesInUse', wintypes.DWORD), ('AclBytesFree', wintypes.DWORD)]",
+        "class ACE_HEADER(ctypes.Structure):",
+        "    _fields_ = [('AceType', ctypes.c_ubyte), ('AceFlags', ctypes.c_ubyte), ('AceSize', wintypes.WORD)]",
+        "def sid_string(sid_ptr):",
+        "    s = wintypes.LPWSTR()",
+        "    assert advapi32.ConvertSidToStringSidW(sid_ptr, ctypes.byref(s))",
+        "    try:",
+        "        return s.value",
+        "    finally:",
+        "        kernel32.LocalFree(s)",
+        "def with_current_user_sid(fn):",
+        "    tok = wintypes.HANDLE()",
+        "    assert advapi32.OpenProcessToken(kernel32.GetCurrentProcess(), 0x0008, ctypes.byref(tok))",
+        "    try:",
+        "        needed = wintypes.DWORD(0)",
+        "        advapi32.GetTokenInformation(tok, 1, None, 0, ctypes.byref(needed))",
+        "        buf = ctypes.create_string_buffer(needed.value)",
+        "        assert advapi32.GetTokenInformation(tok, 1, buf, needed.value, ctypes.byref(needed))",
+        "        return fn(ctypes.cast(buf, ctypes.POINTER(ctypes.c_void_p))[0])",
+        "    finally:",
+        "        kernel32.CloseHandle(tok)",
+        "# Resolve the pipe DACL to binary SIDs. SDDL text is not compared because Windows",
+        "# writes well-known accounts as aliases (LA for the built-in Administrator).",
+        "def pipe_dacl(pipe_name, me_sid_ptr):",
+        "    h = kernel32.CreateFileW(pipe_name, 0x00020000, 0, None, 3, 0, None)",
+        "    assert h != INVALID_HANDLE_VALUE, f'CreateFileW READ_CONTROL failed: {ctypes.get_last_error()}'",
+        "    try:",
+        "        dacl = ctypes.c_void_p()",
+        "        sd = ctypes.c_void_p()",
+        "        rc = advapi32.GetSecurityInfo(h, 6, 4, None, None, ctypes.byref(dacl), None, ctypes.byref(sd))",
+        "        assert rc == 0, f'GetSecurityInfo failed: {rc}'",
+        "        try:",
+        "            control = wintypes.WORD(0)",
+        "            rev = wintypes.DWORD(0)",
+        "            assert advapi32.GetSecurityDescriptorControl(sd, ctypes.byref(control), ctypes.byref(rev))",
+        "            out = {'present': bool(dacl.value), 'protected': bool(control.value & 0x1000), 'aces': []}",
+        "            if not dacl.value:",
+        "                return out",
+        "            info = ACL_SIZE_INFORMATION()",
+        "            assert advapi32.GetAclInformation(dacl, ctypes.byref(info), ctypes.sizeof(info), 2)",
+        "            for i in range(info.AceCount):",
+        "                ace = ctypes.c_void_p()",
+        "                assert advapi32.GetAce(dacl, i, ctypes.byref(ace))",
+        "                hdr = ACE_HEADER.from_address(ace.value)",
+        "                entry = {'type': hdr.AceType, 'sid': None, 'isMe': False}",
+        "                # ACCESS_ALLOWED_ACE and ACCESS_DENIED_ACE: header (4), mask (4), then the SID.",
+        "                if hdr.AceType in (0, 1):",
+        "                    sid_ptr = ace.value + 8",
+        "                    assert advapi32.IsValidSid(sid_ptr)",
+        "                    entry['sid'] = sid_string(sid_ptr)",
+        "                    entry['isMe'] = bool(advapi32.EqualSid(sid_ptr, me_sid_ptr))",
+        "                out['aces'].append(entry)",
+        "            return out",
+        "        finally:",
+        "            kernel32.LocalFree(sd)",
+        "    finally:",
+        "        kernel32.CloseHandle(h)",
+        "def status_wins(pid):",
+        "    found = []",
+        "    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)",
+        "    def visit(hwnd, _):",
+        "        owner = wintypes.DWORD()",
+        "        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))",
+        "        if owner.value == pid and user32.IsWindowVisible(hwnd):",
+        "            c = ctypes.create_unicode_buffer(256)",
+        "            user32.GetClassNameW(hwnd, c, len(c))",
+        "            if c.value == 'MellodifAIStatusWindow':",
+        "                found.append(int(hwnd))",
+        "        return True",
+        "    user32.EnumWindows(visit, 0)",
+        "    return found",
+        "def wait_open(pid, timeout=3.0):",
+        "    deadline = time.monotonic() + timeout",
+        "    while time.monotonic() < deadline:",
+        "        if status_wins(pid): return True",
+        "        time.sleep(0.03)",
+        "    return False",
+        "def wait_closed(pid, timeout=3.0):",
+        "    deadline = time.monotonic() + timeout",
+        "    while time.monotonic() < deadline:",
+        "        if not status_wins(pid): return True",
+        "        time.sleep(0.03)",
+        "    return False",
+        "def wait_json(path, timeout=4.0):",
+        "    deadline = time.monotonic() + timeout",
+        "    while time.monotonic() < deadline:",
+        "        if path.exists():",
+        "            try: return json.loads(path.read_text(encoding='utf-8'))",
+        "            except Exception: pass",
+        "        time.sleep(0.03)",
+        "    return None",
+        "prod_exe, squat_exe, install_dir, test_hex = sys.argv[1], sys.argv[2], Path(sys.argv[3]), sys.argv[4]",
+        "me_sid = with_current_user_sid(sid_string)",
+        "# Part 1: production launcher produces random pipe names and a current-user protected DACL.",
+        "e1, f1 = install_dir / 'e1.json', install_dir / 'f1.flag'",
+        "p1 = subprocess.Popen([prod_exe, 'start', '--env-out', str(e1), '--exit-flag', str(f1)])",
+        "try:",
+        "    assert wait_open(p1.pid)",
+        "    d1 = wait_json(e1)",
+        "    pipe1 = d1['pipe'] if d1 else None",
+        "    dacl = with_current_user_sid(lambda me: pipe_dacl(pipe1, me)) if pipe1 else None",
+        "finally:",
+        "    f1.write_text('1', encoding='utf-8')",
+        "    rc1 = p1.wait(timeout=10)",
+        "e2, f2 = install_dir / 'e2.json', install_dir / 'f2.flag'",
+        "p2 = subprocess.Popen([prod_exe, 'start', '--env-out', str(e2), '--exit-flag', str(f2)])",
+        "try:",
+        "    assert wait_open(p2.pid)",
+        "    d2 = wait_json(e2)",
+        "    pipe2 = d2['pipe'] if d2 else None",
+        "finally:",
+        "    f2.write_text('1', encoding='utf-8')",
+        "    rc2 = p2.wait(timeout=10)",
+        "# Part 2: pre-created pipe with PIPE_UNLIMITED_INSTANCES is refused via FILE_FLAG_FIRST_PIPE_INSTANCE,",
+        "# stale env var is cleared, and the status window still closes on process exit fallback.",
+        "squat_name = r'\\\\.\\pipe\\mellodifai-ready-' + test_hex",
+        "# The squatted pipe has the exact DACL the launcher accepts, so only the flag can refuse it.",
+        "class SECURITY_ATTRIBUTES(ctypes.Structure):",
+        "    _fields_ = [('nLength', wintypes.DWORD), ('lpSecurityDescriptor', ctypes.c_void_p), ('bInheritHandle', wintypes.BOOL)]",
+        "advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, ctypes.POINTER(ctypes.c_void_p), ctypes.c_void_p]",
+        "advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW.restype = wintypes.BOOL",
+        "squat_sd = ctypes.c_void_p()",
+        "assert advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW('D:P(A;;GA;;;' + me_sid + ')', 1, ctypes.byref(squat_sd), None)",
+        "squat_sa = SECURITY_ATTRIBUTES(ctypes.sizeof(SECURITY_ATTRIBUTES), squat_sd, False)",
+        "h_squat = kernel32.CreateNamedPipeW(squat_name, 0x00000001, 0x00000008, 255, 0, 256, 0, ctypes.byref(squat_sa))",
+        "kernel32.LocalFree(squat_sd)",
+        "assert h_squat != INVALID_HANDLE_VALUE, f'pre-create pipe failed: {ctypes.get_last_error()}'",
+        "e3, f3 = install_dir / 'e3.json', install_dir / 'f3.flag'",
+        "env3 = os.environ.copy()",
+        "env3['MDF_TEST_PIPE_HEX'] = test_hex",
+        "env3['MELLODIFAI_LAUNCHER_READY_PIPE'] = r'\\\\.\\pipe\\stale-pipe'",
+        "try:",
+        "    p3 = subprocess.Popen([squat_exe, 'start', '--env-out', str(e3), '--exit-flag', str(f3)], env=env3)",
+        "    try:",
+        "        squat_opened = wait_open(p3.pid)",
+        "        d3 = wait_json(e3)",
+        "        squat_pipe = d3['pipe'] if d3 else 'MISSING'",
+        "    finally:",
+        "        f3.write_text('1', encoding='utf-8')",
+        "        rc3 = p3.wait(timeout=10)",
+        "        squat_closed = wait_closed(p3.pid)",
+        "finally:",
+        "    kernel32.CloseHandle(h_squat)",
+        "# Part 3: a new pipe whose DACL is not the single-user one is refused by the read-back check.",
+        "e4, f4 = install_dir / 'e4.json', install_dir / 'f4.flag'",
+        "env4 = os.environ.copy()",
+        "env4['MDF_TEST_DEFAULT_DACL'] = '1'",
+        "p4 = subprocess.Popen([squat_exe, 'start', '--env-out', str(e4), '--exit-flag', str(f4)], env=env4)",
+        "try:",
+        "    d4 = wait_json(e4)",
+        "    open_dacl_pipe = d4['pipe'] if d4 else 'MISSING'",
+        "finally:",
+        "    f4.write_text('1', encoding='utf-8')",
+        "    rc4 = p4.wait(timeout=10)",
+        "print(json.dumps({",
+        "    'openDaclPipe': open_dacl_pipe, 'rc4': rc4,",
+        "    'meSid': me_sid,",
+        "    'pipe1': pipe1, 'pipe2': pipe2, 'rc1': rc1, 'rc2': rc2,",
+        "    'dacl': dacl,",
+        "    'squatOpened': squat_opened, 'squatPipe': squat_pipe, 'squatClosed': squat_closed, 'rc3': rc3,",
+        "}))",
+      ].join("\n");
+
+      const res = JSON.parse(
+        execFileSync(
+          "python",
+          ["-B", "-c", inspectScript, launcherExe, squatExe, install, testHex],
+          { encoding: "utf8", windowsHide: true },
+        ),
+      );
+      expect(res.rc1).toBe(0);
+      expect(res.rc2).toBe(0);
+      expect(res.pipe1).toMatch(
+        /^\\\\\.\\pipe\\mellodifai-ready-[0-9a-f]{32}$/,
+      );
+      expect(res.pipe2).toMatch(
+        /^\\\\\.\\pipe\\mellodifai-ready-[0-9a-f]{32}$/,
+      );
+      expect(res.pipe1).not.toBe(res.pipe2);
+      // Exactly one ACE, an allow ACE, and its SID is the current user's SID.
+      // A missing DACL, an extra ACE or another user's SID fails here.
+      expect(res.dacl).toMatchObject({ present: true, protected: true });
+      expect(res.dacl.aces).toEqual([{ type: 0, sid: res.meSid, isMe: true }]);
+      expect(res.squatOpened).toBe(true);
+      expect(res.squatPipe).toBeNull();
+      expect(res.squatClosed).toBe(true);
+      expect(res.rc3).toBe(0);
+      expect(res.openDaclPipe).toBeNull();
+      expect(res.rc4).toBe(0);
+    } finally {
+      rmSync(install, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  it("builds MellodifAI.exe cleanly when build, output, icon, and source paths contain non-ASCII characters, % and &", () => {
+    const base = mkdtempSync(join(tmpdir(), "mdf-path-"));
+    const trickyDir = join(base, "café 日本語 100% %TEMP% & R&D");
+    const outDir = join(trickyDir, "out & bin 50% café");
+    const tempDir = join(trickyDir, "tmp %PATH% & 日本語");
+    const srcCopy = join(trickyDir, "launcher %1 & café.c");
+    const iconCopy = join(trickyDir, "icon %TEMP% & café 日本語.ico");
+    const outExe = join(outDir, "MellodifAI.exe");
+    mkdirSync(trickyDir, { recursive: true });
+    try {
+      copyFileSync(LAUNCHER_SOURCE, srcCopy);
+      const logo = readFileSync(
+        new URL("../../web/app/icon.png", import.meta.url),
+      );
+      writeFileSync(iconCopy, pngToIco(logo));
+
+      const built = buildLauncher(outExe, {
+        iconPath: iconCopy,
+        tempBase: tempDir,
+        sourcePath: srcCopy,
+      });
+      expect(built).toBe(resolve(outExe));
+      expect(existsSync(outExe)).toBe(true);
+      expect(peSubsystem(readFileSync(outExe))).toBe(
+        IMAGE_SUBSYSTEM_WINDOWS_GUI,
+      );
+
+      // Verify the icon compiled by rc.exe from the special-character path is embedded
+      // directly in outExe (LoadLibraryExW does not expand %TEMP% like shell32 ExtractIconExW).
+      const iconCheck = spawnSync(
+        "python",
+        [
+          "-B",
+          "-c",
+          [
+            "import ctypes, sys",
+            "k = ctypes.WinDLL('kernel32', use_last_error=True)",
+            "k.LoadLibraryExW.argtypes = [ctypes.c_wchar_p, ctypes.c_void_p, ctypes.c_uint32]",
+            "k.LoadLibraryExW.restype = ctypes.c_void_p",
+            "k.FindResourceW.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p]",
+            "k.FindResourceW.restype = ctypes.c_void_p",
+            "k.FreeLibrary.argtypes = [ctypes.c_void_p]",
+            "mod = k.LoadLibraryExW(sys.argv[1], None, 0x00000002)",
+            "assert mod, f'LoadLibraryExW failed: {ctypes.get_last_error()}'",
+            "try:",
+            "    res = k.FindResourceW(mod, ctypes.c_void_p(1), ctypes.c_void_p(14))",
+            "    print(1 if res else 0)",
+            "finally:",
+            "    k.FreeLibrary(mod)",
+          ].join("\n"),
+          outExe,
+        ],
+        { encoding: "utf8", windowsHide: true },
+      );
+      expect(iconCheck.status, iconCheck.stderr).toBe(0);
+      expect(Number(iconCheck.stdout.trim())).toBe(1);
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
+  }, 30_000);
+
   it("watch-windows.py flags consoles/dialogs, allows only MellodifAIStatusWindow, and enforces heartbeat/errors", () => {
     const watchScript = fileURLToPath(
       new URL("./watch-windows.py", import.meta.url),
@@ -959,6 +1606,146 @@ describe("GUI launcher and visible-window poller", () => {
     expect(negBlock).toContain("assert-clean");
     expect(negBlock).toMatch(/\$global:LASTEXITCODE\s*=\s*0/);
   });
+
+  it("windows-installer workflow stop-poller step rejects a dead poller before writing watch.stop and passes for a live poller", async () => {
+    const repoRoot = resolve(
+      fileURLToPath(new URL("../../..", import.meta.url)),
+    );
+    const workflow = readFileSync(
+      new URL(
+        "../../../.github/workflows/windows-installer.yml",
+        import.meta.url,
+      ),
+      "utf8",
+    );
+    const stepMatch = workflow.match(
+      /- name: Stop window poller and assert no visible consoles appeared[\s\S]*?run: \|\r?\n((?: {10}.*\r?\n?)+)/,
+    );
+    expect(stepMatch).not.toBeNull();
+    const stopStepScript = stepMatch[1].replace(/^ {10}/gm, "");
+    const ps =
+      spawnSync("pwsh", ["--version"], { windowsHide: true }).status === 0
+        ? "pwsh"
+        : "powershell.exe";
+    const watchScript = fileURLToPath(
+      new URL("./watch-windows.py", import.meta.url),
+    );
+    const base = mkdtempSync(join(tmpdir(), "mdf-poller-step-"));
+    try {
+      const scriptFile = join(base, "stop-poller-step.ps1");
+      writeFileSync(scriptFile, stopStepScript, "utf8");
+
+      // 1. Dead poller with fresh, clean-looking status: the workflow step must fail on the
+      // pre-stop liveness check BEFORE creating watch.stop.
+      const deadSmoke = join(base, "dead-smoke");
+      mkdirSync(deadSmoke, { recursive: true });
+      const shortLived = spawnSync(process.execPath, ["-e", ""], {
+        windowsHide: true,
+      });
+      const deadPid = shortLived.pid;
+      expect(deadPid).toBeGreaterThan(0);
+      const nowIso = new Date().toISOString();
+      writeFileSync(
+        join(deadSmoke, "watch-status.json"),
+        JSON.stringify({
+          pid: deadPid,
+          polls: 25,
+          hits: 0,
+          errors: [],
+          errorCount: 0,
+          lastPollAt: nowIso,
+          stoppedAt: nowIso,
+          stoppedCleanly: true,
+        }),
+        "utf8",
+      );
+      writeFileSync(join(deadSmoke, "window-hits.jsonl"), "", "utf8");
+
+      const deadRun = spawnSync(
+        ps,
+        ["-NoProfile", "-NonInteractive", "-File", scriptFile],
+        {
+          cwd: repoRoot,
+          env: { ...process.env, MDF_SMOKE: deadSmoke },
+          encoding: "utf8",
+          windowsHide: true,
+        },
+      );
+      expect(deadRun.status).not.toBe(0);
+      expect(`${deadRun.stdout}\n${deadRun.stderr}`).toMatch(
+        new RegExp(
+          `Window poller \\(PID ${deadPid}\\) was not running before stop was requested`,
+        ),
+      );
+      expect(existsSync(join(deadSmoke, "watch.stop"))).toBe(false);
+
+      // 2. Live poller: the exact same workflow step succeeds, writes watch.stop, waits for
+      // clean exit, and passes assert-clean.
+      const liveSmoke = join(base, "live-smoke");
+      const emptyTarget = join(base, "empty-target");
+      mkdirSync(liveSmoke, { recursive: true });
+      mkdirSync(emptyTarget, { recursive: true });
+      const liveStop = join(liveSmoke, "watch.stop");
+      const liveStatus = join(liveSmoke, "watch-status.json");
+      const liveHits = join(liveSmoke, "window-hits.jsonl");
+      const poller = spawn(
+        "python",
+        [
+          "-B",
+          watchScript,
+          "watch",
+          "--target",
+          emptyTarget,
+          "--out",
+          liveHits,
+          "--stop-file",
+          liveStop,
+          "--status-file",
+          liveStatus,
+          "--interval-ms",
+          "50",
+        ],
+        { windowsHide: true, stdio: "ignore" },
+      );
+      try {
+        const deadline = Date.now() + 10_000;
+        let polls = 0;
+        while (Date.now() < deadline && polls < 20) {
+          if (existsSync(liveStatus)) {
+            try {
+              polls = JSON.parse(readFileSync(liveStatus, "utf8")).polls ?? 0;
+            } catch {}
+          }
+          if (polls < 20) {
+            await new Promise((r) => setTimeout(r, 50));
+          }
+        }
+        expect(polls).toBeGreaterThanOrEqual(20);
+
+        const liveRun = spawnSync(
+          ps,
+          ["-NoProfile", "-NonInteractive", "-File", scriptFile],
+          {
+            cwd: repoRoot,
+            env: { ...process.env, MDF_SMOKE: liveSmoke },
+            encoding: "utf8",
+            windowsHide: true,
+          },
+        );
+        expect(liveRun.status, `${liveRun.stdout}\n${liveRun.stderr}`).toBe(0);
+        expect(existsSync(liveStop)).toBe(true);
+        expect(
+          JSON.parse(readFileSync(liveStatus, "utf8")).stoppedCleanly,
+        ).toBe(true);
+      } finally {
+        try {
+          poller.kill();
+        } catch {}
+      }
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
+  }, 30_000);
 });
 
 describe("installer build", () => {
