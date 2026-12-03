@@ -224,7 +224,7 @@ for (const recovery of ["client navigation", "timeout"] as const) {
           return;
         }
 
-        // Client navigation lands on /library; RefreshNavigationGuard frees the slot and runs pending once.
+        // The client navigation must commit while the original request remains held.
         await page.getByRole("link", { name: "Libreria", exact: true }).click();
         await expect(page).toHaveURL(/\/library$/u);
 
@@ -235,8 +235,10 @@ for (const recovery of ["client navigation", "timeout"] as const) {
         await expect(
           page.getByRole("heading", { name: "Libreria", exact: true }),
         ).toBeVisible();
-      } finally {
+      } catch (error) {
         console.info(timeline.join("\n"));
+        throw error;
+      } finally {
         releaseFirstRefresh.resolve();
       }
     } finally {

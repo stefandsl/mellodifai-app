@@ -16,7 +16,10 @@ module.exports = function abortableActionLoader(source) {
     );
   }
   return source
-    .replace(fetchCall, "signal?.onStudioPostStart?.();\n        $&")
+    .replace(
+      fetchCall,
+      "signal?.onStudioPostStart?.(state.canonicalUrl);\n        $&",
+    )
     .replace(
       args,
       `const { actionId } = action;

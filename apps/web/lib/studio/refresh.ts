@@ -4,6 +4,7 @@ export const REFRESH_TIMEOUT_MS = 15_000;
 
 type InFlight = {
   abandon: (reason: "pagehide" | "client-navigation") => void;
+  dispatchedFrom: string | null;
   pathname: string | null;
   cleanup: () => void;
 };
@@ -37,8 +38,13 @@ function runRefresh(canRetry = true) {
   };
   let timer: ReturnType<typeof setTimeout> | undefined;
   const signal = Object.assign(controller.signal, {
-    onStudioPostStart() {
+    onStudioPostStart(url: string) {
       if (!controller.signal.aborted && timer === undefined) {
+        // A retry can reach the head of Next's queue after navigation
+        // resolves but before the browser commits its new pathname.
+        if (typeof window !== "undefined") {
+          flight.pathname = new URL(url, window.location.href).pathname;
+        }
         timer = setTimeout(
           () => controller.abort("timeout"),
           REFRESH_TIMEOUT_MS,
@@ -48,7 +54,11 @@ function runRefresh(canRetry = true) {
   });
   const onPageHide = () => abandon("pagehide");
   const onPopState = () => {
-    if (startPath !== null && currentLocationPathname() === startPath) return;
+    if (
+      flight.pathname !== null &&
+      currentLocationPathname() === flight.pathname
+    )
+      return;
     abandon("client-navigation");
   };
   if (typeof window !== "undefined") {
@@ -57,6 +67,7 @@ function runRefresh(canRetry = true) {
   }
   const flight: InFlight = {
     abandon,
+    dispatchedFrom: startPath,
     pathname: startPath,
     cleanup: () => {
       clearTimeout(timer);
@@ -97,6 +108,7 @@ export function refreshStudio() {
     if (
       current.pathname !== null &&
       pathname !== null &&
+      current.dispatchedFrom !== pathname &&
       current.pathname !== pathname
     ) {
       current.abandon("client-navigation");

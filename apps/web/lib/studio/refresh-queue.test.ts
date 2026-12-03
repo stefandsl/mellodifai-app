@@ -1,7 +1,11 @@
 import { createRequire } from "node:module";
-import type { AppRouterState } from "next/dist/client/components/router-reducer/router-reducer-types";
+import type {
+  AppRouterState,
+  ReducerState,
+} from "next/dist/client/components/router-reducer/router-reducer-types";
 import { addHookAliases } from "next/dist/server/require-hook";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { onRouterTransitionStart } from "../../instrumentation-client";
 import {
   cancelStudioRefresh,
   REFRESH_TIMEOUT_MS,
@@ -30,7 +34,7 @@ const {
 const queue = createMutableActionQueue({
   canonicalUrl: "/library",
 } as AppRouterState);
-const publish = () => {};
+const publish = vi.fn<(state: ReducerState) => void>();
 
 function enqueue(id: string, args: unknown[] = []) {
   return new Promise<void>((resolve, reject) => {
@@ -47,12 +51,31 @@ function enqueue(id: string, args: unknown[] = []) {
   });
 }
 
+function navigate(pathname: string) {
+  queue.dispatch(
+    {
+      type: "navigate",
+      url: new URL(pathname, window.location.href),
+      isExternalUrl: false,
+      locationSearch: "",
+      navigateType: "push",
+      scrollBehavior: 0,
+    },
+    publish,
+  );
+}
+
 function setupTransport() {
+  const navigation = Promise.withResolvers<void>();
   const format = Promise.withResolvers<void>();
   const response = Promise.withResolvers<void>();
   const sent: string[] = [];
   const refreshed: string[] = [];
   queue.action = async (state, action) => {
+    if (action.type === "navigate") {
+      await navigation.promise;
+      return { ...state, canonicalUrl: action.url.pathname };
+    }
     if (action.type === "restore")
       return { ...state, canonicalUrl: action.url.pathname };
     if (action.type === "refresh") refreshed.push(state.canonicalUrl);
@@ -62,9 +85,9 @@ function setupTransport() {
       action.resolve(undefined);
       return state;
     }
-    const signal: AbortSignal & { onStudioPostStart?: () => void } =
+    const signal: AbortSignal & { onStudioPostStart?: (url: string) => void } =
       action.actionArgs[0];
-    signal.onStudioPostStart?.();
+    signal.onStudioPostStart?.(state.canonicalUrl);
     try {
       signal.throwIfAborted();
       sent.push(state.canonicalUrl);
@@ -84,7 +107,7 @@ function setupTransport() {
     }
     return state;
   };
-  return { format, response, sent, refreshed };
+  return { navigation, format, response, sent, refreshed };
 }
 
 beforeEach(() => {
@@ -137,4 +160,59 @@ it("retries a timed-out POST once and frees the queue if the retry hangs too", a
   await vi.advanceTimersByTimeAsync(REFRESH_TIMEOUT_MS * 3);
   expect(sent).toEqual(["/library", "/library"]);
   expect(queue.pending).toBeNull();
+});
+
+it("keeps the retry that starts on the destination when navigation commits", async () => {
+  const { navigation, response, sent } = setupTransport();
+  window.history.pushState({}, "", "/projects/1");
+  queue.state = { ...queue.state, canonicalUrl: "/projects/1" };
+  refreshStudio();
+  navigate("/library");
+
+  await vi.advanceTimersByTimeAsync(REFRESH_TIMEOUT_MS);
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(sent).toEqual(["/projects/1"]);
+  expect(queue.pending?.payload.type).toBe("navigate");
+
+  navigation.resolve();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(queue.state.canonicalUrl).toBe("/library");
+  expect(sent).toEqual(["/projects/1", "/library"]);
+  window.history.pushState({}, "", queue.state.canonicalUrl);
+  cancelStudioRefresh(queue.state.canonicalUrl);
+  response.resolve();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(sent).toEqual(["/projects/1", "/library"]);
+  expect(queue.pending).toBeNull();
+});
+
+it("publishes the library navigation while its replacement POST is still held", async () => {
+  const { navigation, response, sent } = setupTransport();
+  window.history.pushState({}, "", "/projects/1");
+  queue.state = { ...queue.state, canonicalUrl: "/projects/1" };
+  refreshStudio();
+  refreshStudio();
+  // Next invokes this hook synchronously just before ACTION_NAVIGATE.
+  onRouterTransitionStart("/library");
+  navigate("/library");
+  try {
+    await vi.advanceTimersByTimeAsync(REFRESH_TIMEOUT_MS);
+    navigation.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sent).toEqual(["/projects/1", "/library"]);
+    expect(queue.state.canonicalUrl).toBe("/library");
+    // useActionQueue reads the most recently published state or thenable.
+    let publishedPath: string | undefined;
+    void Promise.resolve(publish.mock.lastCall?.[0]).then((state) => {
+      publishedPath = state?.canonicalUrl;
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(publishedPath).toBe("/library");
+    // A project poll can still run before React updates window.history.
+    refreshStudio();
+    expect(request).toHaveBeenCalledTimes(2);
+  } finally {
+    response.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+  }
 });

@@ -49,6 +49,8 @@
 12. Release single-flight refresh locks on timeout and navigation so an abandoned Server Action never blocks later refreshes or lets late settlement clobber a newer run.
 13. Navigate during a one-shot studio refresh and verify that the destination receives the committed update without another caller.
 14. Exercise a refresh behind a slow user action and bound the POST from transport start, including one recovery attempt if the POST hangs.
+15. Hold navigation in Next's action queue across a refresh timeout and verify the pathname commit preserves a retry already posting to the destination.
+16. Verify that the router state published to React resolves to the clicked destination while a trailing background POST is still held.
 
 ## Auth
 
