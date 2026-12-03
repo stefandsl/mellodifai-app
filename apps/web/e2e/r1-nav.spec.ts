@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, type Request, test } from "@playwright/test";
 import { getAdminId, serviceClient, signIn } from "./support";
 
 test("native document navigation during a library refresh", async ({
@@ -114,22 +114,19 @@ for (const recovery of ["client navigation", "timeout"] as const) {
       });
       page.on("framenavigated", (frame) => {
         if (frame === page.mainFrame())
-          record("commit " + new URL(frame.url()).pathname);
+          record(`commit ${new URL(frame.url()).pathname}`);
       });
-      for (const event of [
-        "request",
-        "requestfinished",
-        "requestfailed",
-      ] as const) {
-        page.on(event, (req) => {
-          const pathname = new URL(req.url()).pathname;
-          if (pathname !== path && pathname !== "/library") return;
-          const headers = req.headers();
-          record(
-            `${event} ${pathname} ${req.method()} ${headers.rsc === "1" ? "RSC" : ""} ${headers["next-router-prefetch"] ? "prefetch" : ""}`,
-          );
-        });
-      }
+      const logRequest = (event: string, req: Request) => {
+        const pathname = new URL(req.url()).pathname;
+        if (pathname !== path && pathname !== "/library") return;
+        const headers = req.headers();
+        record(
+          `${event} ${pathname} ${req.method()} ${headers.rsc === "1" ? "RSC" : ""} ${headers["next-router-prefetch"] ? "prefetch" : ""}`,
+        );
+      };
+      page.on("request", (req) => logRequest("request", req));
+      page.on("requestfinished", (req) => logRequest("finished", req));
+      page.on("requestfailed", (req) => logRequest("failed", req));
       await page.evaluate(() => {
         document.addEventListener(
           "click",
