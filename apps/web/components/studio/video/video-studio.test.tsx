@@ -23,9 +23,13 @@ import {
 } from "@/components/studio/worker-state";
 import type { Clip, VisualizerVideo } from "@/lib/studio/clips";
 import { useCreateForm } from "@/store/create-form";
-import { useKnownClips } from "@/store/details";
+import { useDetailsClips, useKnownClips } from "@/store/details";
 import { usePlayer } from "@/store/player";
-import { lookFor, useVideoStudio } from "@/store/video-studio";
+import {
+  lookFor,
+  MAX_SETTLED_JOBS,
+  useVideoStudio,
+} from "@/store/video-studio";
 import { VideoStudio } from "./video-studio";
 
 const mock = vi.hoisted(() => ({
@@ -110,6 +114,11 @@ beforeEach(() => {
   usePlayer.setState({ queue: [], index: -1, playing: false });
 });
 afterEach(() => vi.unstubAllGlobals());
+
+function FeedHarness({ clips }: { clips: Clip[] }) {
+  useDetailsClips(clips);
+  return <VideoStudio />;
+}
 
 function studio(target: Clip | null = clip, missingMedia: string[] = []) {
   render(
@@ -703,6 +712,408 @@ describe("Video Studio", () => {
       ).toBeDisabled();
       unmount();
     }
+  });
+
+  it("watches a re-requested job after closing the dialog while it finished", async () => {
+    const dialog = studio();
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: /Renderizza video \(MP4\)/u }),
+    );
+    await waitFor(() =>
+      expect(useVideoStudio.getState().watched.map((w) => w.jobId)).toEqual([
+        "job-1",
+      ]),
+    );
+
+    // Close the dialog before the render finishes so RenderControl is unmounted.
+    act(() => {
+      useVideoStudio.getState().close();
+    });
+    expect(screen.queryByTestId("video-studio")).toBeNull();
+
+    // Job finishes in the background while the dialog is closed.
+    act(() => {
+      useVideoStudio.getState().unwatch("job-1", {
+        requestedAt: "2026-12-02T10:00:00Z",
+      });
+    });
+    expect(useVideoStudio.getState().watched).toEqual([]);
+
+    // Fresh clips arrive with the terminal status while the dialog is still closed.
+    const doneVideo: VisualizerVideo = {
+      aspect: "16:9",
+      renderId: "r-1",
+      params: defaultVisualizerParams(),
+      url: "/media/previews/v.mp4",
+      posterUrl: null,
+      downloadUrl: "/media/previews/v.mp4?download=x.mp4",
+      status: "done",
+      jobId: "job-1",
+      error: null,
+      startedAt: "2026-12-02T10:00:05Z",
+      requestedAt: "2026-12-02T10:00:00Z",
+      queuePosition: null,
+    };
+    act(() => {
+      useKnownClips
+        .getState()
+        .sync([{ ...clip, visualizers: [doneVideo] } as Clip]);
+    });
+    expect(useVideoStudio.getState().settled["job-1"]).toEqual({
+      requestedAt: doneVideo.requestedAt,
+    });
+
+    // Another tab or agent re-requests the same job row (reusing jobId).
+    const requeued: VisualizerVideo = {
+      ...doneVideo,
+      status: "queued",
+      startedAt: null,
+      requestedAt: "2026-12-02T10:05:00Z",
+      queuePosition: 1,
+    };
+    const requeuedClip = { ...clip, visualizers: [requeued] } as Clip;
+    act(() => {
+      useKnownClips.getState().sync([requeuedClip]);
+    });
+
+    // Reopen the dialog: the new request must be watched and show progress.
+    act(() => {
+      useVideoStudio.getState().openFor(requeuedClip);
+    });
+    const reopened = screen.getByTestId("video-studio");
+    expect(useVideoStudio.getState().watched.map((w) => w.jobId)).toEqual([
+      "job-1",
+    ]);
+    expect(
+      within(reopened).getByRole("button", { name: /In coda/u }),
+    ).toBeDisabled();
+    act(() => {
+      useVideoStudio.getState().report("job-1", { status: "running", pct: 64 });
+    });
+    expect(
+      within(reopened).getByRole("button", { name: /Rendering 64%/u }),
+    ).toBeDisabled();
+  });
+
+  it("watches a newer render attempt of the same job row even before terminal props arrive, without re-watching the settled attempt", async () => {
+    const dialog = studio();
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: /Renderizza video \(MP4\)/u }),
+    );
+    await waitFor(() =>
+      expect(useVideoStudio.getState().watched.map((w) => w.jobId)).toEqual([
+        "job-1",
+      ]),
+    );
+    act(() => {
+      useVideoStudio.getState().close();
+      useVideoStudio.getState().unwatch("job-1", {
+        requestedAt: "2026-12-02T10:00:00Z",
+      });
+    });
+
+    // Stale queued props from the finished attempt still must not re-watch.
+    const staleQueued: VisualizerVideo = {
+      aspect: "16:9",
+      renderId: "r-1",
+      params: defaultVisualizerParams(),
+      url: null,
+      posterUrl: null,
+      downloadUrl: null,
+      status: "queued",
+      jobId: "job-1",
+      error: null,
+      startedAt: null,
+      requestedAt: "2026-12-02T10:00:00Z",
+      queuePosition: 1,
+    };
+    act(() => {
+      useVideoStudio
+        .getState()
+        .openFor({ ...clip, visualizers: [staleQueued] } as Clip);
+    });
+    expect(useVideoStudio.getState().watched).toEqual([]);
+    expect(
+      within(screen.getByTestId("video-studio")).getByRole("button", {
+        name: /Renderizza video \(MP4\)/u,
+      }),
+    ).toBeEnabled();
+
+    // A brand new request on the same job row (new requestedAt) is watched even if
+    // intermediate terminal props were never observed.
+    const nextAttempt: VisualizerVideo = {
+      ...staleQueued,
+      requestedAt: "2026-12-02T10:05:00Z",
+    };
+    act(() => {
+      useVideoStudio.getState().close();
+      useVideoStudio
+        .getState()
+        .openFor({ ...clip, visualizers: [nextAttempt] } as Clip);
+    });
+    expect(useVideoStudio.getState().watched.map((w) => w.jobId)).toEqual([
+      "job-1",
+    ]);
+    expect(
+      within(screen.getByTestId("video-studio")).getByRole("button", {
+        name: /In coda/u,
+      }),
+    ).toBeDisabled();
+  });
+
+  it("clears settled entries on fresh clips without reopening dialogs and bounds the settled map", () => {
+    // A newer request supersedes a closed dialog's settlement, even if it already finished.
+    const clips: Clip[] = [];
+    for (let i = 0; i < 10; i++) {
+      const jobId = `job-bg-${i}`;
+      useVideoStudio.getState().unwatch(jobId, {
+        requestedAt: `2026-12-02T10:00:0${i}Z`,
+      });
+      clips.push({
+        ...clip,
+        id: `v-bg-${i}`,
+        visualizers: [
+          {
+            aspect: "16:9",
+            renderId: `r-bg-${i}`,
+            params: defaultVisualizerParams(),
+            url: "/media/previews/v.mp4",
+            posterUrl: null,
+            downloadUrl: "/media/previews/v.mp4?download=x.mp4",
+            status: "done",
+            jobId,
+            error: null,
+            startedAt: null,
+            requestedAt: `2026-12-02T10:01:0${i}Z`,
+            queuePosition: null,
+          },
+        ],
+      } as Clip);
+    }
+    expect(Object.keys(useVideoStudio.getState().settled)).toHaveLength(10);
+    useKnownClips.getState().sync(clips);
+    expect(useVideoStudio.getState().settled).toEqual({});
+
+    // Even when fresh clip updates never arrive for old jobs, settled stays bounded.
+    for (let i = 0; i < MAX_SETTLED_JOBS + 30; i++) {
+      useVideoStudio
+        .getState()
+        .unwatch(`job-unseen-${i}`, { requestedAt: "2026-12-02T10:00:00Z" });
+    }
+    const keys = Object.keys(useVideoStudio.getState().settled);
+    expect(keys.length).toBeLessThanOrEqual(MAX_SETTLED_JOBS);
+    expect(keys).toContain(`job-unseen-${MAX_SETTLED_JOBS + 29}`);
+    expect(keys).not.toContain("job-unseen-0");
+  });
+
+  it("does not re-watch older props or a worker retry while the dialog is open, and watches only a strictly newer request", () => {
+    const runningOlder: VisualizerVideo = {
+      aspect: "16:9",
+      renderId: "r-retry",
+      params: defaultVisualizerParams(),
+      url: null,
+      posterUrl: null,
+      downloadUrl: null,
+      status: "running",
+      jobId: "job-retry",
+      error: null,
+      startedAt: "2026-12-02T10:00:05Z",
+      requestedAt: "2026-12-02T10:00:00Z",
+      queuePosition: null,
+    };
+    const dialog = studio({ ...clip, visualizers: [runningOlder] } as Clip);
+    expect(useVideoStudio.getState().watched.map((w) => w.jobId)).toEqual([
+      "job-retry",
+    ]);
+
+    // Worker retried the same request (changing startedAt on props) before or after settling.
+    act(() => {
+      useVideoStudio.getState().unwatch("job-retry", {
+        requestedAt: "2026-12-02T10:00:00Z",
+      });
+    });
+    act(() => {
+      useKnownClips.getState().sync([
+        {
+          ...clip,
+          visualizers: [
+            {
+              ...runningOlder,
+              status: "running",
+              requestedAt: "2026-12-02T10:00:00Z",
+              startedAt: "2026-12-02T10:02:00Z",
+            },
+          ],
+        } as Clip,
+      ]);
+    });
+    expect(useVideoStudio.getState().watched).toEqual([]);
+    expect(
+      within(dialog).getByRole("button", { name: /Renderizza video \(MP4\)/u }),
+    ).toBeEnabled();
+
+    // Watcher settled an even newer request while RSC props still hold the older request.
+    act(() => {
+      useVideoStudio.getState().unwatch("job-retry", {
+        requestedAt: "2026-12-02T10:05:00Z",
+      });
+    });
+    act(() => {
+      useKnownClips.getState().sync([
+        {
+          ...clip,
+          visualizers: [
+            {
+              ...runningOlder,
+              status: "queued",
+              requestedAt: "2026-12-02T10:00:00Z",
+              startedAt: null,
+            },
+          ],
+        } as Clip,
+      ]);
+    });
+    expect(useVideoStudio.getState().watched).toEqual([]);
+    expect(
+      within(dialog).getByRole("button", { name: /Renderizza video \(MP4\)/u }),
+    ).toBeEnabled();
+
+    // Only a strictly newer request time counts as a new attempt.
+    act(() => {
+      useKnownClips.getState().sync([
+        {
+          ...clip,
+          visualizers: [
+            {
+              ...runningOlder,
+              status: "queued",
+              requestedAt: "2026-12-02T10:06:00Z",
+              startedAt: null,
+              queuePosition: 1,
+            },
+          ],
+        } as Clip,
+      ]);
+    });
+    expect(useVideoStudio.getState().watched.map((w) => w.jobId)).toEqual([
+      "job-retry",
+    ]);
+    expect(
+      within(dialog).getByRole("button", { name: /In coda/u }),
+    ).toBeDisabled();
+  });
+
+  it.each([
+    ["same instant", "2026-12-02T11:00:00.123456+01:00"],
+    ["older terminal", "2026-12-02T10:00:00.123455Z"],
+    ["missing request time", null],
+  ])(
+    "keeps the queued snapshot suppressed after %s props leave known clips",
+    (_case, terminalTime) => {
+      const requestedAt = "2026-12-02T10:00:00.123456Z";
+      const queued: VisualizerVideo = {
+        aspect: "16:9",
+        renderId: "render",
+        jobId: "job",
+        status: "queued",
+        params: defaultVisualizerParams(),
+        url: null,
+        posterUrl: null,
+        downloadUrl: null,
+        error: null,
+        requestedAt,
+        startedAt: null,
+        queuePosition: 1,
+      };
+      studio({ ...clip, visualizers: [queued] });
+      act(() => useVideoStudio.getState().unwatch("job", { requestedAt }));
+      act(() =>
+        useKnownClips.getState().sync([
+          {
+            ...clip,
+            visualizers: [
+              { ...queued, status: "done", requestedAt: terminalTime },
+            ],
+          },
+        ]),
+      );
+      act(() => useKnownClips.getState().drop([clip.id]));
+      expect(useVideoStudio.getState().watched).toEqual([]);
+
+      act(() =>
+        useKnownClips.getState().sync([
+          {
+            ...clip,
+            visualizers: [
+              { ...queued, requestedAt: "2026-12-02T10:00:00.123457Z" },
+            ],
+          },
+        ]),
+      );
+      expect(useVideoStudio.getState().watched.map((w) => w.jobId)).toEqual([
+        "job",
+      ]);
+    },
+  );
+
+  it("keeps the settled flag of a closed dialog across useDetailsClips cleanup when clips re-render", () => {
+    const staleQueued: VisualizerVideo = {
+      aspect: "16:9",
+      renderId: "r-closed",
+      params: defaultVisualizerParams(),
+      url: null,
+      posterUrl: null,
+      downloadUrl: null,
+      status: "queued",
+      jobId: "job-closed",
+      error: null,
+      startedAt: null,
+      requestedAt: "2026-12-02T10:00:00Z",
+      queuePosition: 1,
+    };
+    const firstClip = { ...clip, visualizers: [staleQueued] } as Clip;
+
+    const { rerender } = render(
+      <LocaleProvider value="it">
+        <FeedHarness clips={[firstClip]} />
+      </LocaleProvider>,
+    );
+
+    act(() => {
+      useVideoStudio.getState().openFor(firstClip);
+    });
+    expect(useVideoStudio.getState().watched.map((w) => w.jobId)).toEqual([
+      "job-closed",
+    ]);
+
+    // Close the dialog and settle the job before fresh props arrive.
+    act(() => {
+      useVideoStudio.getState().close();
+      useVideoStudio.getState().unwatch("job-closed", {
+        requestedAt: "2026-12-02T10:00:00Z",
+      });
+    });
+    expect(useVideoStudio.getState().settled["job-closed"]).toBeDefined();
+
+    // Passing a new clips array triggers useDetailsClips's cleanup sync([]) before sync(next).
+    const nextClip = { ...clip, visualizers: [{ ...staleQueued }] } as Clip;
+    rerender(
+      <LocaleProvider value="it">
+        <FeedHarness clips={[nextClip]} />
+      </LocaleProvider>,
+    );
+    expect(useVideoStudio.getState().settled["job-closed"]).toBeDefined();
+
+    // Reopening with the still-stale clip must not re-watch the settled job.
+    act(() => {
+      useVideoStudio.getState().openFor(nextClip);
+    });
+    expect(useVideoStudio.getState().watched).toEqual([]);
+    expect(
+      within(screen.getByTestId("video-studio")).getByRole("button", {
+        name: /Renderizza video \(MP4\)/u,
+      }),
+    ).toBeEnabled();
   });
 
   it("cannot render a song without its chosen audio", () => {

@@ -91,6 +91,7 @@ export type VisualizerVideo = {
   jobId: string | null;
   error: string | null;
   startedAt: string | null;
+  requestedAt?: string | null;
   // While queued: 1 + the jobs ahead on the render PC.
   queuePosition: number | null;
 };
@@ -108,6 +109,7 @@ export type VisualizerJob = {
   version_id: string;
   status: string;
   error: string | null;
+  created_at?: string | null;
   started_at: string | null;
   render_id: string | null;
 };
@@ -163,6 +165,7 @@ export function visualizersOf(
         jobId: job?.id ?? null,
         error: status === "failed" ? (job?.error ?? null) : null,
         startedAt: job?.started_at ?? null,
+        requestedAt: job?.created_at ?? null,
         queuePosition:
           status === "queued"
             ? (queue.find(
@@ -395,7 +398,7 @@ export async function loadClips(
       : supabase
           .from("jobs")
           .select(
-            "id,version_id,status,error,started_at,render_id:payload->>render_id",
+            "id,version_id,status,error,created_at,started_at,render_id:payload->>render_id",
           )
           .eq("stage", "visualizer")
           .in("version_id", ids),

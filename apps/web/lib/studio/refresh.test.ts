@@ -1,13 +1,17 @@
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const mock = vi.hoisted(() => ({
-  refreshStudioData: vi.fn<() => Promise<void>>(),
+  refreshStudioData: vi.fn<(signal: AbortSignal) => Promise<void>>(),
 }));
 vi.mock("@/app/actions/refresh-studio", () => ({
   refreshStudioData: mock.refreshStudioData,
 }));
 
-import { refreshStudio } from "./refresh";
+import {
+  cancelStudioRefresh,
+  REFRESH_TIMEOUT_MS,
+  refreshStudio,
+} from "./refresh";
 
 function deferred() {
   let resolve!: () => void;
@@ -21,6 +25,12 @@ function deferred() {
 
 beforeEach(() => {
   mock.refreshStudioData.mockReset();
+  window.history.pushState({}, "", "/library");
+});
+
+afterEach(() => {
+  window.dispatchEvent(new Event("pagehide"));
+  vi.useRealTimers();
 });
 
 it("coalesces concurrent refresh calls into one in-flight and at most one trailing action", async () => {
@@ -71,5 +81,150 @@ it("still runs a queued pending refresh once when the in-flight refresh rejects"
   refreshStudio();
   expect(mock.refreshStudioData).toHaveBeenCalledTimes(3);
   later.resolve();
+  await Promise.resolve();
+});
+
+it("aborts the timed-out action and waits for rejection before dispatching the pending refresh", async () => {
+  vi.useFakeTimers();
+  const stuck = deferred();
+  const recovered = deferred();
+  mock.refreshStudioData
+    .mockReturnValueOnce(stuck.promise)
+    .mockReturnValueOnce(recovered.promise);
+
+  refreshStudio();
+  refreshStudio();
+  const signal = mock.refreshStudioData.mock.calls[0]?.[0] as AbortSignal & {
+    onStudioPostStart(url: string): void;
+  };
+  signal.onStudioPostStart("/library");
+  expect(signal?.aborted).toBe(false);
+  vi.advanceTimersByTime(REFRESH_TIMEOUT_MS);
+  expect(signal?.aborted).toBe(true);
+  for (let i = 0; i < 10; i++) refreshStudio();
+  expect(mock.refreshStudioData).toHaveBeenCalledTimes(1);
+
+  stuck.reject(new DOMException("Aborted", "AbortError"));
+  await Promise.resolve();
+  expect(mock.refreshStudioData).toHaveBeenCalledTimes(2);
+  recovered.resolve();
+  await Promise.resolve();
+  expect(mock.refreshStudioData).toHaveBeenCalledTimes(2);
+});
+
+it("frees the slot without a follow-up refresh when the page navigates", async () => {
+  const stuck = deferred();
+  const afterNav = deferred();
+  mock.refreshStudioData
+    .mockReturnValueOnce(stuck.promise)
+    .mockReturnValueOnce(afterNav.promise);
+
+  refreshStudio();
+  refreshStudio();
+  expect(mock.refreshStudioData).toHaveBeenCalledTimes(1);
+
+  window.dispatchEvent(new Event("pagehide"));
+  // Pending refresh is dropped on navigation rather than firing during unload.
+  expect(mock.refreshStudioData).toHaveBeenCalledTimes(1);
+
+  // A later rejection from the canceled action must not block or trigger work.
+  stuck.reject(new Error("aborted"));
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(mock.refreshStudioData).toHaveBeenCalledTimes(1);
+
+  // Subsequent refreshes after navigation (or bfcache restore) run immediately.
+  refreshStudio();
+  expect(mock.refreshStudioData).toHaveBeenCalledTimes(2);
+  afterNav.resolve();
+  await Promise.resolve();
+});
+
+it("frees the slot on client route cancellation and cross-path popstate", async () => {
+  const first = deferred();
+  const second = deferred();
+  const third = deferred();
+  mock.refreshStudioData
+    .mockReturnValueOnce(first.promise)
+    .mockReturnValueOnce(second.promise)
+    .mockReturnValueOnce(third.promise);
+
+  refreshStudio();
+  cancelStudioRefresh();
+  refreshStudio();
+  expect(mock.refreshStudioData).toHaveBeenCalledTimes(2);
+
+  window.history.pushState({}, "", "/videos");
+  window.dispatchEvent(new PopStateEvent("popstate"));
+  refreshStudio();
+  expect(mock.refreshStudioData).toHaveBeenCalledTimes(3);
+
+  third.resolve();
+  await Promise.resolve();
+});
+
+it("runs a pending refresh once after client navigation instead of dropping it", async () => {
+  window.history.pushState({}, "", "/library");
+  const first = deferred();
+  const pendingFollowUp = deferred();
+  mock.refreshStudioData
+    .mockReturnValueOnce(first.promise)
+    .mockReturnValueOnce(pendingFollowUp.promise);
+
+  refreshStudio();
+  refreshStudio();
+  expect(mock.refreshStudioData).toHaveBeenCalledTimes(1);
+
+  window.history.pushState({}, "", "/videos");
+  cancelStudioRefresh();
+  expect(mock.refreshStudioData).toHaveBeenCalledTimes(2);
+
+  // Late settlement of the abandoned refresh does not release the follow-up slot.
+  first.resolve();
+  await Promise.resolve();
+  await Promise.resolve();
+  refreshStudio();
+  expect(mock.refreshStudioData).toHaveBeenCalledTimes(2);
+
+  pendingFollowUp.resolve();
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(mock.refreshStudioData).toHaveBeenCalledTimes(3);
+});
+
+it("keeps an in-flight refresh and pending follow-up on same-path popstate, and runs pending on cross-path popstate", async () => {
+  window.history.pushState({}, "", "/library");
+  const first = deferred();
+  const second = deferred();
+  const third = deferred();
+  mock.refreshStudioData
+    .mockReturnValueOnce(first.promise)
+    .mockReturnValueOnce(second.promise)
+    .mockReturnValueOnce(third.promise);
+
+  refreshStudio();
+  refreshStudio();
+  expect(mock.refreshStudioData).toHaveBeenCalledTimes(1);
+
+  // Same-path popstate (e.g. hash or query change) must neither abort nor drop pending.
+  window.history.pushState({}, "", "/library#top");
+  window.dispatchEvent(new PopStateEvent("popstate"));
+  expect(mock.refreshStudioData).toHaveBeenCalledTimes(1);
+  // Slot is still occupied by first.
+  refreshStudio();
+  expect(mock.refreshStudioData).toHaveBeenCalledTimes(1);
+
+  first.resolve();
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(mock.refreshStudioData).toHaveBeenCalledTimes(2);
+
+  // Queue another pending refresh, then popstate to another path: runs pending once.
+  refreshStudio();
+  window.history.pushState({}, "", "/videos");
+  window.dispatchEvent(new PopStateEvent("popstate"));
+  expect(mock.refreshStudioData).toHaveBeenCalledTimes(3);
+
+  third.resolve();
   await Promise.resolve();
 });
