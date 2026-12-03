@@ -728,7 +728,7 @@ function buildProfilesIt(
             },
             {
               title: "Consenso OAuth al lancio",
-              line: "Quando il lancio pubblico sara attivo, ChatGPT aprira la schermata di consenso OAuth di MellodifAI per approvare read, create o spend prima di usare il connettore in chat.",
+              line: "Quando il lancio pubblico sarà attivo, ChatGPT aprirà la schermata di consenso OAuth di MellodifAI per approvare read, create o spend prima di usare il connettore in chat.",
             },
           ],
       mockChat: {
@@ -742,7 +742,7 @@ function buildProfilesIt(
       },
       faqClientAnswer: remoteUrl
         ? `Se usi un piano Business, Enterprise o Edu con il permesso di creare plugin, apri Plugins > + > Add custom MCP server senza attivare Developer Mode e collegati a ${remoteUrl} con OAuth.`
-        : `Il connettore remoto su ChatGPT web richiede il server HTTPS pubblico e sara disponibile al lancio. Oggi puoi avviare MellodifAI in locale (${config.localMcpUrl}) e collegare client locali o Codex CLI dal repository.`,
+        : `Il connettore remoto su ChatGPT web richiede il server HTTPS pubblico e sarà disponibile al lancio. Oggi puoi avviare MellodifAI in locale (${config.localMcpUrl}) e collegare client locali o Codex CLI dal repository.`,
     },
     gemini: {
       id: "gemini",

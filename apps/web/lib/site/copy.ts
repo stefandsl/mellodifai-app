@@ -1860,7 +1860,7 @@ const it: SiteCopy = {
       play: "Riproduci clip",
       pause: "Metti in pausa",
       seek: "Sposta nella linea temporale",
-      speed: "Velocita anteprima",
+      speed: "Velocità anteprima",
       mute: "Disattiva audio",
       volume: "Volume audio",
       fullscreen: "Schermo intero",
