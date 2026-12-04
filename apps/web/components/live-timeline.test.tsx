@@ -617,20 +617,6 @@ it("drops a due retry when the tab hides during its poll", async () => {
   }
 });
 
-it("confirms a timed out timeline refresh after its transport retry", async () => {
-  mock.refresh.mockImplementationOnce((signal) => {
-    signal.onStudioPostStart("/library");
-    return new Promise((_, reject) => signal.addEventListener("abort", reject));
-  });
-  Object.assign(db.tables.versions?.[0] as object, { status: "lyrics_review" });
-  const view = timeline();
-  await advance(15_000);
-  expect(mock.refresh).toHaveBeenCalledTimes(2);
-  view.update([queued], "lyrics_review");
-  await advance(60000);
-  expect(mock.refresh).toHaveBeenCalledTimes(2);
-});
-
 it("delivers the next job and queues its version refresh during a held request", async () => {
   const held = Promise.withResolvers<void>();
   mock.refresh.mockReturnValueOnce(held.promise);

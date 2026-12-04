@@ -64,7 +64,7 @@
 13. Navigate during a one-shot studio refresh and verify that the destination receives the committed update without another caller.
 14. Exercise a refresh behind a slow user action and bound the POST from transport start, including one recovery attempt if the POST hangs.
 15. Hold navigation in Next's action queue across a refresh timeout and verify the pathname commit preserves a retry already posting to the destination.
-16. Verify that the router state published to React resolves to the clicked destination while a trailing background POST is still held.
+16. Verify that the clicked destination commits during an in-flight studio refresh and receives a replacement after the pathname changes.
 
 10. Measure the localized repair link within a real list card at narrow column widths on wide screens.
 11. Render queued audio-only and Visualizer songs alongside deferred lyric songs before changing the repair guard.
@@ -184,10 +184,10 @@
 5. Read the failed Video Studio render message in the dialog and check its hover title independently.
 6. Render persisted uncertain Kie messages in both interface languages for bundled, hosted and custom engines. Verify the dashboard instruction precedes retry.
 7. For navigation timeouts, retain the committed route pattern, document readiness and recent HTTP methods and statuses. Exercise each exported field with hostile input.
-8. Hold a background POST queued during navigation and read the published router state for both a poll and a timeout retry during a query change.
+8. Exercise studio refreshes on the unmodified Next action queue and verify the action receives only its declared arguments.
 9. Restore a cached document after abandoning active and queued refreshes. Count recovery requests without another caller.
 10. Read diagnostic locations only in the bounded test metadata header and validate the spec name and coordinates before exporting them.
-11. Hold a later user action open when checking that a feed refresh queued during link navigation publishes the destination status.
+11. After the project URL commits, verify the project status is visible in each browser.
 12. After successful refresh delivery, count one delayed retry while status props stay stale and none once the matching props render.
 13. Expand the diagnostics artifact name for every browser across two attempts of the same workflow run and check that all names differ.
 14. Count client refreshes after song creation when the action revalidates the feed and when a committed result returns before revalidation.

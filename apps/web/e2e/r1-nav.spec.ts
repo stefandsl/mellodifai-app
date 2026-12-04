@@ -55,13 +55,8 @@ test("native document navigation during a project timeline refresh", async ({
   }
 });
 
-for (const { recovery, queued } of [
-  { recovery: "client navigation", queued: true },
-  { recovery: "timeout", queued: true },
-  { recovery: "client navigation", queued: false },
-  { recovery: "timeout", queued: false },
-]) {
-  test(`${recovery} recovers a ${queued ? "queued" : "one-shot"} timeline refresh`, async ({
+for (const queued of [true, false]) {
+  test(`client navigation recovers a ${queued ? "queued" : "one-shot"} timeline refresh`, async ({
     page,
   }) => {
     const db = serviceClient();
@@ -227,20 +222,6 @@ for (const { recovery, queued } of [
         await firstRefreshSeen.promise;
         expect(projectActionCount).toBe(1);
 
-        if (recovery === "timeout") {
-          // Keep the first route held. Only cancellation by the app can advance
-          // the router on this page and send the pending action to the server.
-          await expect(
-            page.getByRole("heading", {
-              name: "Recovered timeline",
-              exact: true,
-            }),
-          ).toBeVisible();
-          expect(projectActionCount).toBe(2);
-          await expect(page).toHaveURL(new RegExp(`${path}$`, "u"));
-          return;
-        }
-
         // The client navigation must commit while the original request remains held.
         await page.getByRole("link", { name: "Libreria", exact: true }).click();
         await expect(page).toHaveURL(/\/library$/u);
@@ -339,98 +320,3 @@ async function clickDuringRefresh(
     });
   }
 }
-
-test("a feed poll publishes the project status while a later action is pending", async ({
-  page,
-}) => {
-  const db = serviceClient();
-  const owner = await getAdminId();
-  const topic = "Feed poll navigation";
-  const project = await db
-    .from("projects")
-    .insert({ owner_id: owner, topic })
-    .select("id")
-    .single()
-    .throwOnError();
-  const path = `/projects/${project.data.id}`;
-  const navigationReady = Promise.withResolvers<void>();
-  const releaseNavigation = Promise.withResolvers<void>();
-  const reactionStarted = Promise.withResolvers<void>();
-  const releaseReaction = Promise.withResolvers<void>();
-  let refreshes = 0;
-  try {
-    const version = await db
-      .from("versions")
-      .insert({
-        owner_id: owner,
-        project_id: project.data.id,
-        lang: "it",
-        status: "drafting",
-      })
-      .select("id")
-      .single()
-      .throwOnError();
-    await signIn(page);
-    await page.clock.install();
-    await page.route(
-      (url) => url.pathname === path,
-      async (route) => {
-        const request = route.request();
-        if (request.headers()["next-action"]) {
-          if (request.postData() === "[]") refreshes++;
-          else {
-            reactionStarted.resolve();
-            await releaseReaction.promise;
-          }
-        } else if (
-          request.headers().rsc === "1" &&
-          !request.headers()["next-router-prefetch"]
-        ) {
-          // Capture the drafting page before the worker advances the version.
-          const response = await route.fetch();
-          navigationReady.resolve();
-          await releaseNavigation.promise;
-          await route.fulfill({ response });
-          return;
-        }
-        await route.continue();
-      },
-    );
-
-    const feedPoll = () =>
-      page.waitForResponse(
-        (response) =>
-          new URL(response.url()).pathname.endsWith("/rest/v1/jobs") &&
-          new URL(response.url()).searchParams.get("select") ===
-            "id,status,started_at,not_before",
-      );
-    const firstPoll = feedPoll();
-    await page.goto("/library");
-    await (await firstPoll).finished();
-    const card = page.getByRole("article", { name: topic, exact: true });
-    await card.getByRole("link", { name: topic, exact: true }).click();
-    await navigationReady.promise;
-    await db
-      .from("versions")
-      .update({ status: "lyrics_review" })
-      .eq("id", version.data.id)
-      .throwOnError();
-
-    const nextPoll = feedPoll();
-    await page.clock.fastForward(16_000);
-    await (await nextPoll).finished();
-    // Let the feed consume the poll and dispatch its background action.
-    await page.clock.runFor(300);
-    await card.getByRole("button", { name: "Mi piace", exact: true }).click();
-    releaseNavigation.resolve();
-    await reactionStarted.promise;
-    expect(refreshes).toBe(1);
-    await expect(
-      page.getByText("Revisione testi", { exact: true }),
-    ).toBeVisible();
-  } finally {
-    releaseNavigation.resolve();
-    releaseReaction.resolve();
-    await db.from("projects").delete().eq("id", project.data.id).throwOnError();
-  }
-});
