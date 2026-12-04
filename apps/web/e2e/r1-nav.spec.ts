@@ -55,10 +55,13 @@ test("native document navigation during a project timeline refresh", async ({
   }
 });
 
-for (const recovery of ["client navigation", "timeout"] as const) {
-  test(`${recovery} during a pending project timeline refresh runs the queued refresh once`, async ({
-    page,
-  }) => {
+for (const recovery of ["queued", "one-shot", "timeout"] as const) {
+  const queued = recovery !== "one-shot";
+  const title =
+    recovery === "timeout"
+      ? "timeout during a pending project timeline refresh runs the queued refresh once"
+      : `client navigation recovers a ${recovery} timeline refresh`;
+  test(title, async ({ page }) => {
     const db = serviceClient();
     const owner = await getAdminId();
     const project = await db
@@ -102,6 +105,16 @@ for (const recovery of ["client navigation", "timeout"] as const) {
       const libraryRefreshSeen = Promise.withResolvers<void>();
       let projectActionCount = 0;
       let libraryActionCount = 0;
+
+      if (!queued) {
+        // After the one observed transition, prevent timeline and feed polls
+        // from supplying another refresh that could mask a lost retry.
+        await page.route(/\/rest\/v1\/(?:versions|jobs)(?:\?|$)/u, (route) =>
+          projectActionCount > 0 && route.request().method() === "GET"
+            ? route.abort("aborted")
+            : route.continue(),
+        );
+      }
 
       const started = Date.now();
       const timeline: string[] = [];
@@ -181,15 +194,16 @@ for (const recovery of ["client navigation", "timeout"] as const) {
       );
 
       try {
-        // First status transition starts a background refresh Server Action (held in flight).
-        await db
-          .from("versions")
-          .update({ status: "song_queued" })
-          .eq("id", version.data.id)
-          .throwOnError();
-        await firstRefreshSeen.promise;
+        if (queued) {
+          await db
+            .from("versions")
+            .update({ status: "song_queued" })
+            .eq("id", version.data.id)
+            .throwOnError();
+          await firstRefreshSeen.promise;
+        }
 
-        // Second transition queues one pending refresh behind the held action and finishes the job.
+        // Without the intermediate transition, there is no queued follow-up.
         await db
           .from("jobs")
           .update({ status: "done" })
@@ -208,6 +222,7 @@ for (const recovery of ["client navigation", "timeout"] as const) {
           .eq("id", version.data.id)
           .throwOnError();
         await secondStatusPolled.promise;
+        await firstRefreshSeen.promise;
         expect(projectActionCount).toBe(1);
 
         if (recovery === "timeout") {

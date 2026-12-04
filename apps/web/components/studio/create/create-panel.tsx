@@ -332,7 +332,9 @@ export function CreatePanel({
             ? stf(lang, "create.createdMany", { n: String(total) })
             : st(lang, "create.created"),
         );
-      router.refresh();
+      // song_create revalidates the feed in its action response. Only the
+      // committed-only fallback returns before runOp reaches revalidation.
+      if (result.committed) router.refresh();
       onCreated?.();
     });
   }

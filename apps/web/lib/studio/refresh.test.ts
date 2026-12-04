@@ -269,6 +269,22 @@ it("settles both active and queued observers immediately on pagehide", async () 
   expect(queued).toHaveBeenCalledExactlyOnceWith(false);
 });
 
+it("recovers an abandoned refresh once on bfcache restoration", () => {
+  mock.refreshStudioData.mockReturnValue(new Promise(() => {}));
+  refreshStudio();
+  window.dispatchEvent(
+    new PageTransitionEvent("pagehide", { persisted: true }),
+  );
+  expect(mock.refreshStudioData).toHaveBeenCalledTimes(1);
+  window.dispatchEvent(
+    new PageTransitionEvent("pageshow", { persisted: true }),
+  );
+  window.dispatchEvent(
+    new PageTransitionEvent("pageshow", { persisted: true }),
+  );
+  expect(mock.refreshStudioData).toHaveBeenCalledTimes(2);
+});
+
 it("abandons the old request when a new caller observes a changed pathname", async () => {
   const first = deferred();
   const second = deferred();
@@ -306,5 +322,48 @@ it("does not confirm a timed-out recovery whose action resolves late", async () 
     await vi.advanceTimersByTimeAsync(0);
   }
   expect(await observed).toBe(false);
+  expect(mock.refreshStudioData).toHaveBeenCalledTimes(2);
+});
+
+it.each(["hook", "popstate"])(
+  "preserves a streaming POST across %s and replaces it once on settlement",
+  async (event) => {
+    const first = deferred();
+    mock.refreshStudioData
+      .mockReturnValueOnce(first.promise)
+      .mockResolvedValue(undefined);
+    const delivered = refreshStudioConfirmed();
+    const signal = mock.refreshStudioData.mock.calls[0]?.[0] as AbortSignal & {
+      onStudioPostStart(url: string): void;
+    };
+    signal.onStudioPostStart("/library");
+    window.history.pushState({}, "", "/playlists");
+    if (event === "hook") cancelStudioRefresh("/playlists");
+    else window.dispatchEvent(new PopStateEvent("popstate"));
+    expect(signal.aborted).toBe(false);
+    expect(mock.refreshStudioData).toHaveBeenCalledTimes(1);
+    first.resolve();
+    expect(await delivered).toBe(true);
+    await Promise.resolve();
+    expect(mock.refreshStudioData).toHaveBeenCalledTimes(2);
+  },
+);
+
+it("releases a settled POST when the announced navigation never commits", async () => {
+  vi.useFakeTimers();
+  const first = deferred();
+  mock.refreshStudioData
+    .mockReturnValueOnce(first.promise)
+    .mockResolvedValue(undefined);
+  refreshStudio();
+  const signal = mock.refreshStudioData.mock.calls[0]?.[0] as AbortSignal & {
+    onStudioPostStart(url: string): void;
+  };
+  signal.onStudioPostStart("/library");
+  cancelStudioRefresh("/playlists");
+  first.resolve();
+  await vi.advanceTimersByTimeAsync(REFRESH_TIMEOUT_MS - 1);
+  expect(mock.refreshStudioData).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(1);
   expect(mock.refreshStudioData).toHaveBeenCalledTimes(2);
 });

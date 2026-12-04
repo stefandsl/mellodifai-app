@@ -2,9 +2,10 @@ import type { ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { expect, type Request, type Response, test } from "@playwright/test";
+import { expect, type Request, type Response } from "@playwright/test";
 import { createServerClient } from "@supabase/ssr";
 import postgres from "postgres";
+import { testWithBrowserFacts as test } from "./browser-facts";
 import { localSupabaseUrl } from "./local-env";
 import {
   createFrenchProject,
@@ -109,7 +110,25 @@ test("two songs keep their own storyboard, thumbnail and publish kit", async ({
     const projectId = /\/projects\/([^?]+)/u.exec(page.url())?.[1];
     if (!projectId) throw new Error("Project id missing");
     const mood = "Pop luminoso";
-    await expect(page.getByText("FR Revisione testi")).toBeVisible();
+    try {
+      await expect(page.getByText("FR Revisione testi")).toBeVisible();
+    } catch (error) {
+      // Read once after the assertion so diagnostics cannot delay or satisfy it.
+      const { data } = await db
+        .from("versions")
+        .select("status")
+        .eq("project_id", projectId)
+        .eq("lang", "fr")
+        .maybeSingle();
+      console.info("Song assets at lyric review timeout", {
+        storedReview: data ? data.status === "lyrics_review" : null,
+        draftingVisible: await page
+          .getByText("FR Bozza testi", { exact: true })
+          .isVisible()
+          .catch(() => null),
+      });
+      throw error;
+    }
     await page.getByLabel("Titolo").fill(title);
     const lyricField = page.locator("#lyric-lyrics");
     const originalLyrics = await lyricField.inputValue();
