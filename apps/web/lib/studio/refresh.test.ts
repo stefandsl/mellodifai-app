@@ -256,3 +256,47 @@ it.each([true, false])(
     expect(mock.refreshStudioData).toHaveBeenCalledTimes(2);
   },
 );
+
+it("settles both active and queued observers immediately on pagehide", async () => {
+  mock.refreshStudioData.mockReturnValue(new Promise(() => {}));
+  const active = vi.fn();
+  const queued = vi.fn();
+  void refreshStudioConfirmed().then(active);
+  void refreshStudioConfirmed().then(queued);
+  window.dispatchEvent(new Event("pagehide"));
+  await Promise.resolve();
+  expect(active).toHaveBeenCalledExactlyOnceWith(false);
+  expect(queued).toHaveBeenCalledExactlyOnceWith(false);
+});
+
+it("recovers an abandoned refresh once on bfcache restoration", () => {
+  mock.refreshStudioData.mockReturnValue(new Promise(() => {}));
+  refreshStudio();
+  window.dispatchEvent(
+    new PageTransitionEvent("pagehide", { persisted: true }),
+  );
+  expect(mock.refreshStudioData).toHaveBeenCalledTimes(1);
+  window.dispatchEvent(
+    new PageTransitionEvent("pageshow", { persisted: true }),
+  );
+  window.dispatchEvent(
+    new PageTransitionEvent("pageshow", { persisted: true }),
+  );
+  expect(mock.refreshStudioData).toHaveBeenCalledTimes(2);
+});
+
+it("reports failed delivery when the final timed out transport resolves", async () => {
+  vi.useFakeTimers();
+  mock.refreshStudioData.mockImplementation((signal) => {
+    (
+      signal as AbortSignal & { onStudioPostStart(url: string): void }
+    ).onStudioPostStart("/library");
+    return new Promise<void>((resolve) =>
+      signal.addEventListener("abort", () => resolve()),
+    );
+  });
+  const result = refreshStudioConfirmed();
+  await vi.advanceTimersByTimeAsync(REFRESH_TIMEOUT_MS * 2);
+  expect(await result).toBe(false);
+  expect(mock.refreshStudioData).toHaveBeenCalledTimes(2);
+});

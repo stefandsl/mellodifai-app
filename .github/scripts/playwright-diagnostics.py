@@ -14,8 +14,12 @@ METHODS = set("""
     dispatchEvent check selectOption screenshot setInputFiles test.step
 """.split())
 CLASSES = {"Test", "Page", "Frame", "Browser", "BrowserContext", "APIRequestContext"}
-SPEC_LENGTHS = {p.name: len(p.read_text(encoding="utf-8").splitlines())
-                for p in Path("apps/web/e2e").rglob("*.spec.ts")}
+# Playwright columns count UTF-16 code units, including a possible end-of-line position.
+SPEC_COLUMNS = {
+    p.name: [1 + len(line.encode("utf-16-le")) // 2
+             for line in p.read_text(encoding="utf-8").splitlines()]
+    for p in Path("apps/web/e2e").rglob("*.spec.ts")
+}
 DOCUMENT_ROUTES = {"/", "/create", "/library", "/projects/new", "/projects/[id]"}
 READY_STATES = {"loading", "interactive", "complete"}
 HTTP_METHODS = {"GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS", "HEAD"}
@@ -24,7 +28,7 @@ HTTP_STATUSES = {status.value for status in HTTPStatus}
 
 def spec_name(path):
     name = re.split(r"[/\\]", path)[-1]
-    return name if name in SPEC_LENGTHS else "test"
+    return name if name in SPEC_COLUMNS else "test"
 
 
 def safe_record(row, ids):
@@ -106,10 +110,30 @@ def export_browser(source, dest):
 def export_context(source, dest):
     raw = source.read_text(encoding="utf-8")
     lines = ["# Playwright failure context", ""]
-    location = re.search(r"^- Location: (.+?):(\d+):(\d+)$", raw, re.M)
-    if location:
-        lines.append(f"Test at {spec_name(location[1])}:{location[2]}:{location[3]}")
-    limit = SPEC_LENGTHS.get(spec_name(location[1]), 0) if location else 0
+    # Playwright writes metadata before the first content section.
+    limit = 0
+    header = raw[:8192]
+    if len(raw) > len(header):
+        header = header.rpartition("\n")[0]
+    in_metadata = False
+    for line in header.splitlines():
+        if line.startswith("#"):
+            if line == "# Instructions" and not in_metadata:
+                continue
+            if line != "# Test info" or in_metadata:
+                break
+            in_metadata = True
+        if not in_metadata:
+            continue
+        location = re.fullmatch(r"- Location: (.+?):([1-9][0-9]{0,5}):([1-9][0-9]{0,5})", line)
+        if location:
+            name = spec_name(location[1])
+            columns = SPEC_COLUMNS.get(name, [])
+            row, col = int(location[2]), int(location[3])
+            if row <= len(columns) and col <= columns[row - 1]:
+                limit = len(columns)
+                lines.append(f"Test at {name}:{location[2]}:{location[3]}")
+            break
     in_fence = False
     source_heading = False
     source_fence = False

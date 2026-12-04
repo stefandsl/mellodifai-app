@@ -1,4 +1,7 @@
-import { createRequire } from "node:module";
+import { readFileSync } from "node:fs";
+import Module, { createRequire } from "node:module";
+import { compileFunction } from "node:vm";
+import { act, renderHook } from "@testing-library/react";
 import type {
   AppRouterState,
   ReducerState,
@@ -6,6 +9,8 @@ import type {
 import { addHookAliases } from "next/dist/server/require-hook";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { onRouterTransitionStart } from "../../instrumentation-client";
+import transformAction from "../../scripts/abortable-action-loader.cjs";
+import transformQueue from "../../scripts/background-publication-loader.cjs";
 import {
   cancelStudioRefresh,
   REFRESH_TIMEOUT_MS,
@@ -17,7 +22,7 @@ const { request } = vi.hoisted(() => ({
 }));
 vi.mock("@/app/actions/refresh-studio", () => ({ refreshStudioData: request }));
 
-// Next creates one queue per browser session. Only the reducer is stubbed.
+// Next creates one queue per browser session.
 const requireNext = createRequire(import.meta.url);
 addHookAliases([
   [
@@ -27,13 +32,33 @@ addHookAliases([
     ),
   ],
 ]);
-const {
-  createMutableActionQueue,
-}: typeof import("next/dist/client/components/app-router-instance") =
-  requireNext("next/dist/client/components/app-router-instance");
-const queue = createMutableActionQueue({
+// Execute the installed CommonJS modules with the production browser transforms.
+function loadTransformed(id: string, transform: (source: string) => string) {
+  const filename = requireNext.resolve(id);
+  const compiled = compileFunction(
+    transform(readFileSync(filename, "utf8")),
+    ["require", "module", "exports"],
+    { filename },
+  );
+  const mod = new Module(filename);
+  requireNext.cache[filename] = mod;
+  compiled(createRequire(filename), mod, mod.exports);
+  return mod.exports;
+}
+const { createMutableActionQueue } = loadTransformed(
+  "next/dist/client/components/app-router-instance",
+  transformQueue,
+) as typeof import("next/dist/client/components/app-router-instance");
+const { serverActionReducer } = loadTransformed(
+  "next/dist/client/components/router-reducer/reducers/server-action-reducer",
+  transformAction,
+) as typeof import("next/dist/client/components/router-reducer/reducers/server-action-reducer");
+const initialState: Partial<AppRouterState> = {
   canonicalUrl: "/library",
-} as AppRouterState);
+  debugInfo: null,
+  tree: ["", {}],
+};
+const queue = createMutableActionQueue(initialState as AppRouterState);
 const publish = vi.fn<(state: ReducerState) => void>();
 
 function enqueue(id: string, args: unknown[] = []) {
@@ -74,10 +99,16 @@ function setupTransport() {
   queue.action = async (state, action) => {
     if (action.type === "navigate") {
       await navigation.promise;
-      return { ...state, canonicalUrl: action.url.pathname };
+      return {
+        ...state,
+        canonicalUrl: action.url.pathname + action.url.search,
+      };
     }
     if (action.type === "restore")
-      return { ...state, canonicalUrl: action.url.pathname };
+      return {
+        ...state,
+        canonicalUrl: action.url.pathname + action.url.search,
+      };
     if (action.type === "refresh") refreshed.push(state.canonicalUrl);
     if (action.type !== "server-action") return state;
     if (action.actionId === "formatStyle") {
@@ -214,5 +245,101 @@ it("publishes the library navigation while its replacement POST is still held", 
   } finally {
     response.resolve();
     await vi.advanceTimersByTimeAsync(0);
+  }
+});
+
+it.each(["poll", "query timeout"])(
+  "publishes navigation ahead of a %s POST",
+  async (scenario) => {
+    const { navigation, response, sent } = setupTransport();
+    const target = scenario === "poll" ? "/videos" : "/library?sort=new";
+    if (scenario === "query timeout") refreshStudio();
+    onRouterTransitionStart(target);
+    navigate(target);
+    try {
+      if (scenario === "poll") refreshStudio();
+      await vi.advanceTimersByTimeAsync(REFRESH_TIMEOUT_MS);
+      navigation.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sent.at(-1)).toBe(target);
+      let shown: string | undefined;
+      void Promise.resolve(publish.mock.lastCall?.[0]).then((state) => {
+        shown = state?.canonicalUrl;
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(shown).toBe(target);
+    } finally {
+      response.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+    }
+    expect(publish.mock.lastCall?.[0]).toBe(queue.state);
+  },
+);
+
+it("times the transformed reducer POST after it leaves the user action queue", async () => {
+  const format = Promise.withResolvers<void>();
+  const fetchPost = vi.fn(
+    (_url: string, init: RequestInit) =>
+      new Promise<Response>((_, reject) => {
+        init.signal?.addEventListener("abort", () =>
+          reject(new Error("aborted")),
+        );
+      }),
+  );
+  vi.stubGlobal("fetch", fetchPost);
+  queue.action = async (state, action) => {
+    if (action.type !== "server-action") return state;
+    if (action.actionId !== "formatStyle")
+      return serverActionReducer(state, action);
+    await format.promise;
+    action.resolve(undefined);
+    return state;
+  };
+  try {
+    void enqueue("formatStyle");
+    refreshStudio();
+    await vi.advanceTimersByTimeAsync(REFRESH_TIMEOUT_MS + 1);
+    expect(fetchPost).not.toHaveBeenCalled();
+    format.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetchPost).toHaveBeenCalledTimes(1);
+    expect(fetchPost.mock.calls[0]?.[1].method).toBe("POST");
+    expect(fetchPost.mock.calls[0]?.[1].body).toBe("[]");
+    await vi.advanceTimersByTimeAsync(REFRESH_TIMEOUT_MS * 2);
+    expect(fetchPost).toHaveBeenCalledTimes(2);
+    expect(queue.pending).toBeNull();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("Next router.push invokes studio cancellation before dispatching navigation", async () => {
+  const { initializeRouterTransitionModules } = requireNext(
+    "next/dist/client/components/router-transition",
+  ) as typeof import("next/dist/client/components/router-transition");
+  const { publicAppRouterInstance } = requireNext(
+    "next/dist/client/components/app-router-instance",
+  ) as typeof import("next/dist/client/components/app-router-instance");
+  const { useActionQueue } = requireNext(
+    "next/dist/client/components/use-action-queue",
+  ) as typeof import("next/dist/client/components/use-action-queue");
+  initializeRouterTransitionModules([{ onRouterTransitionStart }]);
+  const { navigation, response } = setupTransport();
+  const view = renderHook(() => useActionQueue(queue));
+  try {
+    refreshStudio();
+    const signal = request.mock.calls[0]?.[0];
+    await act(async () => {
+      publicAppRouterInstance.push("/videos");
+      expect(signal?.reason).toBe("client-navigation");
+      expect(queue.pending?.payload.type).toBe("navigate");
+      navigation.resolve();
+      response.resolve();
+    });
+  } finally {
+    view.unmount();
+    initializeRouterTransitionModules([]);
+    navigation.resolve();
+    response.resolve();
   }
 });

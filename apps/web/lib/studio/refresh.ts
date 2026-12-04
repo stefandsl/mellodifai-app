@@ -65,7 +65,11 @@ function runRefresh(canRetry = true) {
       }
     },
   });
-  const onPageHide = () => abandon("pagehide");
+  const onPageHide = (event: PageTransitionEvent) => {
+    abandon("pagehide");
+    if (event.persisted)
+      window.addEventListener("pageshow", refreshStudio, { once: true });
+  };
   const onPopState = () => {
     if (
       flight.pathname !== null &&

@@ -184,3 +184,6 @@
 5. Read the failed Video Studio render message in the dialog and check its hover title independently.
 6. Render persisted uncertain Kie messages in both interface languages for bundled, hosted and custom engines. Verify the dashboard instruction precedes retry.
 7. For navigation timeouts, retain the committed route pattern, document readiness and recent HTTP methods and statuses. Exercise each exported field with hostile input.
+8. Hold a background POST queued during navigation and read the published router state for both a poll and a timeout retry during a query change.
+9. Restore a cached document after abandoning active and queued refreshes. Count recovery requests without another caller.
+10. Read diagnostic locations only in the bounded test metadata header and validate the spec name and coordinates before exporting them.

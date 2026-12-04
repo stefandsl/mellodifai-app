@@ -631,3 +631,36 @@ it("delivers the next job and queues its version refresh during a held request",
   }
   expect(mock.refresh).toHaveBeenCalledTimes(2);
 });
+
+it("preserves deletion when stale changed status props restart the watch", async () => {
+  db.tables.versions = [];
+  const view = timeline();
+  await advance(0);
+  expect(mock.refresh).toHaveBeenCalledOnce();
+  view.rerender(
+    <LocaleProvider value="en">
+      <LiveTimeline
+        versionId="v1"
+        status="song_queued"
+        initialJobs={[queued]}
+        initialEvents={[]}
+      />
+    </LocaleProvider>,
+  );
+  await advance(0);
+  expect(mock.refresh).toHaveBeenCalledOnce();
+});
+
+it("keeps a superseded rejection from scheduling a retry for the delivered status", async () => {
+  const held = Promise.withResolvers<void>();
+  mock.refresh.mockReturnValueOnce(held.promise);
+  timeline();
+  await advance(0);
+  Object.assign(db.tables.versions?.[0] as object, { status: "song_queued" });
+  await advance(2000);
+  Object.assign(db.tables.versions?.[0] as object, { status: "lyrics_review" });
+  await advance(2000);
+  await act(async () => held.reject(new Error("superseded")));
+  await advance(60_000);
+  expect(mock.refresh).toHaveBeenCalledTimes(2);
+});

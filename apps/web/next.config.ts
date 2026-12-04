@@ -128,6 +128,18 @@ const nextConfig: NextConfig = {
       "./viz-params.js": "../../packages/shared/src/visualizer/viz-params.ts",
     },
     rules: {
+      "**/components/app-router-instance.js": {
+        condition: "browser",
+        loaders: [
+          fileURLToPath(
+            new URL(
+              "./scripts/background-publication-loader.cjs",
+              import.meta.url,
+            ),
+          ),
+        ],
+        as: "*.js",
+      },
       "**/router-reducer/reducers/server-action-reducer.js": {
         condition: "browser",
         loaders: [
