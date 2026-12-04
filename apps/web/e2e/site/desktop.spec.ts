@@ -127,6 +127,67 @@ async function open(page: Page) {
   );
 }
 
+// Keep only public element categories and rounded geometry in failure output.
+async function observeLayoutShifts(page: Page) {
+  await page.addInitScript(() => {
+    const report = { score: 0, sources: [] as string[] };
+    Object.assign(window, { desktopLayoutReport: report });
+    if (
+      !window.PerformanceObserver?.supportedEntryTypes.includes("layout-shift")
+    )
+      return;
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries() as Array<
+        PerformanceEntry & {
+          hadRecentInput: boolean;
+          value: number;
+          sources: Array<{
+            node?: Node;
+            previousRect: DOMRectReadOnly;
+            currentRect: DOMRectReadOnly;
+          }>;
+        }
+      >) {
+        if (entry.hadRecentInput) continue;
+        report.score += entry.value;
+        for (const source of entry.sources ?? []) {
+          if (report.sources.length >= 25) break;
+          const element =
+            source.node instanceof Element
+              ? source.node
+              : source.node?.parentElement;
+          const part =
+            [
+              "#desktop-hero-title",
+              ".site-lede",
+              ".site-desk-hero__actions",
+              ".site-desk-hero__notes",
+              ".site-desk-hero__note-slot",
+              ".site-desk-hero__frame",
+              ".site-header",
+              ".site-desk-hero",
+            ].find((selector) => element?.closest(selector)) ?? "other";
+          report.sources.push(
+            `${part} ${Math.round(source.previousRect.y)} to ${Math.round(source.currentRect.y)}`,
+          );
+        }
+      }
+    }).observe({ type: "layout-shift", buffered: true });
+  });
+}
+
+async function expectStableLayout(page: Page) {
+  const report = await page.evaluate(
+    () =>
+      (
+        window as unknown as {
+          desktopLayoutReport: { score: number; sources: string[] };
+        }
+      ).desktopLayoutReport,
+  );
+  expect(report.score, report.sources.join(", ")).toBeLessThan(0.05);
+}
+
 async function noSideways(page: Page) {
   const out = await page.evaluate(() => {
     const main = document.querySelector("main") as HTMLElement;
@@ -271,6 +332,41 @@ for (const platform of DESKTOP_PLATFORMS) {
   });
 }
 
+test("the English phone hero keeps its width while the headline arrives", async ({
+  page,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.context().addCookies([
+    {
+      name: "mellodifai_lang",
+      value: "en",
+      url: baseURL ?? "http://127.0.0.1",
+    },
+  ]);
+  await page.goto("/desktop");
+  const widths = await page.locator("#desktop-hero-title").evaluate((title) => {
+    const copy = title.parentElement;
+    const text = title.firstChild;
+    if (!copy || !(text instanceof Text))
+      throw new Error("Missing hero headline");
+    const geometry = () =>
+      [copy, title].map((element) => {
+        const { x, width } = element.getBoundingClientRect();
+        return { x, width };
+      });
+    const full = geometry();
+    // Model a parser paused after the first word, before the rest of the
+    // headline, lede or buttons can contribute to the flex item's width.
+    const remainder = document.createRange();
+    remainder.setStart(text, text.data.indexOf(" "));
+    remainder.setEnd(copy, copy.childNodes.length);
+    remainder.extractContents();
+    return { full, partial: geometry() };
+  });
+  expect(widths.partial).toEqual(widths.full);
+});
+
 for (const lang of ["en", "it"] as const) {
   for (const platform of ["macos", "linux"] as const) {
     test(`at 390 (${lang}, ${platform}): swapped CTA labels never clip and hero height and CLS stay stable`, async ({
@@ -321,28 +417,7 @@ for (const lang of ["en", "it"] as const) {
         .context()
         .addCookies([{ name: "mellodifai_lang", value: lang, url: origin }]);
       await fakeClientPlatform(page, platform);
-      await page.addInitScript(() => {
-        const w = window as unknown as { __clsTotal?: number };
-        w.__clsTotal = 0;
-        try {
-          if (
-            typeof PerformanceObserver !== "undefined" &&
-            PerformanceObserver.supportedEntryTypes?.includes("layout-shift")
-          ) {
-            new PerformanceObserver((list) => {
-              for (const entry of list.getEntries() as Array<
-                PerformanceEntry & { hadRecentInput?: boolean; value?: number }
-              >) {
-                if (!entry.hadRecentInput && typeof entry.value === "number") {
-                  w.__clsTotal = (w.__clsTotal ?? 0) + entry.value;
-                }
-              }
-            }).observe({ type: "layout-shift", buffered: true });
-          }
-        } catch {
-          // Non-Chromium engines may not expose layout-shift entries.
-        }
-      });
+      await observeLayoutShifts(page);
 
       await open(page);
       // Wait for deferred fonts stylesheet too so font metrics match the SSR <noscript> baseline.
@@ -393,10 +468,8 @@ for (const lang of ["en", "it"] as const) {
           });
         }
         const hero = document.querySelector(".site-desk-hero");
-        const w = window as unknown as { __clsTotal?: number };
         return {
           labels: out,
-          cls: w.__clsTotal ?? 0,
           heroHeightAfter: hero
             ? Math.round(hero.getBoundingClientRect().height)
             : 0,
@@ -413,7 +486,7 @@ for (const lang of ["en", "it"] as const) {
           `${lang}/${platform} label "${l.text}" clipped (${l.scrollWidth} > ${l.clientWidth})`,
         ).toBeLessThanOrEqual(l.clientWidth);
       }
-      expect(labelCheck.cls).toBeLessThan(0.05);
+      await expectStableLayout(page);
       expect(
         Math.abs(labelCheck.heroHeightAfter - ssrHeroHeight),
         `hero height shifted from ${ssrHeroHeight} to ${labelCheck.heroHeightAfter}`,
@@ -449,28 +522,7 @@ for (const lang of ["it", "en"] as const) {
         await fontGate;
         await route.continue();
       });
-      await page.addInitScript(() => {
-        const w = window as unknown as { __clsFontDelay?: number };
-        w.__clsFontDelay = 0;
-        try {
-          if (
-            typeof PerformanceObserver !== "undefined" &&
-            PerformanceObserver.supportedEntryTypes?.includes("layout-shift")
-          ) {
-            new PerformanceObserver((list) => {
-              for (const entry of list.getEntries() as Array<
-                PerformanceEntry & { hadRecentInput?: boolean; value?: number }
-              >) {
-                if (!entry.hadRecentInput && typeof entry.value === "number") {
-                  w.__clsFontDelay = (w.__clsFontDelay ?? 0) + entry.value;
-                }
-              }
-            }).observe({ type: "layout-shift", buffered: true });
-          }
-        } catch {
-          // Non-Chromium engines may not expose layout-shift entries.
-        }
-      });
+      await observeLayoutShifts(page);
 
       await page.goto(`${origin}/desktop`, { waitUntil: "domcontentloaded" });
       await page.waitForSelector("#desktop-hero-title");
@@ -574,14 +626,7 @@ for (const lang of ["it", "en"] as const) {
         ).toBe(1);
       }
 
-      if (browserName === "chromium") {
-        const cls = await page.evaluate(
-          () =>
-            (window as unknown as { __clsFontDelay?: number }).__clsFontDelay ??
-            0,
-        );
-        expect(cls, `${lang} @ ${width}px delayed-font CLS`).toBeLessThan(0.05);
-      }
+      if (browserName === "chromium") await expectStableLayout(page);
       await page.unrouteAll({ behavior: "ignoreErrors" });
       await context.close();
     }

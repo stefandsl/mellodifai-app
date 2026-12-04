@@ -1,6 +1,7 @@
 import type { ChildProcess } from "node:child_process";
 import { mkdir } from "node:fs/promises";
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { testWithBrowserFacts as test } from "./browser-facts";
 import {
   E2E_ADMIN_EMAIL,
   screenshotDir,

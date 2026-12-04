@@ -1,5 +1,5 @@
 import {
-  desktopFeatureReason,
+  desktopRequirements,
   keepsStatusOnFailure,
   resolveSongVideo,
   type Stage,
@@ -370,8 +370,14 @@ export class WorkerLoop {
             },
           };
         }
-        if (desktopFeatureReason(job.stage, "it"))
+        if (Object.hasOwn(desktopRequirements, job.stage)) {
+          console.warn(
+            "Desktop stage unavailable:",
+            job.stage,
+            desktopRequirements[job.stage],
+          );
           throw new Error("desktop_feature:" + job.stage);
+        }
       }
       const handler = (
         useFakes(job) ? this.options.fakeStages : this.options.stages

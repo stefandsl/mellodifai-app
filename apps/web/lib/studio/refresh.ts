@@ -13,6 +13,9 @@ type InFlight = {
 // queue so bursts cannot build a backlog that starves user actions.
 let current: InFlight | null = null;
 let pending = false;
+// Only listeners that need delivery confirmation register here. Capture them
+// when their (possibly coalesced) request actually reaches the queue.
+let waiting: Array<(delivered: boolean) => void> = [];
 
 function currentLocationPathname(): string | null {
   return typeof window !== "undefined" ? window.location.pathname : null;
@@ -29,10 +32,20 @@ function release(flight: InFlight, runPending: boolean, retry = false) {
 
 function runRefresh(canRetry = true) {
   pending = false;
+  const listeners = waiting;
+  waiting = [];
+  const confirm = (delivered: boolean) => {
+    for (const resolve of listeners) resolve(delivered);
+  };
   const controller = new AbortController();
   const startPath = currentLocationPathname();
   const abandon = (reason: "pagehide" | "client-navigation") => {
     if (reason === "client-navigation") pending = true;
+    confirm(false);
+    if (reason === "pagehide") {
+      for (const resolve of waiting) resolve(false);
+      waiting = [];
+    }
     controller.abort(reason);
     release(flight, reason !== "pagehide");
   };
@@ -80,14 +93,22 @@ function runRefresh(canRetry = true) {
   current = flight;
   // Still run a queued refresh once if the in-flight request fails, times out,
   // or is abandoned by a client navigation; only pagehide drops a queued follow-up.
-  const settle = () =>
-    release(flight, true, canRetry && signal.reason === "timeout");
+  const settle = (delivered: boolean) => {
+    if (current !== flight) return;
+    const retry = canRetry && signal.reason === "timeout";
+    if (retry) waiting.push(...listeners);
+    else confirm(delivered && !signal.aborted);
+    release(flight, true, retry);
+  };
   try {
     // The client reducer consumes the signal before encoding the zero-argument action.
     const request: (signal: AbortSignal) => Promise<void> = refreshStudioData;
-    void request(signal).then(settle, settle);
+    void request(signal).then(
+      () => settle(true),
+      () => settle(false),
+    );
   } catch {
-    settle();
+    settle(false);
   }
 }
 
@@ -118,4 +139,11 @@ export function refreshStudio() {
     return;
   }
   runRefresh();
+}
+
+export function refreshStudioConfirmed(): Promise<boolean> {
+  return new Promise((resolve) => {
+    waiting.push(resolve);
+    refreshStudio();
+  });
 }

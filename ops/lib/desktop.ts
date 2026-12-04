@@ -598,7 +598,10 @@ export type WorkArea = {
   top: number;
 };
 
-function savedAppBounds(profile: string, url: string): WorkArea | undefined {
+function savedAppBounds(
+  profile: string,
+  url: string,
+): (WorkArea & { maximized: boolean }) | undefined {
   const page = new URL(url);
   if (page.protocol !== "file:") return undefined;
   try {
@@ -616,7 +619,13 @@ function savedAppBounds(profile: string, url: string): WorkArea | undefined {
       right > left &&
       bottom > top
     )
-      return { left, top, width: right - left, height: bottom - top };
+      return {
+        left,
+        top,
+        width: right - left,
+        height: bottom - top,
+        maximized: entry.maximized === true,
+      };
   } catch {
     // A new or unreadable profile uses the default size.
   }
@@ -629,8 +638,10 @@ function launchBounds(
   areas: readonly WorkArea[],
 ) {
   const primary = areas[0];
-  if (!primary) return [];
   const saved = savedAppBounds(profile, url);
+  // Edge forces a normal window when either geometry switch accompanies this flag.
+  if (saved?.maximized) return ["--start-maximized"];
+  if (!primary) return [];
   // Pick the display containing the largest part of the window, or the primary
   // display when its old monitor has been disconnected.
   let area = primary;

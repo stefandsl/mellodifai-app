@@ -162,6 +162,7 @@ it("only disables the feature using a quarantined tool, in the chosen language",
         balance: null,
         engines: {},
         renderedAt: 0,
+        isDesktop: true,
         missingMedia: ["chrome-headless-shell"],
       }}
     >
@@ -170,7 +171,7 @@ it("only disables the feature using a quarantined tool, in the chosen language",
   );
   expect(
     screen.getByText(
-      /^\[null,"Strumenti multimediali mancanti: chrome-headless-shell.*",null\]$/u,
+      /^\[null,"Mancano alcuni componenti multimediali.*",null\]$/u,
     ),
   ).toBeInTheDocument();
 });

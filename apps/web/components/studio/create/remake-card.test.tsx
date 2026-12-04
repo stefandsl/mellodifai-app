@@ -328,8 +328,8 @@ it("keeps analysis disabled for a valid link without an OpenRouter key", async (
 });
 
 it.each([
-  [true, [], "LaBSE"],
-  [false, ["yt-dlp"], "yt-dlp"],
+  [true, [], "Questa funzione non è disponibile"],
+  [false, ["yt-dlp"], "Strumenti multimediali mancanti: yt-dlp"],
 ] as const)(
   "blocks remake click and Enter for missing capability %s %j",
   async (desktop, tools, reason) => {

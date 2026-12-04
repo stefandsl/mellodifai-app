@@ -187,6 +187,18 @@ function initAgentsMenu(): void {
     if (e.pointerType !== "touch") scheduleClose();
   });
 
+  const boot = window as Window & { __siteEarlyAgents?: EventListener };
+  if (boot.__siteEarlyAgents) {
+    document.removeEventListener("click", boot.__siteEarlyAgents);
+    delete boot.__siteEarlyAgents;
+  }
+  if (trigger.dataset.early) {
+    open(
+      trigger.dataset.early === "keyboard" &&
+        document.activeElement === trigger,
+    );
+    delete trigger.dataset.early;
+  }
   trigger.addEventListener("click", () => {
     if (isOpen) close(false);
     else open(false);

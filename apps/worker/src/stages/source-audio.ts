@@ -6,6 +6,7 @@ import {
   KIE_AUDIO_WEIGHT,
   KIE_CREDITS,
   KIE_SOURCE_MAX_SECONDS,
+  KIE_SUBMISSION_UNKNOWN,
   type LyricPack,
 } from "@mellodifai/shared";
 import type { StageContext } from "../loop.js";
@@ -19,7 +20,7 @@ export const SOURCE_TEXT = {
   tooLong: "kie accetta audio di partenza fino a 8 minuti.",
   notCharged:
     "kie submission was not charged; correct the issue and generate again",
-  unknown: "kie submission state unknown, check the kie dashboard",
+  unknown: KIE_SUBMISSION_UNKNOWN,
 };
 
 // The audio a song starts from (song_settings.source), or null for a plain song.

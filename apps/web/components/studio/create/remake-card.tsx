@@ -48,7 +48,11 @@ import { type RemakeView, useRemake } from "@/lib/studio/use-remake";
 import { useCreateForm } from "@/store/create-form";
 import { useVideoStudio } from "@/store/video-studio";
 import { PanelCard, Tip } from "../ui";
-import { useMissingMedia, useWorkerState } from "../worker-state";
+import {
+  useDesktopFeatureReason,
+  useMissingMedia,
+  useWorkerState,
+} from "../worker-state";
 import { payloadFor } from "./create-panel";
 import { languageName } from "./language-picker";
 import { useEngineChoice } from "./use-engine";
@@ -97,7 +101,7 @@ function StartForm({ onStarted }: { onStarted: () => Promise<void> }) {
   const worker = useWorkerState();
   const mediaReason = useMissingMedia("remake", lang);
   const missingKey = worker.providerKeys?.openrouter === false;
-  const missingAnalysis = worker.isDesktop && !worker.customEngineFolder;
+  const missingAnalysis = useDesktopFeatureReason("remake_analyse", lang);
   const urlId = useId();
   const langId = useId();
   const countryId = useId();
@@ -128,13 +132,7 @@ function StartForm({ onStarted }: { onStarted: () => Promise<void> }) {
           ? lang === "it"
             ? "Serve una chiave OpenRouter per analizzare il brano."
             : "Song analysis requires an OpenRouter key."
-          : mediaReason
-            ? mediaReason
-            : missingAnalysis
-              ? lang === "it"
-                ? "Analisi non disponibile: mancano Python, Demucs, librosa e LaBSE."
-                : "Analysis unavailable: Python, Demucs, librosa and LaBSE are missing."
-              : st(lang, "remake.hint")}
+          : (mediaReason ?? missingAnalysis ?? st(lang, "remake.hint"))}
       </p>
       <div
         className={cn(
@@ -218,7 +216,7 @@ function StartForm({ onStarted }: { onStarted: () => Promise<void> }) {
             pending ||
             missingKey ||
             Boolean(mediaReason) ||
-            missingAnalysis ||
+            Boolean(missingAnalysis) ||
             !url.trim()
           }
           className={cn(

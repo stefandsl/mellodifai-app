@@ -12,8 +12,8 @@ import {
   type TimelineSnapshot,
   timelineWatch,
 } from "@/lib/live/cursors";
-import { watch } from "@/lib/live/poller";
-import { refreshStudio } from "@/lib/studio/refresh";
+import { FAST_MS, watch } from "@/lib/live/poller";
+import { refreshStudioConfirmed } from "@/lib/studio/refresh";
 import { createClient } from "@/lib/supabase/browser";
 import { jobStatusLine, timelineRows } from "@/lib/timeline";
 import { ErrorDetails } from "./error-details";
@@ -21,6 +21,7 @@ import { useLocale } from "./locale-provider";
 
 // Events kept per job, so a busy job cannot discard another job's last status line.
 const KEEP = 200;
+const RETRY_DELAY_MS = 2 * FAST_MS;
 
 export type TimelineJob = {
   id: string;
@@ -51,32 +52,61 @@ export function LiveTimeline({
   const [jobs, setJobs] = useState(initialJobs);
   const [events, setEvents] = useState(initialEvents);
   const lang = useLocale();
-  const currentStatus = useRef(status);
-  const missingVersion = useRef<string | null>(null);
+  const lastRefresh = useRef<{
+    versionId: string;
+    status: VersionStatus | null;
+    retryAt: number | null;
+  }>({
+    versionId,
+    status,
+    retryAt: null,
+  });
   useEffect(() => {
     setJobs(initialJobs);
     setEvents(initialEvents);
-    currentStatus.current = status;
-  }, [initialJobs, initialEvents, status]);
+  }, [initialJobs, initialEvents]);
+  useEffect(() => {
+    // Stale server props for a deleted version can arrive after its final poll.
+    if (
+      lastRefresh.current.versionId !== versionId ||
+      lastRefresh.current.status !== null
+    )
+      lastRefresh.current = { versionId, status, retryAt: null };
+  }, [status, versionId]);
   const show = useEffectEvent((snapshot: TimelineSnapshot) => {
-    if (snapshot.status === null) {
-      if (missingVersion.current !== versionId) {
-        missingVersion.current = versionId;
-        refreshStudio();
-      }
+    if (snapshot.status !== null) setJobs(snapshot.jobs);
+    const previous = lastRefresh.current;
+    const retry = snapshot.status === previous.status;
+    if (
+      retry &&
+      (previous.retryAt === null ||
+        Date.now() < previous.retryAt ||
+        document.visibilityState === "hidden")
+    )
       return;
-    }
-    missingVersion.current = null;
-    setJobs(snapshot.jobs);
-    if (snapshot.status && snapshot.status !== currentStatus.current) {
-      currentStatus.current = snapshot.status;
-      refreshStudio();
-    }
+    const delivery: typeof previous = {
+      versionId,
+      status: snapshot.status,
+      retryAt: null,
+    };
+    lastRefresh.current = delivery;
+    // Keep delivering job changes and coalescing later status transitions
+    // while Next holds this request. A stale completion only updates its own record.
+    void refreshStudioConfirmed().then((delivered) => {
+      if (!delivered && !retry) delivery.retryAt = Date.now() + RETRY_DELAY_MS;
+    });
   });
-  // The version's status and jobs, read again on every tick and shown when they differ.
   // biome-ignore lint/correctness/useExhaustiveDependencies: new server data restarts the watch, so a value read before that data cannot stay on screen.
   useEffect(
-    () => watch(timelineWatch(createClient(), versionId), show),
+    () =>
+      watch(
+        {
+          ...timelineWatch(createClient(), versionId),
+          repeatMs: () =>
+            lastRefresh.current.retryAt !== null ? RETRY_DELAY_MS : undefined,
+        },
+        show,
+      ),
     [versionId, initialJobs],
   );
   const ids = jobs

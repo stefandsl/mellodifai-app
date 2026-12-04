@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { toast } from "sonner";
 import { requestVisualizer } from "@/app/actions/visualizer";
 import { useLocale } from "@/components/locale-provider";
-import { formatJobError } from "@/lib/job-error";
+import { useJobError } from "@/components/use-job-error";
 import { mediaUrl } from "@/lib/media";
 import { downloadName } from "@/lib/studio/clips";
 import { st, stf } from "@/lib/studio/i18n";
@@ -50,6 +50,7 @@ export async function startRender(
 // footer, then a toast with "Scarica" when the video is ready or with the reason and "Riprova"
 // when it failed. The studio does not have to stay open.
 export function VisualizerWatcher() {
+  const jobError = useJobError();
   const lang = useLocale();
   const count = useVideoStudio((s) => s.watched.length);
   useEffect(() => {
@@ -160,9 +161,7 @@ export function VisualizerWatcher() {
             toast.error(stf(lang, "vs.failed", { title: item.title }), {
               id: `visualizer-${item.jobId}`,
               duration: 20000,
-              description: row.error
-                ? formatJobError(row.error, lang)
-                : undefined,
+              description: row.error ? jobError(row.error) : undefined,
               action: {
                 label: st(lang, "vs.retry"),
                 onClick: () => {
@@ -190,6 +189,6 @@ export function VisualizerWatcher() {
       alive = false;
       clearInterval(timer);
     };
-  }, [count, lang]);
+  }, [count, lang, jobError]);
   return null;
 }

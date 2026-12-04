@@ -3,6 +3,7 @@ import { join } from "node:path";
 import {
   ACE_REWRITE_DENOISE,
   KIE_CREDITS,
+  KIE_SUBMISSION_UNKNOWN,
   LyricPackSchema,
   parseLyricTiming,
   REWRITE_CROSSFADE,
@@ -53,8 +54,7 @@ export const REWRITE_TEXT = {
     `Il saldo kie è di ${credits} crediti: ne servono ${KIE_CREDITS.replace}. Nessun credito è stato usato.`,
   kieRefused:
     "kie ha rifiutato la richiesta: nessun credito è stato usato. Guarda il log del lavoro.",
-  kieUnknown:
-    "Non so se kie ha ricevuto la richiesta: controlla la dashboard di kie prima di riprovare.",
+  kieUnknown: KIE_SUBMISSION_UNKNOWN,
   kieFailed: "kie non è riuscito a rifare la parte. Riprova più tardi.",
   kieEmpty: "kie non ha restituito nessuna alternativa.",
   noInput: "Questo worker non sa dove ComfyUI legge l'audio.",

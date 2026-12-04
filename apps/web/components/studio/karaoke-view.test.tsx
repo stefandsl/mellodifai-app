@@ -615,7 +615,9 @@ it("explains desktop alignment before allowing a karaoke request", () => {
       <KaraokeView />
     </WorkerStateProvider>,
   );
-  expect(screen.getByRole("status")).toHaveTextContent("Whisper");
+  expect(screen.getByRole("status")).toHaveTextContent(
+    "Questa funzione non è disponibile",
+  );
   expect(
     screen.queryByRole("button", { name: "Sincronizza testo" }),
   ).toBeNull();

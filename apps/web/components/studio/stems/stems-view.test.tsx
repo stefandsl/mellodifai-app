@@ -369,3 +369,17 @@ it.each(["it", "en"] as const)(
     ).toBeNull();
   },
 );
+
+it.each(["it", "en"] as const)(
+  "shows the stems description without internal tool names in %s",
+  (lang) => {
+    render(
+      <LocaleProvider value={lang}>
+        <StemsView page={page()} />
+      </LocaleProvider>,
+    );
+    expect(
+      screen.getByText(lang === "it" ? /Voce, batteria/ : /Vocals, drums/),
+    ).not.toHaveTextContent(/demucs/i);
+  },
+);

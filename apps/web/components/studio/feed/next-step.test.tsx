@@ -399,7 +399,7 @@ it("keeps the audio choice available on a bundled desktop without the lyric engi
   );
   const dialog = within(screen.getByRole("dialog"));
   expect(dialog.getByRole("button", { name: "Crea il video" })).toBeDisabled();
-  expect(dialog.getByText(/workspace_pipeline\.sh/u)).toBeVisible();
+  expect(dialog.getByText(/Questa funzione non è disponibile/u)).toBeVisible();
   expect(
     dialog.getByRole("button", { name: "Tieni solo l'audio" }),
   ).toBeEnabled();

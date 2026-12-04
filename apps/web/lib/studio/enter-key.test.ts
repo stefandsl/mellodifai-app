@@ -100,13 +100,13 @@ function isPropertyIdentifier(node: ts.Identifier, parent: ts.Node) {
 function rawEnterLines(path: string, source: string): number[] {
   // A backslash can encode any character in a literal or identifier. Filter
   // on the field name alone for numeric checks so every spelling of 13 survives.
-  if (!/Enter|keyCode|which|charCode|\\/u.test(source)) return [];
+  if (!/Enter|keyCode|which|charCode|\\/iu.test(source)) return [];
   const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true);
   const lines = new Set<number>();
   function visit(node: ts.Node) {
     if (
       ((ts.isStringLiteralLike(node) || ts.isIdentifier(node)) &&
-        (node.text === "Enter" || node.text === "NumpadEnter") &&
+        /^(?:numpad)?enter$/iu.test(node.text) &&
         (!ts.isIdentifier(node) || isPropertyIdentifier(node, node.parent))) ||
       (ts.isBinaryExpression(node) &&
         comparisons.has(node.operatorToken.kind) &&
@@ -127,6 +127,9 @@ function rawEnterLines(path: string, source: string): number[] {
 }
 
 it.each([
+  'e.key.toLowerCase() === "enter"',
+  "<Menu Enter />",
+  "const {Enter} = keys",
   'e.key === "Enter"',
   '"Enter" == event.key',
   'code !== "Enter"',
@@ -141,6 +144,7 @@ it.each([
   "const action = {Enter: fn}",
   "KEYS.Enter",
   "class Keys { Enter() {} }",
+  "class Keys { Enter = 1 }",
   "interface Keys { NumpadEnter: string }",
   "enum Keys { Enter }",
   "type Key = Keys.Enter",
@@ -164,10 +168,16 @@ it.each([
   "switch (e.which) { case 13: break; }",
   "event.\\u006beyCode === 0xd",
 ])("detects raw Enter handling in %s", (source) => {
-  expect(rawEnterLines("handler.ts", source)).toEqual([1]);
+  expect(
+    rawEnterLines(
+      source.startsWith("<Menu") ? "handler.tsx" : "handler.ts",
+      source,
+    ),
+  ).toEqual([1]);
 });
 
 it.each([
+  'e.keyCode === "13"',
   '// "Enter"',
   'const text = "Press Enter"',
   "const Enter = 1; log(Enter)",
@@ -187,6 +197,15 @@ it.each([
 });
 
 it.each([
+  ["node_modules", true],
+  [".next", true],
+  ["out", true],
+  ["coverage", true],
+  ["playwright-report", true],
+  ["test-results", true],
+  ["__tests__", true],
+  ["tests", true],
+  ["dist", true],
   ["test", true],
   ["e2e", true],
   ["build", true],

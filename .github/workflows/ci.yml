@@ -59,6 +59,7 @@ jobs:
       - name: Install Playwright Chromium for visualizer frame-match
         run: pnpm --filter @mellodifai/web exec playwright install chromium
       - run: pnpm test
+      - run: python .github/scripts/test-playwright-diagnostics.py
       - name: Keep mismatched visualizer frames
         if: failure()
         uses: actions/upload-artifact@v4
@@ -217,6 +218,22 @@ jobs:
       - name: Public site checks on ${{ matrix.browser }}
         run: |
           & ./.github/scripts/measure-e2e.ps1 { pnpm --filter @mellodifai/web exec playwright test -c playwright.site.config.ts --project=${{ matrix.browser }} }
+      - name: Prepare credential-free Playwright failure diagnostics
+        id: diagnostics
+        if: failure()
+        run: |
+          $output = Join-Path $env:RUNNER_TEMP 'playwright-diagnostics'
+          python .github/scripts/playwright-diagnostics.py "$env:RUNNER_TEMP/test-results" "$output"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "path=$output" >> $env:GITHUB_OUTPUT
+      - name: Upload Playwright failure diagnostics
+        if: failure() && steps.diagnostics.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-failure-${{ matrix.browser }}
+          path: ${{ steps.diagnostics.outputs.path }}
+          retention-days: 3
+          if-no-files-found: ignore
       # Postgres logs no statements and the supervisor redacts its own lines; the
       # other service logs can hold tokens and are never printed.
       - name: Show native lab startup logs

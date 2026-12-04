@@ -226,3 +226,31 @@ it("refuses to start below the data volume reserve and warns once while running"
     /^warning: the data volume of E:\/data has 0 MB free/,
   );
 });
+
+it("stops a live service using its recorded host identity", async () => {
+  const dir = fixture();
+  const terminate = vi.spyOn(host, "terminateTree");
+  const child = await childService(
+    {
+      id: "storage",
+      command: process.execPath,
+      args: ["-e", "setInterval(() => {}, 1000)"],
+      cwd: dir,
+      env: {},
+      dependsOn: [],
+      ready: "http://localhost/",
+    },
+    join(dir, "stop.log"),
+  ).start();
+  try {
+    const identity = (await host.processIdentities([child.pid])).get(child.pid);
+    expect(identity?.startedAt).toBeTruthy();
+    await child.stop();
+    expect(terminate).toHaveBeenCalledWith(identity);
+    expect(host.pidAlive(child.pid)).toBe(false);
+  } finally {
+    terminate.mockRestore();
+    if (host.pidAlive(child.pid)) process.kill(child.pid, "SIGKILL");
+    await child.exited;
+  }
+});

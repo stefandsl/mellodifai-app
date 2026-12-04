@@ -15,11 +15,8 @@ export const desktopRequirements: Record<string, string> = {
 };
 
 export function desktopFeatureReason(stage: string, lang: "en" | "it") {
-  const tools = desktopRequirements[stage];
-  if (!tools) return null;
+  if (!Object.hasOwn(desktopRequirements, stage)) return null;
   return lang === "it"
-    ? "Questa funzione richiede componenti non inclusi nell’app: " + tools + "."
-    : "This feature requires components outside the bundled app: " +
-        tools +
-        ".";
+    ? "Questa funzione non è disponibile con il motore incluso nell’app."
+    : "This feature is unavailable with the bundled song engine.";
 }

@@ -1,4 +1,7 @@
-import { desktopFeatureReason } from "@mellodifai/shared";
+import {
+  desktopFeatureReason,
+  KIE_SUBMISSION_UNKNOWN,
+} from "@mellodifai/shared";
 
 // Maps raw worker errors to plain localized messages and strips any filesystem paths
 // so users never see ENOENT dumps or local directory paths on screen.
@@ -22,6 +25,7 @@ export function stripFilePaths(text: string): string {
 }
 
 export type FormatJobErrorOptions = {
+  isDesktop?: boolean;
   customEngineFolder?: boolean;
 };
 
@@ -34,6 +38,20 @@ export function formatJobError(
   if (!text) return "";
   const feature = /^desktop_feature:(\w+)$/u.exec(text)?.[1];
   if (feature) return desktopFeatureReason(feature, lang) ?? "";
+  const bundled = options?.isDesktop && !options.customEngineFolder;
+  if (
+    text === KIE_SUBMISSION_UNKNOWN ||
+    /kie submission state unknown|Non so se kie ha ricevuto la richiesta|outcome unknown, .*until checked on the kie dashboard/iu.test(
+      text,
+    )
+  )
+    return lang === "it"
+      ? "Esito dell’invio incerto. Controlla la dashboard di kie prima di riprovare."
+      : "Submission outcome unknown. Check the kie dashboard before trying again.";
+  if (bundled && /outcome unknown/iu.test(text))
+    return lang === "it"
+      ? "Esito dell’invio incerto. Verifica sul sito del servizio prima di riprovare."
+      : "Submission outcome unknown. Check the service before trying again.";
   const tool =
     /missing_media_tool:([a-z0-9-]+(?:, [a-z0-9-]+)*)/iu.exec(text)?.[1] ??
     /spawn .*?(ffprobe|ffmpeg|yt-dlp|python)(?:\.exe)? ENOENT/iu.exec(
@@ -42,7 +60,7 @@ export function formatJobError(
     (/manca il Chrome per i video/iu.test(text)
       ? "chrome-headless-shell"
       : undefined);
-  if (tool)
+  if (tool && !bundled)
     return lang === "it"
       ? `Strumenti multimediali mancanti: ${tool}. Ferma e riapri MellodifAI per ripetere la preparazione dei componenti.`
       : `Missing media tools: ${tool}. Stop and reopen MellodifAI to retry component preparation.`;
@@ -50,6 +68,10 @@ export function formatJobError(
     /Missing required (component|Python environment): ([\w./, -]+)/iu.exec(
       text,
     );
+  if (bundled && (tool || component))
+    return lang === "it"
+      ? "Mancano alcuni componenti multimediali. Ferma e riapri MellodifAI per ripetere la preparazione."
+      : "Some media components are missing. Stop and reopen MellodifAI to retry preparation.";
   if (component?.[2]) {
     const name = component[2].split("/").at(-1)?.trim();
     if (component[1] === "Python environment")
@@ -121,7 +143,13 @@ export function formatJobError(
     return lang === "it"
       ? "Troppe richieste a kie. Riprova più tardi."
       : "Too many requests to kie. Try again later.";
-  if (/node(?:\.exe)? exited \d/iu.test(text))
+  if (
+    /node(?:\.exe)? exited \d/iu.test(text) ||
+    (bundled &&
+      /\b(?:python|ffmpeg|ffprobe|yt-dlp|librosa|numpy|demucs|pytorch|remotion|comfyui|whisper|beat_this|LaBSE|Pillow|Bash|Chrome-headless-shell)\b|\b[\w.-]+\.(?:py|exe|js|mjs|sh|wav|mp[34]|json|txt|dll)\b/iu.test(
+        text,
+      ))
+  )
     return lang === "it"
       ? "Elaborazione interrotta. Consulta il registro del worker."
       : "The processing stopped. See the worker log for details.";

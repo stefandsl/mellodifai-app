@@ -34,6 +34,8 @@
 28. Remove display metrics at each launcher boundary and verify the resulting Edge arguments at the spawn call.
 29. Exercise the native display query and count display probes when the default browser handles sign-in.
 
+30. Verify Edge reports a maximized window on reopen and that normal windows still receive the saved, clamped geometry.
+
 ## General
 
 1. Route every custom Enter action, including modified shortcuts and menu activation, through the shared IME helper and include its handler in the call-site tests.
@@ -42,6 +44,8 @@
 4. Style the visible switch track and thumb from the first render. Check the first visible frame for a native checkbox.
 5. Declare newly supported input attributes on React's InputHTMLAttributes and verify that the typed JSX emits the intended DOM attribute.
 6. Remove the dependency, loader and bundler rule together when retiring a polyfill. Any retained source rewrite must fail a test when its expected input changes.
+
+7. Exercise case-normalized Enter comparisons and root-only scan exclusions.
 
 ## Studio
 
@@ -88,7 +92,8 @@
 3. Pin the yt-dlp archive with its notices and pass its Node and ffmpeg locations to the downloader.
 4. Audit each stage through its child processes, scripts, Python packages, models and assets. Explain unavailable desktop workflows in Italian and English before dispatch.
 5. Check dependencies again at paid submission. Remove a later tool in a test and count both reservations and provider calls.
-6. Name the missing tool in the localized job error, including for errors from older workers.
+6. Keep desktop dependency names in service logs and exercise the localized feature, repair and legacy job messages in both interface languages.
+   Check hosted error details and uncertain paid submissions when changing the shared formatter.
 7. Exercise both the rendering notification and the studio error panel with a subprocess failure containing a private path.
 8. Try a text file named like audio and verify the import dialog refuses it before creating a song.
 9. Exercise analysis and AI writing with a valid input and a missing OpenRouter key.
@@ -145,9 +150,37 @@
 54. Measure the menu button width on the narrowest real localized card.
 55. Submit a fetched Suno share link and check the recorded source, author and URL.
 
+56. Assert the server and worker logs include the stage and its dependencies when bundled dispatch is refused.
+57. Render the stems screen in both languages and read the subtitle for internal tool names.
+58. Render persisted and current uncertain paid submissions, balance refusals, short audio and low storage through the bundled error panel.
+59. Check a hosted failure in the rewrite panel, render control, videos tile and completion toast.
+60. Check missing component names and subprocess stderr with both hosted and custom engines.
+61. Activate the static agents button before the island loads and verify one open followed by one close.
+62. Reject the server action for a single observed version transition and count refresh requests on subsequent polls.
+
+63. Hold a timeline refresh through another version and job transition. Verify that the job is visible before releasing the request and that one follow-up is sent.
+
+64. Pause mobile hero markup after the first word and compare the copy and heading bounds with the complete response.
+
 ## Windows runner
 
 1. Exercise the effective Playwright server configurations for CI and verify each forwards stdout and stderr during startup, including the rollback site server.
 2. Run the isolated install with distinct runner-temp and restored-store paths and verify which store pnpm actually receives.
 3. Probe each Playwright server child with an unrelated parent variable and assert only selected scalar fields or exit codes.
 4. Exercise GUI launchers with a junction to the test runtime so removing the fixture never needs to unlink a mapped executable.
+5. Interrupt a config process and start concurrent runs alongside an unrelated cache directory. Verify only the interrupted run is swept.
+6. Stop a live service with its recorded host identity and verify tree termination and process exit.
+7. Exercise temp selection with system-volume candidates and a configured data root on another drive.
+
+8. Inspect the exported trace and failure context from an authenticated browser fixture for credential-bearing fields and verify action timing survives.
+9. Sweep a cache carrying a valid path and dead PID but a different host.
+
+## Round-trip regression checks
+
+1. Count refresh requests for a stable active, idle or deleted version through permanent rejection and recovery. Superseding status, hidden tabs and unmounts must stop stale retries.
+2. Hold the first refresh POST through its timeout. Confirm observers only after the recovery POST settles and count both requests.
+3. Accept highlighted source lines only inside the Test source section and within the named spec file.
+4. Exercise two pre-island menu activations and verify Enter and Space focus the first item only while the trigger retains focus.
+5. Read the failed Video Studio render message in the dialog and check its hover title independently.
+6. Render persisted uncertain Kie messages in both interface languages for bundled, hosted and custom engines. Verify the dashboard instruction precedes retry.
+7. For navigation timeouts, retain the committed route pattern, document readiness and recent HTTP methods and statuses. Exercise each exported field with hostile input.

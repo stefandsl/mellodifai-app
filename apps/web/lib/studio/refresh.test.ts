@@ -11,6 +11,7 @@ import {
   cancelStudioRefresh,
   REFRESH_TIMEOUT_MS,
   refreshStudio,
+  refreshStudioConfirmed,
 } from "./refresh";
 
 function deferred() {
@@ -228,3 +229,30 @@ it("keeps an in-flight refresh and pending follow-up on same-path popstate, and 
   third.resolve();
   await Promise.resolve();
 });
+
+it.each([true, false])(
+  "delivers the retry result (%s) to the original observer",
+  async (success) => {
+    vi.useFakeTimers();
+    const first = deferred();
+    const second = deferred();
+    mock.refreshStudioData
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise);
+    const observer = vi.fn();
+    void refreshStudioConfirmed().then(observer);
+    const signal = mock.refreshStudioData.mock.calls[0]?.[0] as AbortSignal & {
+      onStudioPostStart(url: string): void;
+    };
+    signal.onStudioPostStart("/library");
+    await vi.advanceTimersByTimeAsync(REFRESH_TIMEOUT_MS);
+    first.reject();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(observer).not.toHaveBeenCalled();
+    if (success) second.resolve();
+    else second.reject();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(observer).toHaveBeenCalledExactlyOnceWith(success);
+    expect(mock.refreshStudioData).toHaveBeenCalledTimes(2);
+  },
+);

@@ -133,7 +133,9 @@ it("rejects disguised text in the Create audio card before upload", async () => 
 it("blocks importing a valid recording when ffmpeg is missing", async () => {
   useImportDialog.getState().show();
   render(
-    <WorkerStateProvider value={{ ...NO_WORKER, missingMedia: ["ffmpeg"] }}>
+    <WorkerStateProvider
+      value={{ ...NO_WORKER, isDesktop: true, missingMedia: ["ffmpeg"] }}
+    >
       <ImportDialog />
     </WorkerStateProvider>,
   );
@@ -145,7 +147,7 @@ it("blocks importing a valid recording when ffmpeg is missing", async () => {
   fireEvent.change(input, { target: { files: [file] } });
   await screen.findByDisplayValue("valid");
   expect(
-    screen.getByText(/Strumenti multimediali mancanti: ffmpeg/u),
+    screen.getByText(/Mancano alcuni componenti multimediali/u),
   ).toBeVisible();
   expect(
     screen.getByRole("button", { name: "Importa la canzone" }),

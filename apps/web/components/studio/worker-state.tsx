@@ -183,7 +183,8 @@ export function useMissingMedia(
   feature: "audio" | "visualizer" | "remake",
   lang: "en" | "it",
 ) {
-  const missing = useWorkerState().missingMedia ?? [];
+  const worker = useWorkerState();
+  const missing = worker.missingMedia ?? [];
   const tools = missing.filter(
     (name) =>
       name === "ffmpeg" ||
@@ -192,5 +193,5 @@ export function useMissingMedia(
       (feature === "remake" && name === "yt-dlp"),
   );
   if (!tools.length) return null;
-  return formatJobError("missing_media_tool:" + tools.join(", "), lang);
+  return formatJobError("missing_media_tool:" + tools.join(", "), lang, worker);
 }

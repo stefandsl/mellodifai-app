@@ -99,19 +99,19 @@ describe("formatJobError", () => {
   });
 });
 
-it("names a missing media tool in both languages and keeps renderer paths private", () => {
+it("explains how to restore missing components without exposing tool names", () => {
   for (const lang of ["it", "en"] as const) {
-    expect(formatJobError("spawn ffprobe ENOENT", lang)).toContain("ffprobe");
-    expect(
-      formatJobError(
-        "Missing required Python environment: librosa, numpy",
-        lang,
-      ),
-    ).toContain(
-      lang === "it"
-        ? "Pacchetti Python mancanti: librosa, numpy"
-        : "Missing Python packages: librosa, numpy",
-    );
+    for (const raw of [
+      "spawn ffprobe ENOENT",
+      "Missing required Python environment: librosa, numpy",
+      "Missing required component: publish/yt.py",
+    ]) {
+      expect(formatJobError(raw, lang, { isDesktop: true })).toBe(
+        lang === "it"
+          ? "Mancano alcuni componenti multimediali. Ferma e riapri MellodifAI per ripetere la preparazione."
+          : "Some media components are missing. Stop and reopen MellodifAI to retry preparation.",
+      );
+    }
     const error = formatJobError("C:/Program Files/node.exe exited 2", lang);
     expect(error).not.toMatch(/Program Files|node.exe|exited 2/);
   }
@@ -146,3 +146,45 @@ it.each([
     "Cannot read",
   );
 });
+
+it.each(["en", "it"] as const)(
+  "keeps desktop feature diagnostics out of %s messages",
+  (lang) => {
+    for (const stage of [
+      "stems",
+      "align_lyrics",
+      "remake_ingest",
+      "remake_analyse",
+      "remake_rewrite",
+      "timing",
+      "storyboard",
+      "render_master",
+      "render_hook",
+      "art",
+      "publish",
+      "set_privacy",
+    ]) {
+      expect(formatJobError("desktop_feature:" + stage, lang)).toBe(
+        lang === "it"
+          ? "Questa funzione non è disponibile con il motore incluso nell’app."
+          : "This feature is unavailable with the bundled song engine.",
+      );
+    }
+  },
+);
+
+it.each(["en", "it"] as const)(
+  "keeps unrecognized worker diagnostics in logs for %s",
+  (lang) => {
+    const message = formatJobError(
+      "unexpected status from make_srt.py while reading take.wav",
+      lang,
+      { isDesktop: true },
+    );
+    expect(message).toBe(
+      lang === "it"
+        ? "Elaborazione interrotta. Consulta il registro del worker."
+        : "The processing stopped. See the worker log for details.",
+    );
+  },
+);

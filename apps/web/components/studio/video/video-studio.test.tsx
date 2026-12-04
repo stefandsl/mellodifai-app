@@ -123,7 +123,13 @@ function FeedHarness({ clips }: { clips: Clip[] }) {
 function studio(target: Clip | null = clip, missingMedia: string[] = []) {
   render(
     <LocaleProvider value="it">
-      <WorkerStateProvider value={{ ...NO_WORKER, missingMedia }}>
+      <WorkerStateProvider
+        value={{
+          ...NO_WORKER,
+          isDesktop: missingMedia.length > 0,
+          missingMedia,
+        }}
+      >
         <VideoStudio />
       </WorkerStateProvider>
     </LocaleProvider>,
@@ -592,6 +598,9 @@ describe("Video Studio", () => {
         },
       }),
     );
+    expect(
+      within(dialog).getByText(/Strumenti multimediali mancanti: ffmpeg/u),
+    ).toBeVisible();
     expect(
       within(dialog).getByTitle(/Strumenti multimediali mancanti: ffmpeg/u),
     ).toBeInTheDocument();
@@ -1158,9 +1167,7 @@ describe("the look a song opens with", () => {
 it("blocks an otherwise renderable video without Chrome", () => {
   const dialog = studio(clip, ["chrome-headless-shell"]);
   expect(
-    within(dialog).getByText(
-      /Strumenti multimediali mancanti: chrome-headless-shell/u,
-    ),
+    within(dialog).getByText(/Mancano alcuni componenti multimediali/u),
   ).toBeVisible();
   expect(
     within(dialog).getByRole("button", { name: /Renderizza video/u }),
