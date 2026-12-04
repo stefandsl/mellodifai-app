@@ -1,3 +1,4 @@
+import type { VersionStatus } from "@mellodifai/shared";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { Fragment, StrictMode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -150,12 +151,12 @@ it("explains imported versions without rendering an empty timeline list", () => 
 
 function timeline(strict = false, jobs: TimelineJob[] = [queued]) {
   const Wrapper = strict ? StrictMode : Fragment;
-  const view = (shown: TimelineJob[]) => (
+  const view = (shown: TimelineJob[], status: VersionStatus = "drafting") => (
     <Wrapper>
       <LocaleProvider value="en">
         <LiveTimeline
           versionId="v1"
-          status="drafting"
+          status={status}
           initialJobs={shown}
           initialEvents={[]}
         />
@@ -165,7 +166,8 @@ function timeline(strict = false, jobs: TimelineJob[] = [queued]) {
   const rendered = render(view(jobs));
   return {
     ...rendered,
-    update: (next: TimelineJob[]) => rendered.rerender(view(next)),
+    update: (next: TimelineJob[], status?: VersionStatus) =>
+      rendered.rerender(view(next, status)),
   };
 }
 
@@ -255,7 +257,7 @@ it("catches a completed job and version change that occurred before the first re
 });
 
 it("refreshes the page once when the version status changes and never for a job change", async () => {
-  timeline();
+  const view = timeline();
   await advance(0);
   Object.assign(stored(), { status: "running" });
   await advance(2000);
@@ -264,6 +266,7 @@ it("refreshes the page once when the version status changes and never for a job 
   Object.assign(db.tables.versions?.[0] as object, { status: "lyrics_review" });
   await advance(2000);
   expect(mock.refresh).toHaveBeenCalledOnce();
+  view.update([queued], "lyrics_review");
   await advance(10000);
   expect(mock.refresh).toHaveBeenCalledOnce();
 });
@@ -543,6 +546,17 @@ it.each([
   },
 );
 
+it("retries a delivered refresh once when the rendered status stays stale", async () => {
+  Object.assign(db.tables.versions?.[0] as object, { status: "lyrics_review" });
+  timeline();
+  await advance(3999);
+  expect(mock.refresh).toHaveBeenCalledOnce();
+  await advance(1);
+  expect(mock.refresh).toHaveBeenCalledTimes(2);
+  await advance(60_000);
+  expect(mock.refresh).toHaveBeenCalledTimes(2);
+});
+
 it.each(["unmount", "hide", "new status"])(
   "stops a pending retry on %s",
   async (reason) => {
@@ -568,6 +582,7 @@ it.each(["unmount", "hide", "new status"])(
         });
         await advance(2000);
         expect(mock.refresh).toHaveBeenCalledTimes(2);
+        view.update([queued], "song_queued");
       }
       await advance(60000);
       expect(mock.refresh).toHaveBeenCalledTimes(
@@ -608,7 +623,10 @@ it("confirms a timed out timeline refresh after its transport retry", async () =
     return new Promise((_, reject) => signal.addEventListener("abort", reject));
   });
   Object.assign(db.tables.versions?.[0] as object, { status: "lyrics_review" });
-  timeline();
+  const view = timeline();
+  await advance(15_000);
+  expect(mock.refresh).toHaveBeenCalledTimes(2);
+  view.update([queued], "lyrics_review");
   await advance(60000);
   expect(mock.refresh).toHaveBeenCalledTimes(2);
 });
@@ -658,7 +676,7 @@ it("keeps a superseded rejection from scheduling a retry for the delivered statu
   await advance(0);
   Object.assign(db.tables.versions?.[0] as object, { status: "song_queued" });
   await advance(2000);
-  Object.assign(db.tables.versions?.[0] as object, { status: "lyrics_review" });
+  Object.assign(db.tables.versions?.[0] as object, { status: "drafting" });
   await advance(2000);
   await act(async () => held.reject(new Error("superseded")));
   await advance(60_000);

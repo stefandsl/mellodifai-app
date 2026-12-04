@@ -10,6 +10,15 @@ export = runpy.run_path(str(Path(__file__).with_name("playwright-diagnostics.py"
 
 
 class DiagnosticExportTest(unittest.TestCase):
+    def test_artifact_names_are_unique_across_browsers_and_run_attempts(self):
+        workflow = Path(".github/workflows/ci.yml").read_text(encoding="utf-8")
+        step = workflow.split("- name: Upload Playwright failure diagnostics", 1)[1].split("\n      - ", 1)[0]
+        template, = (line.strip().removeprefix("name: ") for line in step.splitlines()
+                     if line.strip().startswith("name: "))
+        names = {template.replace("${{ matrix.browser }}", browser).replace("${{ github.run_attempt }}", attempt)
+                 for browser in ("chromium", "firefox", "webkit") for attempt in ("1", "2")}
+        self.assertEqual(len(names), 6)
+
     def test_context_line_must_belong_to_the_spec_and_source_section(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

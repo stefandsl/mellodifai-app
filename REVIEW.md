@@ -187,3 +187,6 @@
 8. Hold a background POST queued during navigation and read the published router state for both a poll and a timeout retry during a query change.
 9. Restore a cached document after abandoning active and queued refreshes. Count recovery requests without another caller.
 10. Read diagnostic locations only in the bounded test metadata header and validate the spec name and coordinates before exporting them.
+11. Hold a later user action open when checking that a feed refresh queued during link navigation publishes the destination status.
+12. After successful refresh delivery, count one delayed retry while status props stay stale and none once the matching props render.
+13. Expand the diagnostics artifact name for every browser across two attempts of the same workflow run and check that all names differ.

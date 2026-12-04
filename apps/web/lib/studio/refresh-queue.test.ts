@@ -133,6 +133,7 @@ function setupTransport() {
       Object.assign(action, { didRevalidate: true });
       refreshed.push(state.canonicalUrl);
       action.resolve(undefined);
+      return { ...state };
     } catch (error) {
       action.reject(error);
     }
@@ -275,6 +276,24 @@ it.each(["poll", "query timeout"])(
     expect(publish.mock.lastCall?.[0]).toBe(queue.state);
   },
 );
+
+it("publishes the feed refresh result before a later user action settles", async () => {
+  const { navigation, response, format } = setupTransport();
+  navigate("/videos");
+  refreshStudio();
+  void enqueue("formatStyle");
+  try {
+    navigation.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    response.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(queue.pending?.payload).toMatchObject({ actionId: "formatStyle" });
+    expect(publish.mock.lastCall?.[0] === queue.state).toBe(true);
+  } finally {
+    format.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+  }
+});
 
 it("times the transformed reducer POST after it leaves the user action queue", async () => {
   const format = Promise.withResolvers<void>();
