@@ -158,6 +158,8 @@
 61. Activate the static agents button before the island loads and verify one open followed by one close.
 62. Reject the server action for a single observed version transition and count refresh requests on subsequent polls.
 
+63. Hold a timeline refresh through another version and job transition. Verify that the job is visible before releasing the request and that one follow-up is sent.
+
 ## Windows runner
 
 1. Exercise the effective Playwright server configurations for CI and verify each forwards stdout and stderr during startup, including the rollback site server.

@@ -530,3 +530,22 @@ it("recovers a version transition after its only refresh request fails", async (
   await advance(10000);
   expect(mock.refresh).toHaveBeenCalledTimes(2);
 });
+
+it("delivers the next job and queues its version refresh during a held request", async () => {
+  const held = Promise.withResolvers<void>();
+  mock.refresh.mockReturnValueOnce(held.promise);
+  timeline();
+  await advance(0);
+  Object.assign(db.tables.versions?.[0] as object, { status: "song_queued" });
+  await advance(2000);
+  expect(mock.refresh).toHaveBeenCalledOnce();
+  Object.assign(stored(), { status: "done" });
+  Object.assign(db.tables.versions?.[0] as object, { status: "lyrics_review" });
+  try {
+    await advance(2000);
+    expect(screen.getByText("Done")).toBeVisible();
+  } finally {
+    await act(async () => held.resolve());
+  }
+  expect(mock.refresh).toHaveBeenCalledTimes(2);
+});

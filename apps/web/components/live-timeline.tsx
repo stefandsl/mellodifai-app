@@ -12,7 +12,7 @@ import {
   type TimelineSnapshot,
   timelineWatch,
 } from "@/lib/live/cursors";
-import { watch } from "@/lib/live/poller";
+import { FAST_MS, watch } from "@/lib/live/poller";
 import { refreshStudioConfirmed } from "@/lib/studio/refresh";
 import { createClient } from "@/lib/supabase/browser";
 import { jobStatusLine, timelineRows } from "@/lib/timeline";
@@ -51,33 +51,47 @@ export function LiveTimeline({
   const [jobs, setJobs] = useState(initialJobs);
   const [events, setEvents] = useState(initialEvents);
   const lang = useLocale();
-  const currentStatus = useRef(status);
-  const missingVersion = useRef<string | null>(null);
+  const lastRefresh = useRef<{
+    versionId: string;
+    status: VersionStatus | null;
+    failed: boolean;
+  }>({
+    versionId,
+    status,
+    failed: false,
+  });
   useEffect(() => {
     setJobs(initialJobs);
     setEvents(initialEvents);
-    currentStatus.current = status;
-  }, [initialJobs, initialEvents, status]);
-  const show = useEffectEvent(async (snapshot: TimelineSnapshot) => {
-    if (snapshot.status === null) {
-      if (missingVersion.current !== versionId) {
-        if (!(await refreshStudioConfirmed()))
-          throw new Error("Refresh failed");
-        missingVersion.current = versionId;
-      }
-      return;
-    }
-    missingVersion.current = null;
-    setJobs(snapshot.jobs);
-    if (snapshot.status && snapshot.status !== currentStatus.current) {
-      if (!(await refreshStudioConfirmed())) throw new Error("Refresh failed");
-      currentStatus.current = snapshot.status;
-    }
+    // Stale server props for a deleted version can arrive after its final poll.
+    if (
+      lastRefresh.current.versionId !== versionId ||
+      lastRefresh.current.status !== null
+    )
+      lastRefresh.current = { versionId, status, failed: false };
+  }, [initialJobs, initialEvents, status, versionId]);
+  const show = useEffectEvent((snapshot: TimelineSnapshot) => {
+    if (snapshot.status !== null) setJobs(snapshot.jobs);
+    const previous = lastRefresh.current;
+    if (snapshot.status === previous.status && !previous.failed) return;
+    const delivery = { versionId, status: snapshot.status, failed: false };
+    lastRefresh.current = delivery;
+    // Keep delivering job changes and coalescing later status transitions
+    // while Next holds this request. A stale completion only updates its own record.
+    void refreshStudioConfirmed().then((delivered) => {
+      delivery.failed = !delivered;
+    });
   });
-  // The version's status and jobs, read again on every tick and shown when they differ.
   // biome-ignore lint/correctness/useExhaustiveDependencies: new server data restarts the watch, so a value read before that data cannot stay on screen.
   useEffect(
-    () => watch(timelineWatch(createClient(), versionId), show),
+    () =>
+      watch(
+        {
+          ...timelineWatch(createClient(), versionId),
+          repeatMs: () => (lastRefresh.current.failed ? FAST_MS : undefined),
+        },
+        show,
+      ),
     [versionId, initialJobs],
   );
   const ids = jobs
