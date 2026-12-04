@@ -37,6 +37,7 @@ class DiagnosticExportTest(unittest.TestCase):
         spec = "owner-journey.spec.ts"
         size = len(Path("apps/web/e2e", spec).read_text(encoding="utf-8").splitlines())
         for context in (
+            f"# Instructions\n- Location: {spec}:24:1\n# Test info",
             "x" * 8192 + f"\n# Test info\n\n- Location: {spec}:24:1",
             f"# Test info\n\n# Page snapshot\n- Location: {spec}:24:1",
             f"# Test info\n\n- Location: {spec}:{size + 1}:1",

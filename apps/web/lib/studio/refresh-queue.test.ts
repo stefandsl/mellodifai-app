@@ -5,7 +5,11 @@ import type {
 } from "next/dist/client/components/router-reducer/router-reducer-types";
 import { addHookAliases } from "next/dist/server/require-hook";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { cancelStudioRefresh, refreshStudio } from "./refresh";
+import {
+  cancelStudioRefresh,
+  refreshStudio,
+  refreshStudioConfirmed,
+} from "./refresh";
 
 const { request } = vi.hoisted(() => ({
   request: vi.fn<() => Promise<void>>(),
@@ -125,7 +129,7 @@ it("sends a healthy one-shot refresh after 20 seconds behind formatStyle", async
   expect(request).toHaveBeenCalledTimes(1);
 });
 
-it("sends the zero-argument POST through the installed server action reducer", async () => {
+it("reports a rejected zero-argument POST through the installed server action reducer", async () => {
   const { serverActionReducer } = requireNext(
     "next/dist/client/components/router-reducer/reducers/server-action-reducer",
   ) as typeof import("next/dist/client/components/router-reducer/reducers/server-action-reducer");
@@ -154,12 +158,13 @@ it("sends the zero-argument POST through the installed server action reducer", a
       ? serverActionReducer(state, action)
       : state;
   try {
-    refreshStudio();
+    const result = refreshStudioConfirmed();
     await vi.advanceTimersByTimeAsync(0);
     expect(post).toHaveBeenCalledTimes(1);
     expect(post.mock.calls[0]?.[1].method).toBe("POST");
     expect(post.mock.calls[0]?.[1].body).toBe("[]");
     expect(queue.pending).toBeNull();
+    expect(await result).toBe(false);
   } finally {
     vi.unstubAllGlobals();
   }
