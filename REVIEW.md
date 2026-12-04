@@ -190,3 +190,4 @@
 11. Hold a later user action open when checking that a feed refresh queued during link navigation publishes the destination status.
 12. After successful refresh delivery, count one delayed retry while status props stay stale and none once the matching props render.
 13. Expand the diagnostics artifact name for every browser across two attempts of the same workflow run and check that all names differ.
+14. Count client refreshes after song creation when the action revalidates the feed and when a committed result returns before revalidation.
