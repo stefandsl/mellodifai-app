@@ -160,6 +160,8 @@
 
 63. Hold a timeline refresh through another version and job transition. Verify that the job is visible before releasing the request and that one follow-up is sent.
 
+64. Pause mobile hero markup after the first word and compare the copy and heading bounds with the complete response.
+
 ## Windows runner
 
 1. Exercise the effective Playwright server configurations for CI and verify each forwards stdout and stderr during startup, including the rollback site server.

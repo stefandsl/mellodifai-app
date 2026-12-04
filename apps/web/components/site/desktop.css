@@ -360,6 +360,11 @@
     padding: var(--site-page-top-sm) var(--site-gutter-sm)
       var(--site-desk-hero-end-sm);
   }
+  /* The first chunk can stop inside the title, before the lede sizes the copy. */
+  .site-desk-hero__copy,
+  .site-desk-hero__title {
+    width: 100%;
+  }
   .site-desk-hero__actions {
     flex-direction: column;
     width: 100%;

@@ -332,6 +332,41 @@ for (const platform of DESKTOP_PLATFORMS) {
   });
 }
 
+test("the English phone hero keeps its width while the headline arrives", async ({
+  page,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.context().addCookies([
+    {
+      name: "mellodifai_lang",
+      value: "en",
+      url: baseURL ?? "http://127.0.0.1",
+    },
+  ]);
+  await page.goto("/desktop");
+  const widths = await page.locator("#desktop-hero-title").evaluate((title) => {
+    const copy = title.parentElement;
+    const text = title.firstChild;
+    if (!copy || !(text instanceof Text))
+      throw new Error("Missing hero headline");
+    const geometry = () =>
+      [copy, title].map((element) => {
+        const { x, width } = element.getBoundingClientRect();
+        return { x, width };
+      });
+    const full = geometry();
+    // Model a parser paused after the first word, before the rest of the
+    // headline, lede or buttons can contribute to the flex item's width.
+    const remainder = document.createRange();
+    remainder.setStart(text, text.data.indexOf(" "));
+    remainder.setEnd(copy, copy.childNodes.length);
+    remainder.extractContents();
+    return { full, partial: geometry() };
+  });
+  expect(widths.partial).toEqual(widths.full);
+});
+
 for (const lang of ["en", "it"] as const) {
   for (const platform of ["macos", "linux"] as const) {
     test(`at 390 (${lang}, ${platform}): swapped CTA labels never clip and hero height and CLS stay stable`, async ({
