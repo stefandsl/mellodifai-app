@@ -10,6 +10,15 @@ export = runpy.run_path(str(Path(__file__).with_name("playwright-diagnostics.py"
 
 
 class DiagnosticExportTest(unittest.TestCase):
+    def test_artifact_names_are_unique_across_browsers_and_run_attempts(self):
+        workflow = Path(".github/workflows/ci.yml").read_text(encoding="utf-8")
+        step = workflow.split("- name: Upload Playwright failure diagnostics", 1)[1].split("\n      - ", 1)[0]
+        template, = (line.strip().removeprefix("name: ") for line in step.splitlines()
+                     if line.strip().startswith("name: "))
+        names = {template.replace("${{ matrix.browser }}", browser).replace("${{ github.run_attempt }}", attempt)
+                 for browser in ("chromium", "firefox", "webkit") for attempt in ("1", "2")}
+        self.assertEqual(len(names), 6)
+
     def test_context_line_must_belong_to_the_spec_and_source_section(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -17,12 +26,31 @@ class DiagnosticExportTest(unittest.TestCase):
             raw.mkdir()
             limit = len(Path("apps/web/e2e/owner-journey.spec.ts").read_text(encoding="utf-8").splitlines())
             (raw / "error-context.md").write_text(
-                f"- Location: /tmp/owner-journey.spec.ts:24:1\n# Page snapshot\n> 654321 | secret\n> 27 | decoy\n"
+                f"# Test info\n\n- Location: /tmp/owner-journey.spec.ts:24:1\n# Page snapshot\n> 654321 | secret\n> 27 | decoy\n"
                 f"# Test source\n\n```ts\n> 203 | code\n> {limit+1} | outside\n```\n# Other\n> 31 | decoy"
             )
             export(raw, root / "safe")
             lines = (root / "safe/failure-1/error-context.md").read_text().splitlines()
             self.assertEqual([s for s in lines if s.startswith("Failed at")], ["Failed at source line 203"])
+
+    def test_location_requires_header_and_bounded_coordinates(self):
+        spec = "owner-journey.spec.ts"
+        size = len(Path("apps/web/e2e", spec).read_text(encoding="utf-8").splitlines())
+        for context in (
+            f"# Instructions\n- Location: {spec}:24:1\n# Test info",
+            "x" * 8192 + f"\n# Test info\n\n- Location: {spec}:24:1",
+            f"# Test info\n\n# Page snapshot\n- Location: {spec}:24:1",
+            f"# Test info\n\n- Location: {spec}:{size + 1}:1",
+            f"# Test info\n\n- Location: {spec}:24:1234567",
+            f"# Test info\n\n- Location: {spec}:24:98765",
+            "# Test info\n\n- Location: unknown.spec.ts:1:1",
+        ):
+            with self.subTest(context=context), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                (root / "error-context.md").write_text(context)
+                export(root, root / "safe")
+                lines = (root / "safe/failure-1/error-context.md").read_text().splitlines()
+                self.assertFalse(any(line.startswith("Test at") for line in lines))
 
     def test_document_and_recent_requests_have_only_fixed_values(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -70,7 +98,7 @@ class DiagnosticExportTest(unittest.TestCase):
                 archive.writestr("trace.network", secret)
                 archive.writestr("attachments/private", secret)
             (raw / "error-context.md").write_text(
-                f"- Location: /{secret}/rerender.spec.ts:32:1\n# Test source\n\n```ts\n> 262 | {secret}\n```"
+                f"# Test info\n\n- Location: /{secret}/rerender.spec.ts:32:1\n# Test source\n\n```ts\n> 262 | {secret}\n```"
             )
             output = root / "export"
             export(root / "raw", output)
