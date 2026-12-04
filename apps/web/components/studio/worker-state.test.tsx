@@ -162,6 +162,7 @@ it("only disables the feature using a quarantined tool, in the chosen language",
         balance: null,
         engines: {},
         renderedAt: 0,
+        isDesktop: true,
         missingMedia: ["chrome-headless-shell"],
       }}
     >

@@ -1,6 +1,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { basename } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { KIE_SUBMISSION_UNKNOWN } from "@mellodifai/shared";
 import { preflightPaidJob } from "../job-tools.js";
 
 // kie.ai's jobs API for the endpoints the worker calls directly (the plain generation still goes
@@ -215,11 +216,11 @@ export class KieClient {
       );
     } catch (error) {
       if (error instanceof KieRefused) throw error;
-      throw new Error("kie submission state unknown, check the kie dashboard");
+      throw new Error(KIE_SUBMISSION_UNKNOWN);
     }
     const taskId = (result.data as { taskId?: unknown } | undefined)?.taskId;
     if (typeof taskId !== "string" || !taskId)
-      throw new Error("kie submission state unknown, check the kie dashboard");
+      throw new Error(KIE_SUBMISSION_UNKNOWN);
     return taskId;
   }
   async record(taskId: string): Promise<{ state: string; data: unknown }> {

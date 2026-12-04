@@ -9,7 +9,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { useLocale } from "@/components/locale-provider";
-import { formatJobError } from "@/lib/job-error";
+import { useJobError } from "@/components/use-job-error";
 import type { Clip, VisualizerVideo } from "@/lib/studio/clips";
 import { st, stf } from "@/lib/studio/i18n";
 import { useDetailsClips } from "@/store/details";
@@ -28,6 +28,7 @@ function VisualizerTile({
   clip: Clip;
 }) {
   const lang = useLocale();
+  const jobError = useJobError();
   const watched = useVideoStudio((s) =>
     s.watched.find((w) => w.clipId === clip.id && w.aspect === video.aspect),
   );
@@ -77,9 +78,7 @@ function VisualizerTile({
               : "text-[var(--fg-muted)]",
           )}
           title={
-            video.status === "failed"
-              ? formatJobError(video.error ?? "", lang)
-              : undefined
+            video.status === "failed" ? jobError(video.error ?? "") : undefined
           }
         >
           {name}

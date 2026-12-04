@@ -51,3 +51,55 @@ it.each(["en", "it"] as const)(
     );
   },
 );
+
+const paidWarning = "Check the kie dashboard before trying again";
+it.each([
+  ["kie_submission_unknown", paidWarning],
+  [
+    "Non so se kie ha ricevuto la richiesta: controlla la dashboard di kie prima di riprovare.",
+    paidWarning,
+  ],
+  ["kie submission state unknown, check the kie dashboard", paidWarning],
+  ...[
+    "kie ha rifiutato la richiesta: nessun credito è stato usato. Guarda il log del lavoro.",
+    "Il saldo kie è di 3 crediti: ne servono 5. Nessun credito è stato usato.",
+    "L'audio è troppo corto per un video",
+    "storage almost full: delete old projects or upgrade",
+  ].map((text) => [text, text]),
+])("shows actionable bundled worker error %s", (text, expected) => {
+  render(
+    <LocaleProvider value="en">
+      <WorkerStateProvider value={{ ...NO_WORKER, isDesktop: true }}>
+        <ErrorDetails text={text} />
+      </WorkerStateProvider>
+    </LocaleProvider>,
+  );
+  expect(screen.getByRole("alert")).toHaveTextContent(expected);
+});
+
+it.each([false, true])(
+  "preserves diagnostic names for custom or hosted engines (%s)",
+  (customEngineFolder) => {
+    const view = (text: string) => (
+      <LocaleProvider value="en">
+        <WorkerStateProvider
+          value={{
+            ...NO_WORKER,
+            isDesktop: customEngineFolder,
+            customEngineFolder,
+          }}
+        >
+          <ErrorDetails text={text} />
+        </WorkerStateProvider>
+      </LocaleProvider>
+    );
+    const panel = render(view("Missing required component: publish/yt.py"));
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Missing required component: yt.py",
+    );
+    panel.rerender(view("python exited 1: codec rejected input"));
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "python exited 1: codec rejected input",
+    );
+  },
+);

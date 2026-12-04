@@ -250,7 +250,7 @@ function renderDocument(options: {
     // app/favicon.ico and app/manifest.ts on every page: cached, off the LCP path.
     '<link rel="icon" href="/favicon.ico" sizes="64x64" type="image/x-icon"/>',
     '<link rel="manifest" href="/manifest.webmanifest"/>',
-    `<script>${THEME_INIT_SCRIPT}</script>`,
+    `<script>${THEME_INIT_SCRIPT};document.addEventListener("click",window.__siteEarlyAgents=function(e){var b=e.target.closest?.("[data-site-agents-menu] button");if(b)b.dataset.early=e.detail?"click":"keyboard"})</script>`,
     `<style>${inlineCss}</style>`,
     `<noscript><link rel="stylesheet" href="${escapeHtml(options.fontsUrl)}"/></noscript>`,
     "</head>",

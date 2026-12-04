@@ -150,6 +150,14 @@
 54. Measure the menu button width on the narrowest real localized card.
 55. Submit a fetched Suno share link and check the recorded source, author and URL.
 
+56. Assert the server and worker logs include the stage and its dependencies when bundled dispatch is refused.
+57. Render the stems screen in both languages and read the subtitle for internal tool names.
+58. Render persisted and current uncertain paid submissions, balance refusals, short audio and low storage through the bundled error panel.
+59. Check a hosted failure in the rewrite panel, render control, videos tile and completion toast.
+60. Check missing component names and subprocess stderr with both hosted and custom engines.
+61. Activate the static agents button before the island loads and verify one open followed by one close.
+62. Reject the server action for a single observed version transition and count refresh requests on subsequent polls.
+
 ## Windows runner
 
 1. Exercise the effective Playwright server configurations for CI and verify each forwards stdout and stderr during startup, including the rollback site server.
@@ -159,3 +167,6 @@
 5. Interrupt a config process and start concurrent runs alongside an unrelated cache directory. Verify only the interrupted run is swept.
 6. Stop a live service with its recorded host identity and verify tree termination and process exit.
 7. Exercise temp selection with system-volume candidates and a configured data root on another drive.
+
+8. Inspect the exported trace and failure context from an authenticated browser fixture for credential-bearing fields and verify action timing survives.
+9. Sweep a cache carrying a valid path and dead PID but a different host.

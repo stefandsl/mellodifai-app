@@ -580,7 +580,7 @@ it("blocks a valid song when audio tools are missing", async () => {
     mode: "simple",
     prompt: "Una canzone pop allegra sul mare",
   });
-  render(panel(worker({ missingMedia: ["ffprobe"] })));
+  render(panel(worker({ isDesktop: true, missingMedia: ["ffprobe"] })));
   expect(screen.getByRole("status")).toHaveTextContent(
     "Mancano alcuni componenti multimediali",
   );

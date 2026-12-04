@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { OPS_ERROR_CODES, t } from "@mellodifai/shared";
+import { desktopRequirements, OPS_ERROR_CODES, t } from "@mellodifai/shared";
 import { beforeEach, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { adminProjectCreate } from "./defs/admin-project-create";
@@ -685,6 +685,7 @@ it.each([
   ["admin_project_create", "timing"],
 ])("guards bundled desktop dispatch of %s", async (name, stage) => {
   vi.stubEnv("MDF_DESKTOP", "1");
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   try {
     const { runOp } = await import("./run");
     expect(
@@ -694,6 +695,12 @@ it.each([
       details: { reason: "desktop_feature", stage },
     });
     expect(mocks.callOps).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith(
+      "Desktop stage unavailable:",
+      stage,
+      desktopRequirements[stage],
+    );
+    warn.mockRestore();
   } finally {
     vi.unstubAllEnvs();
   }

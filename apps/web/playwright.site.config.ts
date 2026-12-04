@@ -84,7 +84,14 @@ export default defineConfig({
   // SITE_BASE_URL: judge a server that already runs (a lab build), without starting one.
   use: {
     baseURL: process.env.SITE_BASE_URL ?? `http://127.0.0.1:${port}`,
-    trace: "off",
+    trace: process.env.CI
+      ? {
+          mode: "retain-on-failure",
+          screenshots: false,
+          snapshots: false,
+          sources: false,
+        }
+      : "off",
   },
   projects: [
     { name: "chromium", use: { ...devices["Desktop Chrome"] } },

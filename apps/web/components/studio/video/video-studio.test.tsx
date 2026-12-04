@@ -123,7 +123,13 @@ function FeedHarness({ clips }: { clips: Clip[] }) {
 function studio(target: Clip | null = clip, missingMedia: string[] = []) {
   render(
     <LocaleProvider value="it">
-      <WorkerStateProvider value={{ ...NO_WORKER, missingMedia }}>
+      <WorkerStateProvider
+        value={{
+          ...NO_WORKER,
+          isDesktop: missingMedia.length > 0,
+          missingMedia,
+        }}
+      >
         <VideoStudio />
       </WorkerStateProvider>
     </LocaleProvider>,
@@ -593,7 +599,7 @@ describe("Video Studio", () => {
       }),
     );
     expect(
-      within(dialog).getByTitle(/Mancano alcuni componenti multimediali/u),
+      within(dialog).getByTitle(/Strumenti multimediali mancanti: ffmpeg/u),
     ).toBeInTheDocument();
     expect(
       within(dialog).getByRole("button", { name: /Renderizza video \(MP4\)/u }),

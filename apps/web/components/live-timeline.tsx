@@ -13,7 +13,7 @@ import {
   timelineWatch,
 } from "@/lib/live/cursors";
 import { watch } from "@/lib/live/poller";
-import { refreshStudio } from "@/lib/studio/refresh";
+import { refreshStudioConfirmed } from "@/lib/studio/refresh";
 import { createClient } from "@/lib/supabase/browser";
 import { jobStatusLine, timelineRows } from "@/lib/timeline";
 import { ErrorDetails } from "./error-details";
@@ -58,19 +58,20 @@ export function LiveTimeline({
     setEvents(initialEvents);
     currentStatus.current = status;
   }, [initialJobs, initialEvents, status]);
-  const show = useEffectEvent((snapshot: TimelineSnapshot) => {
+  const show = useEffectEvent(async (snapshot: TimelineSnapshot) => {
     if (snapshot.status === null) {
       if (missingVersion.current !== versionId) {
+        if (!(await refreshStudioConfirmed()))
+          throw new Error("Refresh failed");
         missingVersion.current = versionId;
-        refreshStudio();
       }
       return;
     }
     missingVersion.current = null;
     setJobs(snapshot.jobs);
     if (snapshot.status && snapshot.status !== currentStatus.current) {
+      if (!(await refreshStudioConfirmed())) throw new Error("Refresh failed");
       currentStatus.current = snapshot.status;
-      refreshStudio();
     }
   });
   // The version's status and jobs, read again on every tick and shown when they differ.

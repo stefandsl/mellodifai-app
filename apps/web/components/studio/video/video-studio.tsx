@@ -19,7 +19,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useLocale } from "@/components/locale-provider";
-import { formatJobError } from "@/lib/job-error";
+import { useJobError } from "@/components/use-job-error";
 import type { Clip } from "@/lib/studio/clips";
 import { type StudioKey, st, stf } from "@/lib/studio/i18n";
 import { canRewrite, rewriteHref } from "@/lib/studio/rewrite";
@@ -190,6 +190,7 @@ function PlayButton({ clip }: { clip: Clip | null }) {
 }
 
 function RenderControl({ clip }: { clip: Clip }) {
+  const jobError = useJobError();
   const lang = useLocale();
   const router = useRouter();
   const params = useVideoStudio((s) => s.params);
@@ -242,10 +243,10 @@ function RenderControl({ clip }: { clip: Clip }) {
       {video?.status === "failed" && !active ? (
         <p
           className="min-w-0 flex-1 truncate text-xs text-[var(--danger)]"
-          title={formatJobError(video.error ?? "", lang)}
+          title={jobError(video.error ?? "")}
         >
           {stf(lang, "vs.failed", { title })}
-          {video.error ? `: ${formatJobError(video.error, lang)}` : ""}
+          {video.error ? `: ${jobError(video.error)}` : ""}
         </p>
       ) : video?.downloadUrl && !active ? (
         <a

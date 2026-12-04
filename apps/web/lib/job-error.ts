@@ -1,4 +1,7 @@
-import { desktopFeatureReason } from "@mellodifai/shared";
+import {
+  desktopFeatureReason,
+  KIE_SUBMISSION_UNKNOWN,
+} from "@mellodifai/shared";
 
 // Maps raw worker errors to plain localized messages and strips any filesystem paths
 // so users never see ENOENT dumps or local directory paths on screen.
@@ -22,8 +25,8 @@ export function stripFilePaths(text: string): string {
 }
 
 export type FormatJobErrorOptions = {
+  isDesktop?: boolean;
   customEngineFolder?: boolean;
-  showTechnicalDetails?: boolean;
 };
 
 export function formatJobError(
@@ -35,18 +38,51 @@ export function formatJobError(
   if (!text) return "";
   const feature = /^desktop_feature:(\w+)$/u.exec(text)?.[1];
   if (feature) return desktopFeatureReason(feature, lang) ?? "";
-  if (!options?.showTechnicalDetails && /outcome unknown/iu.test(text))
+  const bundled = options?.isDesktop && !options.customEngineFolder;
+  if (
+    text === KIE_SUBMISSION_UNKNOWN ||
+    (bundled &&
+      /kie submission state unknown|Non so se kie ha ricevuto la richiesta/iu.test(
+        text,
+      ))
+  )
+    return lang === "it"
+      ? "Esito dell’invio incerto. Controlla la dashboard di kie prima di riprovare."
+      : "Submission outcome unknown. Check the kie dashboard before trying again.";
+  if (bundled && /outcome unknown/iu.test(text))
     return lang === "it"
       ? "Esito dell’invio incerto. Verifica sul sito del servizio prima di riprovare."
       : "Submission outcome unknown. Check the service before trying again.";
-  if (
-    /missing_media_tool:|spawn .*?(?:ffprobe|ffmpeg|yt-dlp|python)(?:\.exe)? ENOENT|manca il Chrome per i video|Missing required (?:component|Python environment):/iu.test(
+  const tool =
+    /missing_media_tool:([a-z0-9-]+(?:, [a-z0-9-]+)*)/iu.exec(text)?.[1] ??
+    /spawn .*?(ffprobe|ffmpeg|yt-dlp|python)(?:\.exe)? ENOENT/iu.exec(
       text,
-    )
-  )
+    )?.[1] ??
+    (/manca il Chrome per i video/iu.test(text)
+      ? "chrome-headless-shell"
+      : undefined);
+  if (tool && !bundled)
+    return lang === "it"
+      ? `Strumenti multimediali mancanti: ${tool}. Ferma e riapri MellodifAI per ripetere la preparazione dei componenti.`
+      : `Missing media tools: ${tool}. Stop and reopen MellodifAI to retry component preparation.`;
+  const component =
+    /Missing required (component|Python environment): ([\w./, -]+)/iu.exec(
+      text,
+    );
+  if (bundled && (tool || component))
     return lang === "it"
       ? "Mancano alcuni componenti multimediali. Ferma e riapri MellodifAI per ripetere la preparazione."
       : "Some media components are missing. Stop and reopen MellodifAI to retry preparation.";
+  if (component?.[2]) {
+    const name = component[2].split("/").at(-1)?.trim();
+    if (component[1] === "Python environment")
+      return lang === "it"
+        ? `Pacchetti Python mancanti: ${name}.`
+        : `Missing Python packages: ${name}.`;
+    return lang === "it"
+      ? `Componente richiesto mancante: ${name}.`
+      : `Missing required component: ${name}.`;
+  }
   if (
     /OPENROUTER_API_KEY|LYRICS_OPENROUTER_KEY|missing_key:openrouter/iu.test(
       text,
@@ -108,11 +144,21 @@ export function formatJobError(
     return lang === "it"
       ? "Troppe richieste a kie. Riprova più tardi."
       : "Too many requests to kie. Try again later.";
-  if (options?.showTechnicalDetails && !/\b[\w.-]+ exited \d/iu.test(text)) {
-    const details = stripFilePaths(text);
-    if (details) return details;
+  if (
+    /node(?:\.exe)? exited \d/iu.test(text) ||
+    (bundled &&
+      /\b(?:python|ffmpeg|ffprobe|yt-dlp|librosa|numpy|demucs|pytorch|remotion|comfyui|whisper|beat_this|LaBSE|Pillow|Bash|Chrome-headless-shell)\b|\b[\w.-]+\.(?:py|exe|js|mjs|sh|wav|mp[34]|json|txt|dll)\b/iu.test(
+        text,
+      ))
+  )
+    return lang === "it"
+      ? "Elaborazione interrotta. Consulta il registro del worker."
+      : "The processing stopped. See the worker log for details.";
+  const sanitized = stripFilePaths(text);
+  if (!sanitized) {
+    return lang === "it"
+      ? "Si è verificato un errore durante l'elaborazione. Riprova."
+      : "An error occurred while processing this stage. Please try again.";
   }
-  return lang === "it"
-    ? "Elaborazione interrotta. Consulta il registro del worker."
-    : "The processing stopped. See the worker log for details.";
+  return sanitized;
 }

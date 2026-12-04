@@ -584,7 +584,7 @@ describe("kie replace-section", () => {
             status,
           }),
       });
-      await expect(rewrite(ctx)).rejects.toThrow(REWRITE_TEXT.kieUnknown);
+      await expect(rewrite(ctx)).rejects.toThrow("kie_submission_unknown");
       expect(db.sectionEdits[0]?.kie_submit_state).toBe("submitting");
       expect(ledger.settle).not.toHaveBeenCalled();
       await expect(rewrite(ctx)).rejects.toThrow(REWRITE_TEXT.kieUnknown);
@@ -692,7 +692,7 @@ describe("kie client", () => {
     }) as typeof fetch);
     await expect(
       dropping.createTask({ model: "m", input: {} }),
-    ).rejects.toThrow("state unknown");
+    ).rejects.toThrow("kie_submission_unknown");
     for (const response of [
       new Response("server error", { status: 500 }),
       new Response(JSON.stringify({ code: 500, msg: "server error" })),
@@ -703,7 +703,7 @@ describe("kie client", () => {
       );
       await expect(
         failing.createTask({ model: "m", input: {} }),
-      ).rejects.toThrow("state unknown");
+      ).rejects.toThrow("kie_submission_unknown");
     }
     expect(() => new KieClient("")).toThrow(KieRefused);
   });

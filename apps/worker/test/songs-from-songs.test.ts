@@ -399,15 +399,34 @@ describe("songs from audio on kie", () => {
           throw new Error("Unexpected fake request");
         }),
       );
-      await expect(stages.generate_song?.(ctx)).rejects.toThrow("unknown");
+      await expect(stages.generate_song?.(ctx)).rejects.toThrow(
+        "kie_submission_unknown",
+      );
       expect(db.versions[0]?.kie_submit_state).toBe("submitting");
       await expect(
         readFile(join(ctx.ws.outDir, "submitting-1.json"), "utf8"),
       ).resolves.toContain('"state":"submitting"');
-      await expect(stages.generate_song?.(ctx)).rejects.toThrow("unknown");
+      await expect(stages.generate_song?.(ctx)).rejects.toThrow(
+        "kie_submission_unknown",
+      );
       expect(submissions).toBe(1);
     },
   );
+  it("reports an uncertain source submission when the paid response is lost", async () => {
+    const { ctx } = await setup();
+    const client = new KieClient("fixture", vi.fn());
+    vi.spyOn(client, "credits").mockResolvedValue(50);
+    vi.spyOn(client, "upload").mockResolvedValue(
+      "https://example.invalid/audio",
+    );
+    vi.spyOn(client, "createTask").mockRejectedValue(
+      new Error("response lost"),
+    );
+    await expect(
+      submitSourceTask(ctx, { mode: "cover", upload: UPLOAD }, pack(), client),
+    ).rejects.toThrow("kie_submission_unknown");
+  });
+
   it("is not charged when the balance is short or the source too long", async () => {
     const { ctx } = await setup({}, 200);
     const poor = new KieClient(

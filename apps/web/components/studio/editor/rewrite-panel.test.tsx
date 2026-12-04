@@ -313,7 +313,17 @@ describe("Riscrivi una parte", () => {
   });
 });
 
-it("localizes the failed rewrite job", async () => {
+it.each([
+  ["missing_media_tool:ffmpeg", "Strumenti multimediali mancanti: ffmpeg"],
+  [
+    "python exited 1: codec rejected input",
+    "python exited 1: codec rejected input",
+  ],
+  [
+    "kie_submission_unknown",
+    "Controlla la dashboard di kie prima di riprovare",
+  ],
+])("shows the failed rewrite job: %s", async (error, expected) => {
   const edit: SectionEditView = {
     id: "e1",
     takeId: "t1",
@@ -328,7 +338,7 @@ it("localizes the failed rewrite job", async () => {
     job: {
       id: "j1",
       status: "failed",
-      error: "missing_media_tool:ffmpeg",
+      error,
       startedAt: null,
     },
     queuePosition: null,
@@ -338,7 +348,5 @@ it("localizes the failed rewrite job", async () => {
       <RewritePanel clip={clip} data={data(edit)} />
     </LocaleProvider>,
   );
-  expect(await screen.findByRole("alert")).toHaveTextContent(
-    "Mancano alcuni componenti multimediali",
-  );
+  expect(await screen.findByRole("alert")).toHaveTextContent(expected);
 });

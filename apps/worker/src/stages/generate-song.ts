@@ -11,6 +11,7 @@ import {
 import { join } from "node:path";
 import {
   KIE_CREDITS,
+  KIE_SUBMISSION_UNKNOWN,
   LyricPackSchema,
   readControls,
   withMusicTags,
@@ -222,7 +223,7 @@ export const generateSong: StageHandler = async (context) => {
     (context.version.kie_submit_state === "submitting" ||
       (await exists(marker)))
   )
-    throw new Error("kie submission state unknown, check the kie dashboard");
+    throw new Error(KIE_SUBMISSION_UNKNOWN);
   if (!taskId && !(await exists(taskFile))) {
     const source = songSource(context.project.song_settings);
     const audio = source ? await inspectSource(context, source) : undefined;
@@ -317,10 +318,7 @@ export const generateSong: StageHandler = async (context) => {
           Number.isInteger(apiCode) &&
           apiCode >= 400 &&
           apiCode < 500);
-      if (!refused)
-        throw new Error(
-          "kie submission state unknown, check the kie dashboard",
-        );
+      if (!refused) throw new Error(KIE_SUBMISSION_UNKNOWN);
       await ledger.settle(entry, { credit: 0 });
       await context.db.patchVersion(context.version.id, {
         kie_submit_state: null,
@@ -352,8 +350,7 @@ export const generateSong: StageHandler = async (context) => {
     };
     taskId = task.taskId ?? task.id ?? null;
   }
-  if (!taskId)
-    throw new Error("kie submission state unknown, check the kie dashboard");
+  if (!taskId) throw new Error(KIE_SUBMISSION_UNKNOWN);
   await context.db.patchVersion(context.version.id, {
     kie_task_id: taskId,
     kie_submit_state: "submitted",

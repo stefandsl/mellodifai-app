@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { runInNewContext } from "node:vm";
 import {
   afterEach,
   beforeAll,
@@ -130,6 +131,29 @@ describe("public site vanilla islands on built static HTML", () => {
     vi.unstubAllGlobals();
     document.head.innerHTML = "";
     document.body.innerHTML = "";
+  });
+
+  it("replays activation before the agents island starts exactly once", () => {
+    loadBuiltDocument(homeHtml);
+    for (const script of document.head.querySelectorAll(
+      "script:not([src]):not([type])",
+    )) {
+      runInNewContext(script.textContent ?? "", {
+        window,
+        document,
+        localStorage,
+      });
+    }
+    const button = document.querySelector<HTMLButtonElement>(
+      "[data-site-agents-menu] button",
+    );
+    if (!button) throw new Error("Missing agents menu button");
+    button.click();
+    initHome();
+    expect(button.getAttribute("aria-expanded")).toBe("true");
+    button.click();
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+    expect(button.dataset.early).toBeUndefined();
   });
 
   it("shell: updates header scroll state, phone dialog, agents menu, and deferred hashed fonts", async () => {

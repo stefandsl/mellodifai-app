@@ -60,7 +60,14 @@ export default defineConfig({
   use: {
     baseURL: base,
     // Sign-in URLs and session cookies are credentials.
-    trace: "off",
+    trace: process.env.CI
+      ? {
+          mode: "retain-on-failure",
+          screenshots: false,
+          snapshots: false,
+          sources: false,
+        }
+      : "off",
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: [

@@ -13,7 +13,11 @@ import {
 import { delimiter, dirname, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runtimeRoot } from "@mellodifai/remake";
-import { LyricPackSchema, type Stage } from "@mellodifai/shared";
+import {
+  desktopRequirements,
+  LyricPackSchema,
+  type Stage,
+} from "@mellodifai/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { InMemoryDb } from "../src/db.js";
 import { Engine, type Spawn } from "../src/engine.js";
@@ -756,7 +760,7 @@ describe("round 2 hardening", () => {
     const { ctx, calls } = await setup();
     await writeFile(join(ctx.ws.outDir, "submitting-1.json"), "{}");
     await expect(stages.generate_song?.(ctx)).rejects.toThrow(
-      "kie submission state unknown",
+      "kie_submission_unknown",
     );
     expect(calls).toHaveLength(0);
   });
@@ -1111,7 +1115,7 @@ describe("round 2 hardening", () => {
     const { ctx, calls } = await setup();
     ctx.version.kie_submit_state = "submitting";
     await expect(stages.generate_song?.(ctx)).rejects.toThrow(
-      "kie submission state unknown, check the kie dashboard",
+      "kie_submission_unknown",
     );
     expect(calls.some((c) => c.args.includes("generate"))).toBe(false);
   });
@@ -3306,6 +3310,7 @@ it.each([
   "checks bundled desktop support before the %s handler",
   async (stage, status) => {
     const { ctx, db } = await setup();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     vi.stubEnv("MDF_DESKTOP", "1");
     vi.stubEnv("MDF_CUSTOM_ENGINE", "0");
     ctx.job.stage = stage;
@@ -3322,6 +3327,12 @@ it.each([
       workspace: { forVersion: async () => ctx.ws },
     }).runOnce();
     expect(handler).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith(
+      "Desktop stage unavailable:",
+      stage,
+      desktopRequirements[stage],
+    );
+    warn.mockRestore();
     expect(db.jobs[0]?.error).toBe("desktop_feature:" + stage);
   },
 );

@@ -106,7 +106,7 @@ it("explains how to restore missing components without exposing tool names", () 
       "Missing required Python environment: librosa, numpy",
       "Missing required component: publish/yt.py",
     ]) {
-      expect(formatJobError(raw, lang)).toBe(
+      expect(formatJobError(raw, lang, { isDesktop: true })).toBe(
         lang === "it"
           ? "Mancano alcuni componenti multimediali. Ferma e riapri MellodifAI per ripetere la preparazione."
           : "Some media components are missing. Stop and reopen MellodifAI to retry preparation.",
@@ -179,6 +179,7 @@ it.each(["en", "it"] as const)(
     const message = formatJobError(
       "unexpected status from make_srt.py while reading take.wav",
       lang,
+      { isDesktop: true },
     );
     expect(message).toBe(
       lang === "it"

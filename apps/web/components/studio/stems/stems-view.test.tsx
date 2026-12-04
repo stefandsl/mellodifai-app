@@ -170,7 +170,7 @@ describe("before the tracks exist", () => {
   it("shows a failure with its reason and tries again", async () => {
     show(page({ job: job("failed", { error: "demucs exited 1" }) }));
     expect(screen.getByText("Separazione non riuscita")).toBeVisible();
-    expect(screen.getByText(/Elaborazione interrotta/u)).toBeVisible();
+    expect(screen.getByText("demucs exited 1")).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "Riprova" }));
     expect(mock.requestStems).toHaveBeenCalledWith({ versionId: "v1" });
   });
@@ -367,5 +367,19 @@ it.each(["it", "en"] as const)(
         name: /Separa le tracce|Separate tracks/iu,
       }),
     ).toBeNull();
+  },
+);
+
+it.each(["it", "en"] as const)(
+  "shows the stems description without internal tool names in %s",
+  (lang) => {
+    render(
+      <LocaleProvider value={lang}>
+        <StemsView page={page()} />
+      </LocaleProvider>,
+    );
+    expect(
+      screen.getByText(lang === "it" ? /Voce, batteria/ : /Vocals, drums/),
+    ).not.toHaveTextContent(/demucs/i);
   },
 );

@@ -1,5 +1,12 @@
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readdirSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assert, expect, it } from "vitest";
@@ -54,11 +61,26 @@ it("sweeps an interrupted run while preserving another live config and unrelated
   assert.isDefined(stale[0]);
   const copied = join(base, "ops-vitest-DEF456");
   cpSync(join(base, stale[0]), copied, { recursive: true });
+  const foreign = join(base, "ops-vitest-XYZ123");
+  mkdirSync(foreign);
+  const marker = ".mellodifai-ops-vitest-owner";
+  const deadOwner = JSON.parse(
+    readFileSync(join(base, stale[0], marker), "utf8"),
+  );
+  writeFileSync(
+    join(foreign, marker),
+    JSON.stringify({
+      ...deadOwner,
+      dir: foreign,
+      host: deadOwner.host + "-other",
+    }),
+  );
   const live = run(`import { spawnSync } from 'node:child_process';
     import { existsSync } from 'node:fs';
     const nested = spawnSync(process.execPath, ${JSON.stringify([...args, config])});
     process.exitCode = nested.status === 0 && existsSync(c.cacheDir) ? 0 : 1;`);
   expect(live.status, live.stderr).toBe(0);
+  expect(existsSync(foreign)).toBe(true);
   expect(existsSync(copied)).toBe(true);
   expect(existsSync(unrelated)).toBe(true);
   expect(existsSync(join(base, stale[0]))).toBe(false);

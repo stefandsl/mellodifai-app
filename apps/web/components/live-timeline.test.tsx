@@ -6,7 +6,9 @@ import { fakeDb } from "@/test/fake-supabase";
 
 const db = fakeDb();
 const mock = vi.hoisted(() => ({ refresh: vi.fn() }));
-vi.mock("@/lib/studio/refresh", () => ({ refreshStudio: mock.refresh }));
+vi.mock("@/app/actions/refresh-studio", () => ({
+  refreshStudioData: mock.refresh,
+}));
 vi.mock("@/lib/supabase/browser", () => ({ createClient: () => db.client }));
 
 import { LiveTimeline, type TimelineJob } from "./live-timeline";
@@ -30,7 +32,7 @@ const advance = (ms: number) =>
 
 beforeEach(() => {
   vi.useFakeTimers();
-  vi.clearAllMocks();
+  mock.refresh.mockReset().mockResolvedValue(undefined);
   db.tables = {
     versions: [{ id: "v1", status: "drafting" }],
     jobs: [{ ...queued, error: null, not_before: null }],
@@ -516,4 +518,15 @@ it("catches every job's last progress after more than a page of hidden events", 
   );
   expect(pages.length).toBeGreaterThan(1);
   expect(pages[0]?.filters).toContain("id=gt.0");
+});
+
+it("recovers a version transition after its only refresh request fails", async () => {
+  mock.refresh.mockRejectedValueOnce(new Error("connection lost"));
+  Object.assign(db.tables.versions?.[0] as object, { status: "lyrics_review" });
+  timeline();
+  await advance(0);
+  await advance(2000);
+  expect(mock.refresh).toHaveBeenCalledTimes(2);
+  await advance(10000);
+  expect(mock.refresh).toHaveBeenCalledTimes(2);
 });

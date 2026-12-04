@@ -3,6 +3,8 @@ import { z } from "zod";
 // Songs made from other audio (T12): where the audio came from and under which licence, for the
 // "Fonti" lines and the remix credits (T17 reads the same record for YouTube descriptions).
 
+export const KIE_SUBMISSION_UNKNOWN = "kie_submission_unknown";
+
 export const SOURCE_KINDS = [
   // Imported from the owner's suno.com account (a downloaded file or a share link).
   "suno",
