@@ -131,7 +131,7 @@ afterEach(async () => {
 });
 
 it("revalidates the destination after client navigation during a one-shot refresh", async () => {
-  const { response, refreshed } = setupTransport();
+  const { response, refreshed, sent } = setupTransport();
   refreshStudio();
   window.history.pushState({}, "", "/playlists");
   queue.dispatch(
@@ -145,11 +145,14 @@ it("revalidates the destination after client navigation during a one-shot refres
   cancelStudioRefresh("/playlists");
   try {
     await vi.advanceTimersByTimeAsync(0);
-    expect(request).toHaveBeenCalledTimes(2);
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(sent).toEqual(["/library"]);
   } finally {
     response.resolve();
     await vi.advanceTimersByTimeAsync(0);
   }
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(sent).toEqual(["/library", "/playlists"]);
   expect(refreshed).toContain("/playlists");
 });
 
@@ -210,7 +213,7 @@ it("publishes the library navigation while its replacement POST is still held", 
     await vi.advanceTimersByTimeAsync(REFRESH_TIMEOUT_MS);
     navigation.resolve();
     await vi.advanceTimersByTimeAsync(0);
-    expect(sent).toEqual(["/projects/1", "/library"]);
+    expect(sent).toEqual(["/projects/1"]);
     expect(queue.state.canonicalUrl).toBe("/library");
     // useActionQueue reads the most recently published state or thenable.
     let publishedPath: string | undefined;
@@ -219,8 +222,11 @@ it("publishes the library navigation while its replacement POST is still held", 
     });
     await vi.advanceTimersByTimeAsync(0);
     expect(publishedPath).toBe("/library");
-    // A project poll can still run before React updates window.history.
-    refreshStudio();
+    // React commits the pathname and the studio guard observes it.
+    window.history.pushState({}, "", publishedPath);
+    cancelStudioRefresh(publishedPath);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sent).toEqual(["/projects/1", "/library"]);
     expect(request).toHaveBeenCalledTimes(2);
   } finally {
     response.resolve();
@@ -251,6 +257,10 @@ function useInstalledReducer() {
 }
 
 it("reports a rejected zero-argument POST through the installed server action reducer", async () => {
+  // The reference mask retains argument zero if the loader leaks the signal.
+  request.mockImplementation((signal) =>
+    enqueue("40".padEnd(42, "0"), [signal]),
+  );
   useInstalledReducer();
   const post = vi.fn(
     async (_url: string, _init: RequestInit) =>

@@ -93,7 +93,12 @@ export function LiveTimeline({
     // Keep delivering job changes and coalescing later status transitions
     // while Next holds this request. A stale completion only updates its own record.
     void refreshStudioConfirmed().then((delivered) => {
-      if (!delivered && !retry) delivery.retryAt = Date.now() + RETRY_DELAY_MS;
+      // A settled action can precede the matching server render. Matching
+      // props replace this record during the grace period and cancel its retry.
+      const staleAtSend =
+        snapshot.status !== null && snapshot.status !== status;
+      if (!retry && (!delivered || staleAtSend))
+        delivery.retryAt = Date.now() + RETRY_DELAY_MS;
     });
   });
   // biome-ignore lint/correctness/useExhaustiveDependencies: new server data restarts the watch, so a value read before that data cannot stay on screen.

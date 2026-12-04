@@ -39,8 +39,21 @@ function runRefresh(canRetry = true) {
   };
   const controller = new AbortController();
   const startPath = currentLocationPathname();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let navigationFrom: string | null = null;
+  let awaitingCommit = false;
   const abandon = (reason: "pagehide" | "client-navigation") => {
-    if (reason === "client-navigation") pending = true;
+    if (reason === "client-navigation") {
+      pending = true;
+      // Keep reading a started response. Its settlement dispatches the destination refresh.
+      if (timer !== undefined) {
+        const path = currentLocationPathname();
+        if (awaitingCommit && path !== navigationFrom) release(flight, true);
+        else if (!awaitingCommit && path === flight.pathname)
+          navigationFrom = path;
+        return;
+      }
+    }
     confirm(false);
     if (reason === "pagehide") {
       for (const resolve of waiting) resolve(false);
@@ -49,7 +62,6 @@ function runRefresh(canRetry = true) {
     controller.abort(reason);
     release(flight, reason !== "pagehide");
   };
-  let timer: ReturnType<typeof setTimeout> | undefined;
   const signal = Object.assign(controller.signal, {
     onStudioPostStart(url: string) {
       if (!controller.signal.aborted && timer === undefined) {
@@ -65,7 +77,11 @@ function runRefresh(canRetry = true) {
       }
     },
   });
-  const onPageHide = () => abandon("pagehide");
+  const onPageHide = (event: PageTransitionEvent) => {
+    abandon("pagehide");
+    if (event.persisted)
+      window.addEventListener("pageshow", refreshStudio, { once: true });
+  };
   const onPopState = () => {
     if (
       flight.pathname !== null &&
@@ -98,6 +114,19 @@ function runRefresh(canRetry = true) {
     const retry = canRetry && signal.reason === "timeout";
     if (retry) waiting.push(...listeners);
     else confirm(delivered && !signal.aborted);
+    if (
+      pending &&
+      navigationFrom !== null &&
+      currentLocationPathname() === navigationFrom
+    ) {
+      // Dispatching while Next is navigating would publish the replacement's
+      // unresolved promise over the destination. The pathname effect releases
+      // the slot on commit. A canceled navigation has no pathname effect.
+      awaitingCommit = true;
+      clearTimeout(timer);
+      timer = setTimeout(() => release(flight, true), REFRESH_TIMEOUT_MS);
+      return;
+    }
     release(flight, true, retry);
   };
   try {

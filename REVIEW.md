@@ -60,11 +60,11 @@
 9. Check notification visibility while each karaoke theme is open.
 10. Clear or key a settled job suppression flag outside modal-only effects so a job row reused after the dialog was closed is watched when reopened.
 11. Bound and prune session-scoped suppression maps when fresh data arrives so jobs whose dialogs are never reopened cannot grow the store without limit.
-12. Release single-flight refresh locks on timeout and navigation so an abandoned Server Action never blocks later refreshes or lets late settlement clobber a newer run.
+12. Verify a late settlement after cancellation cannot release the replacement refresh slot.
 13. Navigate during a one-shot studio refresh and verify that the destination receives the committed update without another caller.
-14. Exercise a refresh behind a slow user action and bound the POST from transport start, including one recovery attempt if the POST hangs.
-15. Hold navigation in Next's action queue across a refresh timeout and verify the pathname commit preserves a retry already posting to the destination.
-16. Verify that the router state published to React resolves to the clicked destination while a trailing background POST is still held.
+14. Start the 15 s deadline when the refresh POST is sent. Hold that POST, queue a user action, and verify cancellation sends the user action before the single recovery POST.
+15. Hold navigation across a timeout and verify a pathname commit preserves a retry already posting to that destination. When a caller observes a changed pathname before transport starts, verify the old action is canceled.
+16. Exercise the navigation hook and cross-path popstate before and after POST start. Keep a streaming POST in its slot until settlement and send one destination refresh.
 
 10. Measure the localized repair link within a real list card at narrow column widths on wide screens.
 11. Render queued audio-only and Visualizer songs alongside deferred lyric songs before changing the repair guard.
@@ -184,3 +184,15 @@
 5. Read the failed Video Studio render message in the dialog and check its hover title independently.
 6. Render persisted uncertain Kie messages in both interface languages for bundled, hosted and custom engines. Verify the dashboard instruction precedes retry.
 7. For navigation timeouts, retain the committed route pattern, document readiness and recent HTTP methods and statuses. Exercise each exported field with hostile input.
+8. Exercise the installed Next action queue with the transformed server action reducer with a reference mask that preserves argument zero and verify the refresh POST encodes an empty argument list.
+9. Restore a cached document after abandoning active and queued refreshes. Count recovery requests without another caller.
+10. Read diagnostic locations only in the bounded test metadata header and validate the spec name and coordinates before exporting them.
+11. After the project URL commits, verify the project status is visible in each browser.
+12. After successful refresh delivery, count one delayed retry while status props stay stale and none once the matching props render.
+13. Expand the diagnostics artifact name for every browser across two attempts of the same workflow run and check that all names differ.
+14. Count client refreshes after song creation when the action revalidates the feed and when a committed result returns before revalidation.
+15. Truncate a location mid-column at the metadata limit and reject its valid-looking prefix.
+16. Reject zero in each diagnostic coordinate and highlighted source row.
+17. Inject Unicode line separators and stray fences into the page snapshot and verify it cannot supply a source marker.
+18. Bound trace frame coordinates by the named spec and its UTF-16 line width.
+19. Hold a navigation past the transport deadline and read the state published to React before dispatching the destination POST. Exercise a canceled navigation that never commits.

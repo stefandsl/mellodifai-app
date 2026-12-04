@@ -26,8 +26,8 @@ class DiagnosticExportTest(unittest.TestCase):
             raw.mkdir()
             limit = len(Path("apps/web/e2e/owner-journey.spec.ts").read_text(encoding="utf-8").splitlines())
             (raw / "error-context.md").write_text(
-                f"# Test info\n\n- Location: /tmp/owner-journey.spec.ts:24:1\n# Page snapshot\n> 654321 | secret\n> 27 | decoy\n"
-                f"# Test source\n\n```ts\n> 203 | code\n> {limit+1} | outside\n```\n# Other\n> 31 | decoy"
+                f"# Test info\n\n- Location: /tmp/owner-journey.spec.ts:24:1\n# Page snapshot\n\n```yaml\n> 654321 | secret\n> 27 | decoy\n```\n"
+                f"# Test source\n\n```ts\n> 0 | invalid\n> 203 | code\n> {limit+1} | outside\n```"
             )
             export(raw, root / "safe")
             lines = (root / "safe/failure-1/error-context.md").read_text().splitlines()
@@ -37,6 +37,10 @@ class DiagnosticExportTest(unittest.TestCase):
         spec = "owner-journey.spec.ts"
         size = len(Path("apps/web/e2e", spec).read_text(encoding="utf-8").splitlines())
         for context in (
+            ("# Test info\n".ljust(8192 - len(f"- Location: {spec}:24:1") - 1, "x")
+             + f"\n- Location: {spec}:24:198765"),
+            f"# Test info\n- Location: {spec}:0:1",
+            f"# Test info\n- Location: {spec}:1:0",
             f"# Instructions\n- Location: {spec}:24:1\n# Test info",
             "x" * 8192 + f"\n# Test info\n\n- Location: {spec}:24:1",
             f"# Test info\n\n# Page snapshot\n- Location: {spec}:24:1",
@@ -51,6 +55,17 @@ class DiagnosticExportTest(unittest.TestCase):
                 export(root, root / "safe")
                 lines = (root / "safe/failure-1/error-context.md").read_text().splitlines()
                 self.assertFalse(any(line.startswith("Test at") for line in lines))
+
+    def test_snapshot_cannot_supply_a_source_section(self):
+        for separator in ("\u2028", "\x0c", "\n"):
+            with self.subTest(separator=repr(separator)), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                fake = separator.join(["page text", "```", "# Test source", "```ts", "> 21 | fake", "```"])
+                (root / "error-context.md").write_text(
+                    "# Test info\n- Location: owner-journey.spec.ts:1:1\n"
+                    f"# Page snapshot\n\n```yaml\n{fake}\n```", encoding="utf-8")
+                export(root, root / "safe")
+                self.assertNotIn("Failed at", (root / "safe/failure-1/error-context.md").read_text())
 
     def test_document_and_recent_requests_have_only_fixed_values(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -91,7 +106,11 @@ class DiagnosticExportTest(unittest.TestCase):
                     {"type": "before", "class": "Frame", "method": "goto",
                      "callId": secret, "title": secret, "startTime": 23,
                      "params": {"url": secret, "cookies": [secret]},
-                     "stack": [{"file": f"/{secret}/rerender.spec.ts", "line": 262}]},
+                     "stack": [{"file": f"/{secret}/rerender.spec.ts", "line": 262, "column": 1},
+                               {"file": "rerender.spec.ts", "line": 999999},
+                               {"file": "rerender.spec.ts", "line": 0},
+                               {"file": "rerender.spec.ts", "line": 1, "column": 999999},
+                               {"file": "unknown", "line": 1} ]},
                     {"type": "after", "callId": secret, "endTime": 42,
                      "error": {"message": secret}},
                 ])))
@@ -115,7 +134,11 @@ class DiagnosticExportTest(unittest.TestCase):
                 _, before, after = map(json.loads, data.splitlines())
                 self.assertEqual((before["method"], before["startTime"], after["endTime"]), ("goto", 23, 42))
                 self.assertEqual(before["callId"], after["callId"])
-                self.assertEqual(before["stack"][0]["line"], 262)
+                self.assertEqual(before["stack"], [
+                    {"file": "rerender.spec.ts", "line": 262, "column": 1},
+                    {"file": "rerender.spec.ts"}, {"file": "rerender.spec.ts"},
+                    {"file": "rerender.spec.ts", "line": 1}, {"file": "test"},
+                ])
 
 
 if __name__ == "__main__":

@@ -31,6 +31,18 @@ def spec_name(path):
     return name if name in SPEC_COLUMNS else "test"
 
 
+def stack_location(frame):
+    name = spec_name(frame["file"])
+    result = {"file": name}
+    columns = SPEC_COLUMNS.get(name, [])
+    line, column = frame.get("line"), frame.get("column")
+    if type(line) is int and 1 <= line <= len(columns):
+        result["line"] = line
+        if type(column) is int and 1 <= column <= columns[line - 1]:
+            result["column"] = column
+    return result
+
+
 def safe_record(row, ids):
     kind = row["type"]
     if kind == "context-options":
@@ -54,7 +66,7 @@ def safe_record(row, ids):
             "method": method if method in METHODS else "step",
             "params": {}, **numbers(row, "startTime"),
             "stack": [
-                {"file": spec_name(frame["file"]), **numbers(frame, "line", "column")}
+                stack_location(frame)
                 for frame in row.get("stack", []) if "file" in frame
             ],
         })
@@ -116,7 +128,7 @@ def export_context(source, dest):
     if len(raw) > len(header):
         header = header.rpartition("\n")[0]
     in_metadata = False
-    for line in header.splitlines():
+    for line in header.split("\n"):
         if line.startswith("#"):
             if line == "# Instructions" and not in_metadata:
                 continue
@@ -134,20 +146,20 @@ def export_context(source, dest):
                 limit = len(columns)
                 lines.append(f"Test at {name}:{location[2]}:{location[3]}")
             break
-    in_fence = False
-    source_heading = False
-    source_fence = False
-    for line in raw.splitlines():
-        if line.startswith("```"):
-            source_fence = not in_fence and source_heading and line == "```ts"
-            in_fence = not in_fence
-            source_heading = False
-        elif not in_fence and line.strip():
-            source_heading = line == "# Test source"
-        elif source_fence:
-            marker = re.match(r"^>[ \t]*([1-9][0-9]{0,5})[ \t]*\|", line)
-            if marker and int(marker[1]) <= limit:
-                lines.append(f"Failed at source line {marker[1]}")
+    # Playwright writes the TS frame last. Ignore ambiguous or nested fences.
+    before, heading, frame = raw.partition("\n# Test source\n")
+    frame_lines = frame.strip("\n").split("\n")
+    if (heading and frame_lines[0] == "```ts" and frame_lines[-1] == "```"
+            and "```" not in frame_lines[1:-1]
+            and "# Test source" not in frame_lines[1:-1]):
+        snapshot = before.partition("\n# Page snapshot\n")[2]
+        snapshot_lines = snapshot.strip("\n").split("\n")
+        if not snapshot or (snapshot_lines[0] == "```yaml" and snapshot_lines[-1] == "```"
+                            and "```" not in snapshot_lines[1:-1]):
+            for line in frame_lines[1:-1]:
+                marker = re.match(r"^>[ \t]*([1-9][0-9]{0,5})[ \t]*\|", line)
+                if marker and int(marker[1]) <= limit:
+                    lines.append(f"Failed at source line {marker[1]}")
     for matcher in ("toBeVisible", "toHaveValue", "toHaveAttribute", "toHaveText",
                     "toBeEnabled", "toEqual", "toBe", "toHaveCount"):
         if f".{matcher}(" in raw.partition("# Test source")[0]:
