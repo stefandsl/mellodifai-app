@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import type {
   AppRouterState,
@@ -6,10 +7,12 @@ import type {
 import { addHookAliases } from "next/dist/server/require-hook";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { onRouterTransitionStart } from "../../instrumentation-client";
+import transform from "../../scripts/abortable-action-loader.cjs";
 import {
   cancelStudioRefresh,
   REFRESH_TIMEOUT_MS,
   refreshStudio,
+  refreshStudioConfirmed,
 } from "./refresh";
 
 const { request } = vi.hoisted(() => ({
@@ -31,9 +34,12 @@ const {
   createMutableActionQueue,
 }: typeof import("next/dist/client/components/app-router-instance") =
   requireNext("next/dist/client/components/app-router-instance");
-const queue = createMutableActionQueue({
+const initialState: Partial<AppRouterState> = {
   canonicalUrl: "/library",
-} as AppRouterState);
+  debugInfo: null,
+  tree: ["", {}],
+};
+const queue = createMutableActionQueue(initialState as AppRouterState);
 const publish = vi.fn<(state: ReducerState) => void>();
 
 function enqueue(id: string, args: unknown[] = []) {
@@ -137,8 +143,13 @@ it("revalidates the destination after client navigation during a one-shot refres
     publish,
   );
   cancelStudioRefresh("/playlists");
-  response.resolve();
-  await vi.advanceTimersByTimeAsync(0);
+  try {
+    await vi.advanceTimersByTimeAsync(0);
+    expect(request).toHaveBeenCalledTimes(2);
+  } finally {
+    response.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+  }
   expect(refreshed).toContain("/playlists");
 });
 
@@ -214,5 +225,89 @@ it("publishes the library navigation while its replacement POST is still held", 
   } finally {
     response.resolve();
     await vi.advanceTimersByTimeAsync(0);
+  }
+});
+
+function useInstalledReducer() {
+  const filename = requireNext.resolve(
+    "next/dist/client/components/router-reducer/reducers/server-action-reducer",
+  );
+  const compiled = {
+    exports:
+      {} as typeof import("next/dist/client/components/router-reducer/reducers/server-action-reducer"),
+  };
+  const load = new Function(
+    "require",
+    "module",
+    "exports",
+    transform(readFileSync(filename, "utf8")),
+  );
+  load(createRequire(filename), compiled, compiled.exports);
+  const { serverActionReducer } = compiled.exports;
+  queue.action = (state, action) =>
+    action.type === "server-action"
+      ? serverActionReducer(state, action)
+      : state;
+}
+
+it("reports a rejected zero-argument POST through the installed server action reducer", async () => {
+  useInstalledReducer();
+  const post = vi.fn(
+    async (_url: string, _init: RequestInit) =>
+      new Response(null, { status: 503 }),
+  );
+  vi.stubGlobal("fetch", post);
+  try {
+    const result = refreshStudioConfirmed();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(post.mock.calls[0]?.[1].method).toBe("POST");
+    expect(post.mock.calls[0]?.[1].body).toBe("[]");
+    expect(queue.pending).toBeNull();
+    expect(await result).toBe(false);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("cancels the held POST at 15 seconds, sends the user action and resumes refreshes", async () => {
+  useInstalledReducer();
+  const sent: string[] = [];
+  const held = Promise.withResolvers<Response>();
+  let abortedAt: number | undefined;
+  const start = Date.now();
+  vi.stubGlobal("fetch", (_url: string, init: RequestInit) => {
+    sent.push(new Headers(init.headers).get("next-action") ?? "");
+    if (sent.length === 1) {
+      init.signal?.addEventListener(
+        "abort",
+        () => {
+          abortedAt = Date.now() - start;
+          held.reject(new Error("aborted"));
+        },
+        { once: true },
+      );
+      return held.promise;
+    }
+    return Promise.resolve(new Response(null, { status: 503 }));
+  });
+  try {
+    refreshStudio();
+    await vi.advanceTimersByTimeAsync(0);
+    const user = enqueue("formatStyle").catch(() => {});
+    await vi.advanceTimersByTimeAsync(14_999);
+    expect(sent).toEqual(["studio"]);
+    expect(abortedAt).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(abortedAt).toBe(15_000);
+    expect(sent).toEqual(["studio", "formatStyle", "studio"]);
+    await user;
+    refreshStudio();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(sent).toEqual(["studio", "formatStyle", "studio", "studio"]);
+  } finally {
+    held.resolve(new Response(null, { status: 503 }));
+    await vi.advanceTimersByTimeAsync(0);
+    vi.unstubAllGlobals();
   }
 });

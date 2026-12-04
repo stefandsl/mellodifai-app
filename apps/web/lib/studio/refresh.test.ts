@@ -256,3 +256,55 @@ it.each([true, false])(
     expect(mock.refreshStudioData).toHaveBeenCalledTimes(2);
   },
 );
+
+it("settles both active and queued observers immediately on pagehide", async () => {
+  mock.refreshStudioData.mockReturnValue(new Promise(() => {}));
+  const active = vi.fn();
+  const queued = vi.fn();
+  void refreshStudioConfirmed().then(active);
+  void refreshStudioConfirmed().then(queued);
+  window.dispatchEvent(new Event("pagehide"));
+  await Promise.resolve();
+  expect(active).toHaveBeenCalledExactlyOnceWith(false);
+  expect(queued).toHaveBeenCalledExactlyOnceWith(false);
+});
+
+it("abandons the old request when a new caller observes a changed pathname", async () => {
+  const first = deferred();
+  const second = deferred();
+  mock.refreshStudioData
+    .mockReturnValueOnce(first.promise)
+    .mockReturnValueOnce(second.promise);
+  const old = refreshStudioConfirmed();
+  window.history.pushState({}, "", "/playlists");
+  const destination = refreshStudioConfirmed();
+  expect(mock.refreshStudioData).toHaveBeenCalledTimes(2);
+  expect(mock.refreshStudioData.mock.calls[0]?.[0]?.aborted).toBe(true);
+  expect(await old).toBe(false);
+  first.reject();
+  second.resolve();
+  expect(await destination).toBe(true);
+});
+
+it("does not confirm a timed-out recovery whose action resolves late", async () => {
+  vi.useFakeTimers();
+  const first = deferred();
+  const retry = deferred();
+  mock.refreshStudioData
+    .mockReturnValueOnce(first.promise)
+    .mockReturnValueOnce(retry.promise);
+  const observed = refreshStudioConfirmed();
+  for (const [index, action] of [first, retry].entries()) {
+    const signal = mock.refreshStudioData.mock.calls[
+      index
+    ]?.[0] as AbortSignal & {
+      onStudioPostStart(url: string): void;
+    };
+    signal.onStudioPostStart("/library");
+    await vi.advanceTimersByTimeAsync(15_000);
+    action.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+  }
+  expect(await observed).toBe(false);
+  expect(mock.refreshStudioData).toHaveBeenCalledTimes(2);
+});
