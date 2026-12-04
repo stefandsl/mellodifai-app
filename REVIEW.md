@@ -62,8 +62,8 @@
 11. Bound and prune session-scoped suppression maps when fresh data arrives so jobs whose dialogs are never reopened cannot grow the store without limit.
 12. Release single-flight refresh locks on timeout and navigation so an abandoned Server Action never blocks later refreshes or lets late settlement clobber a newer run.
 13. Navigate during a one-shot studio refresh and verify that the destination receives the committed update without another caller.
-14. Exercise a refresh behind a slow user action and bound the POST from transport start, including one recovery attempt if the POST hangs.
-15. Hold navigation in Next's action queue across a refresh timeout and verify the pathname commit preserves a retry already posting to the destination.
+14. Start the 15 s deadline when the refresh POST is sent. Hold that POST, queue a user action, and verify cancellation sends the user action before the single recovery POST.
+15. Hold navigation across a timeout and verify a pathname commit preserves a retry already posting to that destination. When a refresh caller observes a different pathname from both dispatch and POST, abort the old request and send the replacement immediately.
 16. Verify that the clicked destination commits during an in-flight studio refresh and receives a replacement after the pathname changes.
 
 10. Measure the localized repair link within a real list card at narrow column widths on wide screens.
@@ -184,7 +184,7 @@
 5. Read the failed Video Studio render message in the dialog and check its hover title independently.
 6. Render persisted uncertain Kie messages in both interface languages for bundled, hosted and custom engines. Verify the dashboard instruction precedes retry.
 7. For navigation timeouts, retain the committed route pattern, document readiness and recent HTTP methods and statuses. Exercise each exported field with hostile input.
-8. Exercise studio refreshes on the unmodified Next action queue and verify the action receives only its declared arguments.
+8. Exercise the installed Next action queue with the transformed server action reducer and verify that the refresh POST encodes an empty argument list.
 9. Restore a cached document after abandoning active and queued refreshes. Count recovery requests without another caller.
 10. Read diagnostic locations only in the bounded test metadata header and validate the spec name and coordinates before exporting them.
 11. After the project URL commits, verify the project status is visible in each browser.

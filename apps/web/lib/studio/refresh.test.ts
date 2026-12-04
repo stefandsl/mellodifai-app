@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const mock = vi.hoisted(() => ({
-  refreshStudioData: vi.fn<() => Promise<void>>(),
+  refreshStudioData: vi.fn<(signal: AbortSignal) => Promise<void>>(),
 }));
 vi.mock("@/app/actions/refresh-studio", () => ({
   refreshStudioData: mock.refreshStudioData,
@@ -9,6 +9,7 @@ vi.mock("@/app/actions/refresh-studio", () => ({
 
 import {
   cancelStudioRefresh,
+  REFRESH_TIMEOUT_MS,
   refreshStudio,
   refreshStudioConfirmed,
 } from "./refresh";
@@ -82,6 +83,34 @@ it("still runs a queued pending refresh once when the in-flight refresh rejects"
   expect(mock.refreshStudioData).toHaveBeenCalledTimes(3);
   later.resolve();
   await Promise.resolve();
+});
+
+it("aborts the timed-out action and waits for rejection before dispatching the pending refresh", async () => {
+  vi.useFakeTimers();
+  const stuck = deferred();
+  const recovered = deferred();
+  mock.refreshStudioData
+    .mockReturnValueOnce(stuck.promise)
+    .mockReturnValueOnce(recovered.promise);
+
+  refreshStudio();
+  refreshStudio();
+  const signal = mock.refreshStudioData.mock.calls[0]?.[0] as AbortSignal & {
+    onStudioPostStart(url: string): void;
+  };
+  signal.onStudioPostStart("/library");
+  expect(signal?.aborted).toBe(false);
+  vi.advanceTimersByTime(REFRESH_TIMEOUT_MS);
+  expect(signal?.aborted).toBe(true);
+  for (let i = 0; i < 10; i++) refreshStudio();
+  expect(mock.refreshStudioData).toHaveBeenCalledTimes(1);
+
+  stuck.reject(new DOMException("Aborted", "AbortError"));
+  await Promise.resolve();
+  expect(mock.refreshStudioData).toHaveBeenCalledTimes(2);
+  recovered.resolve();
+  await Promise.resolve();
+  expect(mock.refreshStudioData).toHaveBeenCalledTimes(2);
 });
 
 it("frees the slot without a follow-up refresh when the page navigates", async () => {
@@ -201,6 +230,33 @@ it("keeps an in-flight refresh and pending follow-up on same-path popstate, and 
   await Promise.resolve();
 });
 
+it.each([true, false])(
+  "delivers the retry result (%s) to the original observer",
+  async (success) => {
+    vi.useFakeTimers();
+    const first = deferred();
+    const second = deferred();
+    mock.refreshStudioData
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise);
+    const observer = vi.fn();
+    void refreshStudioConfirmed().then(observer);
+    const signal = mock.refreshStudioData.mock.calls[0]?.[0] as AbortSignal & {
+      onStudioPostStart(url: string): void;
+    };
+    signal.onStudioPostStart("/library");
+    await vi.advanceTimersByTimeAsync(REFRESH_TIMEOUT_MS);
+    first.reject();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(observer).not.toHaveBeenCalled();
+    if (success) second.resolve();
+    else second.reject();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(observer).toHaveBeenCalledExactlyOnceWith(success);
+    expect(mock.refreshStudioData).toHaveBeenCalledTimes(2);
+  },
+);
+
 it("settles both active and queued observers immediately on pagehide", async () => {
   mock.refreshStudioData.mockReturnValue(new Promise(() => {}));
   const active = vi.fn();
@@ -229,8 +285,42 @@ it("recovers an abandoned refresh once on bfcache restoration", () => {
   expect(mock.refreshStudioData).toHaveBeenCalledTimes(2);
 });
 
-it("dispatches the public studio action without client transport arguments", () => {
-  mock.refreshStudioData.mockReturnValue(new Promise(() => {}));
-  refreshStudio();
-  expect(mock.refreshStudioData.mock.calls[0]?.length).toBe(0);
+it("abandons the old request when a new caller observes a changed pathname", async () => {
+  const first = deferred();
+  const second = deferred();
+  mock.refreshStudioData
+    .mockReturnValueOnce(first.promise)
+    .mockReturnValueOnce(second.promise);
+  const old = refreshStudioConfirmed();
+  window.history.pushState({}, "", "/playlists");
+  const destination = refreshStudioConfirmed();
+  expect(mock.refreshStudioData).toHaveBeenCalledTimes(2);
+  expect(mock.refreshStudioData.mock.calls[0]?.[0]?.aborted).toBe(true);
+  expect(await old).toBe(false);
+  first.reject();
+  second.resolve();
+  expect(await destination).toBe(true);
+});
+
+it("does not confirm a timed-out recovery whose action resolves late", async () => {
+  vi.useFakeTimers();
+  const first = deferred();
+  const retry = deferred();
+  mock.refreshStudioData
+    .mockReturnValueOnce(first.promise)
+    .mockReturnValueOnce(retry.promise);
+  const observed = refreshStudioConfirmed();
+  for (const [index, action] of [first, retry].entries()) {
+    const signal = mock.refreshStudioData.mock.calls[
+      index
+    ]?.[0] as AbortSignal & {
+      onStudioPostStart(url: string): void;
+    };
+    signal.onStudioPostStart("/library");
+    await vi.advanceTimersByTimeAsync(15_000);
+    action.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+  }
+  expect(await observed).toBe(false);
+  expect(mock.refreshStudioData).toHaveBeenCalledTimes(2);
 });

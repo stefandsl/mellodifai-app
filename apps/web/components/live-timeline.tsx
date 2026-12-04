@@ -95,9 +95,9 @@ export function LiveTimeline({
     void refreshStudioConfirmed().then((delivered) => {
       // A settled action can precede the matching server render. Matching
       // props replace this record during the grace period and cancel its retry.
-      const staleStatus =
+      const staleAtSend =
         snapshot.status !== null && snapshot.status !== status;
-      if (!retry && (!delivered || staleStatus))
+      if (!retry && (!delivered || staleAtSend))
         delivery.retryAt = Date.now() + RETRY_DELAY_MS;
     });
   });

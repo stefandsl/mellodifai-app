@@ -1,7 +1,10 @@
 import { refreshStudioData } from "@/app/actions/refresh-studio";
 
+export const REFRESH_TIMEOUT_MS = 15_000;
+
 type InFlight = {
   abandon: (reason: "pagehide" | "client-navigation") => void;
+  dispatchedFrom: string | null;
   pathname: string | null;
   cleanup: () => void;
 };
@@ -18,21 +21,23 @@ function currentLocationPathname(): string | null {
   return typeof window !== "undefined" ? window.location.pathname : null;
 }
 
-function release(flight: InFlight, runPending: boolean) {
+function release(flight: InFlight, runPending: boolean, retry = false) {
   if (current !== flight) return;
   current = null;
   flight.cleanup();
   if (runPending && pending) runRefresh();
+  else if (runPending && retry) runRefresh(false);
   else if (!runPending) pending = false;
 }
 
-function runRefresh() {
+function runRefresh(canRetry = true) {
   pending = false;
   const listeners = waiting;
   waiting = [];
   const confirm = (delivered: boolean) => {
     for (const resolve of listeners) resolve(delivered);
   };
+  const controller = new AbortController();
   const startPath = currentLocationPathname();
   const abandon = (reason: "pagehide" | "client-navigation") => {
     if (reason === "client-navigation") pending = true;
@@ -41,8 +46,25 @@ function runRefresh() {
       for (const resolve of waiting) resolve(false);
       waiting = [];
     }
+    controller.abort(reason);
     release(flight, reason !== "pagehide");
   };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const signal = Object.assign(controller.signal, {
+    onStudioPostStart(url: string) {
+      if (!controller.signal.aborted && timer === undefined) {
+        // A retry can reach the head of Next's queue after navigation
+        // resolves but before the browser commits its new pathname.
+        if (typeof window !== "undefined") {
+          flight.pathname = new URL(url, window.location.href).pathname;
+        }
+        timer = setTimeout(
+          () => controller.abort("timeout"),
+          REFRESH_TIMEOUT_MS,
+        );
+      }
+    },
+  });
   const onPageHide = (event: PageTransitionEvent) => {
     abandon("pagehide");
     if (event.persisted)
@@ -62,8 +84,10 @@ function runRefresh() {
   }
   const flight: InFlight = {
     abandon,
+    dispatchedFrom: startPath,
     pathname: startPath,
     cleanup: () => {
+      clearTimeout(timer);
       if (typeof window !== "undefined") {
         window.removeEventListener("pagehide", onPageHide);
         window.removeEventListener("popstate", onPopState);
@@ -71,15 +95,19 @@ function runRefresh() {
     },
   };
   current = flight;
-  // Still run a queued refresh once if the in-flight request fails
+  // Still run a queued refresh once if the in-flight request fails, times out,
   // or is abandoned by a client navigation; only pagehide drops a queued follow-up.
   const settle = (delivered: boolean) => {
     if (current !== flight) return;
-    confirm(delivered);
-    release(flight, true);
+    const retry = canRetry && signal.reason === "timeout";
+    if (retry) waiting.push(...listeners);
+    else confirm(delivered && !signal.aborted);
+    release(flight, true, retry);
   };
   try {
-    void refreshStudioData().then(
+    // The client reducer consumes the signal before encoding the zero-argument action.
+    const request: (signal: AbortSignal) => Promise<void> = refreshStudioData;
+    void request(signal).then(
       () => settle(true),
       () => settle(false),
     );
@@ -105,6 +133,7 @@ export function refreshStudio() {
     if (
       current.pathname !== null &&
       pathname !== null &&
+      current.dispatchedFrom !== pathname &&
       current.pathname !== pathname
     ) {
       current.abandon("client-navigation");

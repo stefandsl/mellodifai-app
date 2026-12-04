@@ -55,10 +55,13 @@ test("native document navigation during a project timeline refresh", async ({
   }
 });
 
-for (const queued of [true, false]) {
-  test(`client navigation recovers a ${queued ? "queued" : "one-shot"} timeline refresh`, async ({
-    page,
-  }) => {
+for (const recovery of ["queued", "one-shot", "timeout"] as const) {
+  const queued = recovery !== "one-shot";
+  const title =
+    recovery === "timeout"
+      ? "timeout during a pending project timeline refresh runs the queued refresh once"
+      : `client navigation recovers a ${recovery} timeline refresh`;
+  test(title, async ({ page }) => {
     const db = serviceClient();
     const owner = await getAdminId();
     const project = await db
@@ -221,6 +224,20 @@ for (const queued of [true, false]) {
         await secondStatusPolled.promise;
         await firstRefreshSeen.promise;
         expect(projectActionCount).toBe(1);
+
+        if (recovery === "timeout") {
+          // Keep the first route held. Only cancellation by the app can advance
+          // the router on this page and send the pending action to the server.
+          await expect(
+            page.getByRole("heading", {
+              name: "Recovered timeline",
+              exact: true,
+            }),
+          ).toBeVisible();
+          expect(projectActionCount).toBe(2);
+          await expect(page).toHaveURL(new RegExp(`${path}$`, "u"));
+          return;
+        }
 
         // The client navigation must commit while the original request remains held.
         await page.getByRole("link", { name: "Libreria", exact: true }).click();

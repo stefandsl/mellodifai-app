@@ -546,6 +546,35 @@ it.each([
   },
 );
 
+it("sends two refreshes when a hung POST times out and its retry delivers the status", async () => {
+  mock.refresh.mockImplementationOnce(
+    (
+      signal: AbortSignal & {
+        onStudioPostStart(url: string): void;
+      },
+    ) => {
+      signal.onStudioPostStart("/projects/1");
+      return new Promise<void>((_, reject) => {
+        signal.addEventListener("abort", () => reject(signal.reason), {
+          once: true,
+        });
+      });
+    },
+  );
+  const view = timeline();
+  await advance(0);
+  Object.assign(db.tables.versions?.[0] as object, { status: "lyrics_review" });
+  await advance(2000);
+  expect(mock.refresh).toHaveBeenCalledOnce();
+  await advance(14_999);
+  expect(mock.refresh).toHaveBeenCalledOnce();
+  await advance(1);
+  expect(mock.refresh).toHaveBeenCalledTimes(2);
+  view.update([queued], "lyrics_review");
+  await advance(60_000);
+  expect(mock.refresh).toHaveBeenCalledTimes(2);
+});
+
 it("retries a delivered refresh once when the rendered status stays stale", async () => {
   Object.assign(db.tables.versions?.[0] as object, { status: "lyrics_review" });
   timeline();
