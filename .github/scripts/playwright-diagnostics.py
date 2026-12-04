@@ -1,7 +1,5 @@
 """Export Playwright action timing and failure locations without captured data."""
-from collections import deque
 from http import HTTPStatus
-from urllib.parse import urlsplit
 import json
 import re
 import sys
@@ -80,60 +78,29 @@ def export_trace(source, dest):
                         out.write(json.dumps(row).encode() + b"\n")
 
 
-def request_route(url):
-    try:
-        path = urlsplit(url).path
-    except (ValueError, TypeError):
-        return "other"
-    if path in DOCUMENT_ROUTES:
-        return path
-    if re.fullmatch(r"/projects/[^/]+", path):
-        return "/projects/[id]"
-    for prefix in ("/_next/", "/media/", "/rest/v1/"):
-        if path.startswith(prefix):
-            return prefix + "*"
-    return "other"
+def allowed(value, choices, fallback):
+    return value if isinstance(value, str) and value in choices else fallback
 
 
-def export_browser(directory, dest):
-    document = {}
-    source = directory / "document-state.json"
-    if source.is_file():
-        document = json.loads(source.read_text(encoding="utf-8"))
-    route = document.get("route")
-    state = document.get("readyState")
-    requests = deque(maxlen=10)
-    trace = directory / "trace.zip"
-    if trace.is_file():
-        with ZipFile(trace) as archive:
-            for name in archive.namelist():
-                if not re.fullmatch(r"(?:[0-9]+-)?trace\.network", name):
-                    continue
-                with archive.open(name) as stream:
-                    for line in stream:
-                        try:
-                            row = json.loads(line)
-                        except ValueError:
-                            continue
-                        if row.get("type") != "resource-snapshot":
-                            continue
-                        snapshot = row["snapshot"]
-                        request = snapshot["request"]
-                        method = request.get("method")
-                        status = snapshot.get("response", {}).get("status")
-                        requests.append({
-                            "route": request_route(request.get("url", "")),
-                            "method": method if isinstance(method, str) and method in HTTP_METHODS else "other",
-                            "status": status if type(status) is int and status in HTTP_STATUSES else "unknown",
-                        })
-    if document or requests:
-        (dest / "browser.json").write_text(json.dumps({
-            "document": {
-                "route": route if isinstance(route, str) and route in DOCUMENT_ROUTES else "other",
-                "readyState": state if isinstance(state, str) and state in READY_STATES else "unknown",
-            },
-            "requests": list(requests),
-        }), encoding="utf-8")
+def export_browser(source, dest):
+    facts = json.loads(source.read_text(encoding="utf-8"))
+    document = facts.get("document", {})
+    routes = DOCUMENT_ROUTES | {"/_next/*", "/media/*", "/rest/v1/*"}
+    requests = []
+    for row in facts.get("requests", [])[-10:]:
+        status = row.get("status")
+        requests.append({
+            "route": allowed(row.get("route"), routes, "other"),
+            "method": allowed(row.get("method"), HTTP_METHODS, "other"),
+            "status": status if type(status) is int and status in HTTP_STATUSES else "unknown",
+        })
+    dest.write_text(json.dumps({
+        "document": {
+            "route": allowed(document.get("route"), DOCUMENT_ROUTES, "other"),
+            "readyState": allowed(document.get("readyState"), READY_STATES, "unknown"),
+        },
+        "requests": requests,
+    }), encoding="utf-8")
 
 
 def export_context(source, dest):
@@ -172,12 +139,14 @@ def export_context(source, dest):
 def export(results, output):
     # Fail closed if another invocation already populated the upload directory.
     output.mkdir(parents=True, exist_ok=False)
-    dirs = {p.parent for pattern in ("error-context.md", "trace.zip")
+    dirs = {p.parent for pattern in ("error-context.md", "trace.zip", "browser-facts.json")
             for p in results.rglob(pattern)}
     for index, directory in enumerate(sorted(dirs), start=1):
         dest = output / f"failure-{index}"
         dest.mkdir()
-        export_browser(directory, dest)
+        facts = directory / "browser-facts.json"
+        if facts.is_file():
+            export_browser(facts, dest / "browser.json")
         for filename, writer in (("trace.zip", export_trace), ("error-context.md", export_context)):
             if (directory / filename).is_file():
                 writer(directory / filename, dest / filename)

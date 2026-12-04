@@ -29,19 +29,15 @@ class DiagnosticExportTest(unittest.TestCase):
             root = Path(tmp)
             raw = root / "raw"
             raw.mkdir()
-            (raw / "error-context.md").touch()
-            (raw / "document-state.json").write_text(json.dumps({
-                "route": "/projects/[id]", "readyState":"interactive", "secret":"canary",
+            source = raw / "browser-facts.json"
+            source.write_text(json.dumps({
+                "document": {"route": "/projects/[id]", "readyState": "interactive", "secret": "canary"},
+                "requests": [{"route": "/create", "method": "PUT", "status": 201}] * 15 + [
+                    {"route": "/projects/[id]", "method": "POST", "status": 503, "headers": ["canary"],
+                     "url": "/projects/canary?code=canary", "body": "canary"},
+                    {"route": "/projects/canary", "method": "canary", "status": 654321},
+                ],
             }))
-            with ZipFile(raw / "trace.zip", "w") as archive:
-                def entry(path, method, status):
-                    return json.dumps({"type":"resource-snapshot","snapshot":{
-                        "request":{"url":"http://localhost:12345"+path,"method":method,"headers":["canary"],"postData":"canary"},
-                        "response":{"status":status,"content":{"text":"canary"}}
-                    }})
-                archive.writestr("0-trace.network","\n".join([entry("/create", "PUT", 201)]*15+[
-                    entry("/projects/canary?token=canary#canary","POST",503),
-                    entry("/canary","canary",654321)]))
             export(raw, root / "safe")
             facts = json.loads((root / "safe/failure-1/browser.json").read_text())
             self.assertEqual(facts["document"], {"route":"/projects/[id]","readyState":"interactive"})
@@ -50,7 +46,7 @@ class DiagnosticExportTest(unittest.TestCase):
                 {"route":"/projects/[id]","method":"POST","status":503},
                 {"route":"other","method":"other","status":"unknown"}])
             self.assertNotIn("canary",json.dumps(facts))
-            (raw / "document-state.json").write_text(json.dumps({"route":"/projects/canary","readyState":"canary"}))
+            source.write_text(json.dumps({"document": {"route": "/projects/canary", "readyState": "canary"}}))
             export(raw, root / "second")
             self.assertEqual(json.loads((root / "second/failure-1/browser.json").read_text())["document"],
                              {"route":"other","readyState":"unknown"})
