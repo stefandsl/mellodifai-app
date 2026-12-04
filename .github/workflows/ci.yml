@@ -16,12 +16,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - browser: firefox
+          - browser: webkit
             port: "3234"
             auth_port: "3235"
             edge_port: "3236"
             scenario: "PR"
-          - browser: firefox
+          - browser: webkit
             port: "3244"
             auth_port: "3245"
             edge_port: "3246"
@@ -36,7 +36,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ matrix.scenario == 'main' && 'd227500b21962f18c7584863befd8707d0e4ac23' || '63c86c59bb71e7144e28ac5940ef03080a9bca97' }}
+          ref: ${{ matrix.scenario == 'main' && 'd227500b21962f18c7584863befd8707d0e4ac23' || 'd7b2076a1320658934e547187e70ccb831197d0f' }}
+      - name: Use the same song-assets diagnostics on both revisions
+        run: |
+          git fetch --no-tags --depth=1 origin d7b2076a1320658934e547187e70ccb831197d0f
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git restore --source FETCH_HEAD --worktree -- apps/web/e2e/song-assets.spec.ts
       - name: Fetch release tags for changelog
         run: git fetch --no-tags --depth=1 origin "+refs/tags/*:refs/tags/*"
       - name: Keep runtime and caches off C and restore native build
@@ -70,14 +75,14 @@ jobs:
       - run: pnpm ops rotate-auth-keys.ts --env e2e
       - name: Studio journeys on ${{ matrix.browser }}
         run: |
-          pnpm --filter @mellodifai/web exec playwright test -c playwright.studio.config.ts --project=firefox song-assets.spec.ts
+          pnpm --filter @mellodifai/web exec playwright test -c playwright.studio.config.ts --project=webkit offline.spec.ts song-assets.spec.ts
           exit $LASTEXITCODE
       - name: Identify visible project and feed controls on failure
         if: failure()
         run: |
           Get-ChildItem "$env:RUNNER_TEMP/test-results" -Recurse -Filter error-context.md | ForEach-Object {
             $snapshot = ((Get-Content -Raw -LiteralPath $_.FullName) -split '# Page snapshot',2)[-1] -split '# Test source',2
-            foreach ($label in @('Bozza testi','Revisione testi','Crea canzone','Luce sul porto','Pioggia di novembre','Stili','Libreria','Accedi')) {
+            foreach ($label in @('Bozza testi','Revisione testi','Crea canzone','Luce sul porto','Pioggia di novembre','Stili','Libreria','Accedi','Application error','Internal Server Error','404','This page could not be found','Si è verificato','Riprova','Timeline','Titolo','Loading','Caricamento')) {
               Write-Host "$label visible = $($snapshot[0].Contains($label))"
             }
           }
