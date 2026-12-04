@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { runInNewContext } from "node:vm";
+import userEvent from "@testing-library/user-event";
 import {
   afterEach,
   beforeAll,
@@ -133,7 +134,7 @@ describe("public site vanilla islands on built static HTML", () => {
     document.body.innerHTML = "";
   });
 
-  it("replays activation before the agents island starts exactly once", () => {
+  function earlyButton() {
     loadBuiltDocument(homeHtml);
     for (const script of document.head.querySelectorAll(
       "script:not([src]):not([type])",
@@ -148,6 +149,54 @@ describe("public site vanilla islands on built static HTML", () => {
       "[data-site-agents-menu] button",
     );
     if (!button) throw new Error("Missing agents menu button");
+    // jsdom does not apply the desktop media query that reveals the navigation.
+    for (
+      let node: HTMLElement | null = button;
+      node;
+      node = node.parentElement
+    ) {
+      if (getComputedStyle(node).display === "none")
+        node.style.display = "block";
+    }
+    return button;
+  }
+
+  it.each(["Enter", " "])(
+    "focuses the first link after early %j activation",
+    async (key) => {
+      const button = earlyButton();
+      button.focus();
+      expect(button).toBe(document.activeElement);
+      await userEvent.setup().keyboard(key === "Enter" ? "{Enter}" : " ");
+      initHome();
+      expect(document.activeElement).toBe(
+        document.querySelector(".site-agents-popover__item"),
+      );
+    },
+  );
+
+  it("preserves focus moved after early keyboard activation", () => {
+    const button = earlyButton();
+    button.focus();
+    button.click();
+    expect(button.dataset.early).toBe("keyboard");
+    const elsewhere = document.createElement("button");
+    document.body.append(elsewhere);
+    elsewhere.focus();
+    initHome();
+    expect(document.activeElement).toBe(elsewhere);
+  });
+
+  it("closes after two early activations", () => {
+    const button = earlyButton();
+    button.click();
+    button.click();
+    initHome();
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("replays activation before the agents island starts exactly once", () => {
+    const button = earlyButton();
     button.click();
     initHome();
     expect(button.getAttribute("aria-expanded")).toBe("true");

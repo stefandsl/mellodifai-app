@@ -21,6 +21,7 @@ import { useLocale } from "./locale-provider";
 
 // Events kept per job, so a busy job cannot discard another job's last status line.
 const KEEP = 200;
+const RETRY_DELAY_MS = 2 * FAST_MS;
 
 export type TimelineJob = {
   id: string;
@@ -54,32 +55,45 @@ export function LiveTimeline({
   const lastRefresh = useRef<{
     versionId: string;
     status: VersionStatus | null;
-    failed: boolean;
+    retryAt: number | null;
   }>({
     versionId,
     status,
-    failed: false,
+    retryAt: null,
   });
   useEffect(() => {
     setJobs(initialJobs);
     setEvents(initialEvents);
+  }, [initialJobs, initialEvents]);
+  useEffect(() => {
     // Stale server props for a deleted version can arrive after its final poll.
     if (
       lastRefresh.current.versionId !== versionId ||
       lastRefresh.current.status !== null
     )
-      lastRefresh.current = { versionId, status, failed: false };
-  }, [initialJobs, initialEvents, status, versionId]);
+      lastRefresh.current = { versionId, status, retryAt: null };
+  }, [status, versionId]);
   const show = useEffectEvent((snapshot: TimelineSnapshot) => {
     if (snapshot.status !== null) setJobs(snapshot.jobs);
     const previous = lastRefresh.current;
-    if (snapshot.status === previous.status && !previous.failed) return;
-    const delivery = { versionId, status: snapshot.status, failed: false };
+    const retry = snapshot.status === previous.status;
+    if (
+      retry &&
+      (previous.retryAt === null ||
+        Date.now() < previous.retryAt ||
+        document.visibilityState === "hidden")
+    )
+      return;
+    const delivery: typeof previous = {
+      versionId,
+      status: snapshot.status,
+      retryAt: null,
+    };
     lastRefresh.current = delivery;
     // Keep delivering job changes and coalescing later status transitions
     // while Next holds this request. A stale completion only updates its own record.
     void refreshStudioConfirmed().then((delivered) => {
-      delivery.failed = !delivered;
+      if (!delivered && !retry) delivery.retryAt = Date.now() + RETRY_DELAY_MS;
     });
   });
   // biome-ignore lint/correctness/useExhaustiveDependencies: new server data restarts the watch, so a value read before that data cannot stay on screen.
@@ -88,7 +102,8 @@ export function LiveTimeline({
       watch(
         {
           ...timelineWatch(createClient(), versionId),
-          repeatMs: () => (lastRefresh.current.failed ? FAST_MS : undefined),
+          repeatMs: () =>
+            lastRefresh.current.retryAt !== null ? RETRY_DELAY_MS : undefined,
         },
         show,
       ),

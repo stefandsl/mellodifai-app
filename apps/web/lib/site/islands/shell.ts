@@ -193,7 +193,10 @@ function initAgentsMenu(): void {
     delete boot.__siteEarlyAgents;
   }
   if (trigger.dataset.early) {
-    open(trigger.dataset.early === "keyboard");
+    open(
+      trigger.dataset.early === "keyboard" &&
+        document.activeElement === trigger,
+    );
     delete trigger.dataset.early;
   }
   trigger.addEventListener("click", () => {

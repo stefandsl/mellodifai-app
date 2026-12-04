@@ -41,10 +41,9 @@ export function formatJobError(
   const bundled = options?.isDesktop && !options.customEngineFolder;
   if (
     text === KIE_SUBMISSION_UNKNOWN ||
-    (bundled &&
-      /kie submission state unknown|Non so se kie ha ricevuto la richiesta/iu.test(
-        text,
-      ))
+    /kie submission state unknown|Non so se kie ha ricevuto la richiesta|outcome unknown, .*until checked on the kie dashboard/iu.test(
+      text,
+    )
   )
     return lang === "it"
       ? "Esito dell’invio incerto. Controlla la dashboard di kie prima di riprovare."

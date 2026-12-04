@@ -225,6 +225,8 @@ function RenderControl({ clip }: { clip: Clip }) {
     (!settled && (video?.status === "queued" || video?.status === "running")
       ? video.status
       : null);
+  const failureReason =
+    video?.status === "failed" && video.error ? jobError(video.error) : "";
   const mediaReason = useMissingMedia("visualizer", lang);
   const allowed = canVisualize(clip);
   const queue = watched?.queue ?? video?.queuePosition ?? null;
@@ -243,10 +245,10 @@ function RenderControl({ clip }: { clip: Clip }) {
       {video?.status === "failed" && !active ? (
         <p
           className="min-w-0 flex-1 truncate text-xs text-[var(--danger)]"
-          title={jobError(video.error ?? "")}
+          title={failureReason}
         >
           {stf(lang, "vs.failed", { title })}
-          {video.error ? `: ${jobError(video.error)}` : ""}
+          {failureReason ? `: ${failureReason}` : ""}
         </p>
       ) : video?.downloadUrl && !active ? (
         <a

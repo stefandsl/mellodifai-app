@@ -94,8 +94,11 @@ function runRefresh(canRetry = true) {
   // Still run a queued refresh once if the in-flight request fails, times out,
   // or is abandoned by a client navigation; only pagehide drops a queued follow-up.
   const settle = (delivered: boolean) => {
-    confirm(delivered && !signal.aborted);
-    release(flight, true, canRetry && signal.reason === "timeout");
+    if (current !== flight) return;
+    const retry = canRetry && signal.reason === "timeout";
+    if (retry) waiting.push(...listeners);
+    else confirm(delivered && !signal.aborted);
+    release(flight, true, retry);
   };
   try {
     // The client reducer consumes the signal before encoding the zero-argument action.

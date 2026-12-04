@@ -174,3 +174,13 @@
 
 8. Inspect the exported trace and failure context from an authenticated browser fixture for credential-bearing fields and verify action timing survives.
 9. Sweep a cache carrying a valid path and dead PID but a different host.
+
+## Round-trip regression checks
+
+1. Count refresh requests for a stable active, idle or deleted version through permanent rejection and recovery. Superseding status, hidden tabs and unmounts must stop stale retries.
+2. Hold the first refresh POST through its timeout. Confirm observers only after the recovery POST settles and count both requests.
+3. Accept highlighted source lines only inside the Test source section and within the named spec file.
+4. Exercise two pre-island menu activations and verify Enter and Space focus the first item only while the trigger retains focus.
+5. Read the failed Video Studio render message in the dialog and check its hover title independently.
+6. Render persisted uncertain Kie messages in both interface languages for bundled, hosted and custom engines. Verify the dashboard instruction precedes retry.
+7. For navigation timeouts, retain the committed route pattern, document readiness and recent HTTP methods and statuses. Exercise each exported field with hostile input.

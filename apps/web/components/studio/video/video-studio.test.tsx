@@ -599,6 +599,9 @@ describe("Video Studio", () => {
       }),
     );
     expect(
+      within(dialog).getByText(/Strumenti multimediali mancanti: ffmpeg/u),
+    ).toBeVisible();
+    expect(
       within(dialog).getByTitle(/Strumenti multimediali mancanti: ffmpeg/u),
     ).toBeInTheDocument();
     expect(

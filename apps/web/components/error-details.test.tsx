@@ -103,3 +103,36 @@ it.each([false, true])(
     );
   },
 );
+
+it.each(["en", "it"] as const)(
+  "localizes old uncertain kie rows in %s on every engine",
+  (lang) => {
+    const panel = render(null);
+    for (const [isDesktop, customEngineFolder] of [
+      [false, false],
+      [true, true],
+      [true, false],
+    ]) {
+      for (const raw of [
+        "Non so se kie ha ricevuto la richiesta: controlla la dashboard di kie prima di riprovare.",
+        "kie submission state unknown: resolve it in the kie dashboard first",
+        "generate: attempt 1 outcome unknown, ledger held at 5 credits until checked on the kie dashboard: disconnected",
+      ]) {
+        panel.rerender(
+          <LocaleProvider value={lang}>
+            <WorkerStateProvider
+              value={{ ...NO_WORKER, isDesktop, customEngineFolder }}
+            >
+              <ErrorDetails text={raw} />
+            </WorkerStateProvider>
+          </LocaleProvider>,
+        );
+        expect(screen.getByRole("alert")).toHaveTextContent(
+          lang === "it"
+            ? "Controlla la dashboard di kie prima di riprovare."
+            : "Check the kie dashboard before trying again.",
+        );
+      }
+    }
+  },
+);

@@ -520,14 +520,96 @@ it("catches every job's last progress after more than a page of hidden events", 
   expect(pages[0]?.filters).toContain("id=gt.0");
 });
 
-it("recovers a version transition after its only refresh request fails", async () => {
-  mock.refresh.mockRejectedValueOnce(new Error("connection lost"));
+it.each([
+  ["running", true],
+  ["done", true],
+  ["running", false],
+  ["done", false],
+] as const)(
+  "bounds refreshes for %s jobs (permanent rejection %s)",
+  async (status, permanent) => {
+    if (permanent) mock.refresh.mockRejectedValue(new Error("gone"));
+    else mock.refresh.mockRejectedValueOnce(new Error("connection lost"));
+    Object.assign(stored(), { status });
+    Object.assign(db.tables.versions?.[0] as object, {
+      status: "lyrics_review",
+    });
+    timeline();
+    await advance(0);
+    await advance(3999);
+    expect(mock.refresh).toHaveBeenCalledOnce();
+    await advance(56001);
+    expect(mock.refresh).toHaveBeenCalledTimes(2);
+  },
+);
+
+it.each(["unmount", "hide", "new status"])(
+  "stops a pending retry on %s",
+  async (reason) => {
+    mock.refresh.mockRejectedValueOnce(new Error("gone"));
+    Object.assign(db.tables.versions?.[0] as object, {
+      status: "lyrics_review",
+    });
+    const view = timeline();
+    await advance(0);
+    expect(mock.refresh).toHaveBeenCalledOnce();
+    try {
+      if (reason === "unmount") view.unmount();
+      if (reason === "hide") {
+        Object.defineProperty(document, "visibilityState", {
+          configurable: true,
+          value: "hidden",
+        });
+        document.dispatchEvent(new Event("visibilitychange"));
+      }
+      if (reason === "new status") {
+        Object.assign(db.tables.versions?.[0] as object, {
+          status: "song_queued",
+        });
+        await advance(2000);
+        expect(mock.refresh).toHaveBeenCalledTimes(2);
+      }
+      await advance(60000);
+      expect(mock.refresh).toHaveBeenCalledTimes(
+        reason === "new status" ? 2 : 1,
+      );
+    } finally {
+      if (reason === "hide")
+        Reflect.deleteProperty(document, "visibilityState");
+    }
+  },
+);
+
+it("drops a due retry when the tab hides during its poll", async () => {
+  mock.refresh.mockRejectedValueOnce(new Error("gone"));
   Object.assign(db.tables.versions?.[0] as object, { status: "lyrics_review" });
   timeline();
-  await advance(0);
   await advance(2000);
-  expect(mock.refresh).toHaveBeenCalledTimes(2);
-  await advance(10000);
+  const poll = Promise.withResolvers<void>();
+  db.gate = () => poll.promise;
+  try {
+    await advance(2000);
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      value: "hidden",
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+    await act(async () => poll.resolve());
+    expect(mock.refresh).toHaveBeenCalledOnce();
+  } finally {
+    db.gate = null;
+    Reflect.deleteProperty(document, "visibilityState");
+  }
+});
+
+it("confirms a timed out timeline refresh after its transport retry", async () => {
+  mock.refresh.mockImplementationOnce((signal) => {
+    signal.onStudioPostStart("/library");
+    return new Promise((_, reject) => signal.addEventListener("abort", reject));
+  });
+  Object.assign(db.tables.versions?.[0] as object, { status: "lyrics_review" });
+  timeline();
+  await advance(60000);
   expect(mock.refresh).toHaveBeenCalledTimes(2);
 });
 

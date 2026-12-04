@@ -10,6 +10,51 @@ export = runpy.run_path(str(Path(__file__).with_name("playwright-diagnostics.py"
 
 
 class DiagnosticExportTest(unittest.TestCase):
+    def test_context_line_must_belong_to_the_spec_and_source_section(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            raw = root / "raw"
+            raw.mkdir()
+            limit = len(Path("apps/web/e2e/owner-journey.spec.ts").read_text(encoding="utf-8").splitlines())
+            (raw / "error-context.md").write_text(
+                f"- Location: /tmp/owner-journey.spec.ts:24:1\n# Page snapshot\n> 654321 | secret\n> 27 | decoy\n"
+                f"# Test source\n\n```ts\n> 203 | code\n> {limit+1} | outside\n```\n# Other\n> 31 | decoy"
+            )
+            export(raw, root / "safe")
+            lines = (root / "safe/failure-1/error-context.md").read_text().splitlines()
+            self.assertEqual([s for s in lines if s.startswith("Failed at")], ["Failed at source line 203"])
+
+    def test_document_and_recent_requests_have_only_fixed_values(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            raw = root / "raw"
+            raw.mkdir()
+            (raw / "error-context.md").touch()
+            (raw / "document-state.json").write_text(json.dumps({
+                "route": "/projects/[id]", "readyState":"interactive", "secret":"canary",
+            }))
+            with ZipFile(raw / "trace.zip", "w") as archive:
+                def entry(path, method, status):
+                    return json.dumps({"type":"resource-snapshot","snapshot":{
+                        "request":{"url":"http://localhost:12345"+path,"method":method,"headers":["canary"],"postData":"canary"},
+                        "response":{"status":status,"content":{"text":"canary"}}
+                    }})
+                archive.writestr("0-trace.network","\n".join([entry("/create", "PUT", 201)]*15+[
+                    entry("/projects/canary?token=canary#canary","POST",503),
+                    entry("/canary","canary",654321)]))
+            export(raw, root / "safe")
+            facts = json.loads((root / "safe/failure-1/browser.json").read_text())
+            self.assertEqual(facts["document"], {"route":"/projects/[id]","readyState":"interactive"})
+            self.assertEqual(len(facts["requests"]), 10)
+            self.assertEqual(facts["requests"][-2:], [
+                {"route":"/projects/[id]","method":"POST","status":503},
+                {"route":"other","method":"other","status":"unknown"}])
+            self.assertNotIn("canary",json.dumps(facts))
+            (raw / "document-state.json").write_text(json.dumps({"route":"/projects/canary","readyState":"canary"}))
+            export(raw, root / "second")
+            self.assertEqual(json.loads((root / "second/failure-1/browser.json").read_text())["document"],
+                             {"route":"other","readyState":"unknown"})
+
     def test_only_timings_and_reviewable_locations_survive(self):
         secret = "synthetic-credential-canary"
         with tempfile.TemporaryDirectory() as tmp:
@@ -29,7 +74,7 @@ class DiagnosticExportTest(unittest.TestCase):
                 archive.writestr("trace.network", secret)
                 archive.writestr("attachments/private", secret)
             (raw / "error-context.md").write_text(
-                f"- Location: /{secret}/rerender.spec.ts:32:1\n# Test source\n> 262 | {secret}"
+                f"- Location: /{secret}/rerender.spec.ts:32:1\n# Test source\n\n```ts\n> 262 | {secret}\n```"
             )
             output = root / "export"
             export(root / "raw", output)

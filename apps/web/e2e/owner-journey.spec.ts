@@ -1,5 +1,5 @@
 import type { ChildProcess } from "node:child_process";
-import { mkdir } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import {
   E2E_ADMIN_EMAIL,
@@ -12,6 +12,25 @@ import {
 
 const shots = screenshotDir();
 let worker: ChildProcess | undefined;
+
+test.afterEach(async ({ page }, info) => {
+  if (info.status === info.expectedStatus) return;
+  const state = await page
+    .evaluate(() => {
+      const path = location.pathname;
+      const route = ["/", "/library", "/create", "/projects/new"].includes(path)
+        ? path
+        : /^\/projects\/[^/]+$/u.test(path)
+          ? "/projects/[id]"
+          : "other";
+      return { route, readyState: document.readyState };
+    })
+    .catch(() => ({ route: "other", readyState: "unknown" }));
+  await writeFile(
+    info.outputPath("document-state.json"),
+    JSON.stringify(state),
+  );
+});
 
 test.beforeAll(async () => {
   worker = await startFakeWorker();
