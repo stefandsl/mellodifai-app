@@ -27,6 +27,7 @@ import {
   splice,
 } from "../stages/audio-util.js";
 import { embeddedCover } from "../stages/import-audio.js";
+import { renderMotionEdit } from "../stages/motion-edit.js";
 import {
   genreOf,
   LANGUAGE_NAMES,
@@ -684,6 +685,25 @@ export function createFakeStages(
             .edit_id;
           const edit = editId ? await ctx.db.getSectionEdit(editId) : null;
           if (!edit) throw new Error("Fake rewrite needs its request");
+          if (edit.engine === "motion") {
+            const take = await ctx.db.getTake(edit.take_id);
+            if (!take) throw new Error("Missing motion source");
+            return renderMotionEdit(
+              ctx,
+              edit,
+              take,
+              async (_prompt, text, frames) => [
+                {
+                  start: 0,
+                  end: frames,
+                  text,
+                  accent: "#bb88ff",
+                  position: "center",
+                  motion: "rise",
+                },
+              ],
+            );
+          }
           const alternatives = [];
           if (edit.start_sample != null && edit.end_sample != null) {
             const take = (await ctx.db.getTakes(ctx.version.id)).find(

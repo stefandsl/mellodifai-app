@@ -3,7 +3,7 @@ import { join } from "node:path";
 import type { StageHandler } from "../loop.js";
 import { ENGINE_ROOT, key, language, upload } from "./utils.js";
 
-async function preview(
+export async function preview(
   context: Parameters<StageHandler>[0],
   source: string,
   name: string,
@@ -34,7 +34,7 @@ async function preview(
         "mp4",
         output,
       ],
-      { cwd: ENGINE_ROOT, outputs: [output] },
+      { cwd: context.ws.renderDir, outputs: [output] },
     );
     let probeOutput = "";
     const probe = context.engine.withWorkspace(
@@ -55,7 +55,7 @@ async function preview(
         "default=noprint_wrappers=1:nokey=1",
         output,
       ],
-      { cwd: ENGINE_ROOT },
+      { cwd: context.ws.renderDir },
     );
     size = Number(probeOutput.trim());
     if (result.code !== 0 || !Number.isFinite(size) || size <= 0)

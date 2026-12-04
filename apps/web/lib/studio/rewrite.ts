@@ -39,13 +39,15 @@ export type RewriteJob = {
 export type SectionEditView = {
   id: string;
   takeId: string;
-  engine: RewriteEngine;
+  engine: RewriteEngine | "motion";
+  originalVideo?: string;
+  prompt?: string;
   start: number;
   end: number;
   lines: number[];
   sectionLyrics: string;
   fullLyrics: string;
-  alternatives: { url: string; duration: number }[];
+  alternatives: { video?: string; url: string; duration: number }[];
   createdAt: string;
   job: RewriteJob | null;
   queuePosition: number | null;
@@ -68,7 +70,9 @@ export type RewriteData = {
 type EditRow = {
   id: string;
   take_id: string;
-  engine: RewriteEngine;
+  engine: RewriteEngine | "motion";
+  motion_original_preview?: string;
+  motion_prompt?: string;
   start_sample?: number | null;
   end_sample?: number | null;
   start_s: number | string;
@@ -76,7 +80,9 @@ type EditRow = {
   section_lines: number[] | null;
   section_lyrics: string;
   full_lyrics: string;
-  alternatives: { path?: unknown; duration?: unknown }[] | null;
+  alternatives:
+    | { motion_preview?: string; path?: unknown; duration?: unknown }[]
+    | null;
   created_at: string;
 };
 type JobRow = {
@@ -96,6 +102,12 @@ export function editView(
     id: row.id,
     takeId: row.take_id,
     engine: row.engine,
+    ...(row.motion_original_preview
+      ? {
+          originalVideo: mediaUrl(row.motion_original_preview),
+          prompt: row.motion_prompt ?? "",
+        }
+      : {}),
     start:
       row.start_sample == null ? Number(row.start_s) : row.start_sample / 48000,
     end: row.end_sample == null ? Number(row.end_s) : row.end_sample / 48000,
@@ -104,7 +116,15 @@ export function editView(
     fullLyrics: row.full_lyrics,
     alternatives: (row.alternatives ?? []).flatMap((item) =>
       typeof item.path === "string" && item.path
-        ? [{ url: mediaUrl(item.path), duration: Number(item.duration) || 0 }]
+        ? [
+            {
+              ...(item.motion_preview
+                ? { video: mediaUrl(item.motion_preview) }
+                : {}),
+              url: mediaUrl(item.path),
+              duration: Number(item.duration) || 0,
+            },
+          ]
         : [],
     ),
     createdAt: row.created_at,
@@ -122,7 +142,7 @@ export function editView(
 }
 
 const EDIT_COLUMNS =
-  "id,take_id,engine,start_sample,end_sample,start_s,end_s,section_lines,section_lyrics,full_lyrics,alternatives,created_at";
+  "id,take_id,engine,motion_original_preview,motion_prompt,start_sample,end_sample,start_s,end_s,section_lines,section_lyrics,full_lyrics,alternatives,created_at";
 
 // The open request of a song with its job and queue place, or null.
 export async function loadOpenEdit(
@@ -224,7 +244,7 @@ export async function loadRewrite(
         row.engine === "kie" &&
         Boolean(row.kie_task_id) &&
         now - Date.parse(row.created_at) < KIE_RETENTION_MS,
-      rewritten: row.source_kind === "replace",
+      rewritten: row.source_kind === "replace" || row.source_kind === "motion",
       parentTakeId: row.parent,
     }));
   const balance = (worker?.[0] as { kie_balance?: number | null } | undefined)
