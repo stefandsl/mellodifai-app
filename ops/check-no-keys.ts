@@ -12,19 +12,37 @@ function privateJwk(value: unknown): boolean {
   return Object.values(value).some(privateJwk);
 }
 
-export async function findKeyMaterial(roots: string[]): Promise<Finding[]> {
+export async function findKeyMaterial(
+  roots: string[],
+  warn: (message: string) => void = console.warn,
+): Promise<Finding[]> {
   const findings: Finding[] = [];
   const visited = new Set<string>();
-  async function visit(path: string): Promise<void> {
+  async function visit(path: string, isRoot = false): Promise<void> {
     const name = basename(path).toLowerCase();
     if (
       skipped.has(name) ||
       (name === "worktrees" &&
         basename(dirname(path)).toLowerCase() === ".claude")
-    )
+    ) {
+      if (isRoot) await lstat(path);
       return;
+    }
     const entry = await lstat(path);
-    const info = entry.isSymbolicLink() ? await stat(path) : entry;
+    let info = entry;
+    let canonical: string | undefined;
+    if (entry.isSymbolicLink()) {
+      try {
+        info = await stat(path);
+        canonical = await realpath(path);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+        warn(
+          `warning: skipping dangling link: ${path.replaceAll("\r", "\\r").replaceAll("\n", "\\n")}`,
+        );
+        return;
+      }
+    }
     // Names belong to directory entries, not canonical targets. Check every
     // file alias before deduplicating JSON reads or traversing directory cycles.
     if (info.isFile() && /^(signing_keys.*|.*jwks.*)\.json$/i.test(name)) {
@@ -33,7 +51,7 @@ export async function findKeyMaterial(roots: string[]): Promise<Finding[]> {
     }
     if (!info.isDirectory() && !(info.isFile() && name.endsWith(".json")))
       return;
-    const canonical = await realpath(path);
+    canonical ??= await realpath(path);
     if (visited.has(canonical)) return;
     visited.add(canonical);
     if (info.isDirectory()) {
@@ -50,7 +68,7 @@ export async function findKeyMaterial(roots: string[]): Promise<Finding[]> {
       if (privateJwk(value)) findings.push({ path, reason: "jwk" });
     }
   }
-  for (const root of roots) await visit(resolve(root));
+  for (const root of roots) await visit(resolve(root), true);
   return findings;
 }
 
@@ -58,6 +76,7 @@ async function scan(
   args: string[],
   repo: string,
   runtime: string,
+  report: (message: string) => void,
 ): Promise<Finding[]> {
   const roots: string[] = [];
   for (let i = 0; i < args.length; i += 2) {
@@ -77,7 +96,7 @@ async function scan(
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     }
   }
-  return findKeyMaterial(roots);
+  return findKeyMaterial(roots, report);
 }
 
 export async function checkNoKeys(
@@ -87,7 +106,7 @@ export async function checkNoKeys(
   report: (message: string) => void = console.error,
 ): Promise<number> {
   try {
-    const findings = await scan(args, repo, runtime);
+    const findings = await scan(args, repo, runtime, report);
     for (const finding of findings)
       report(`${finding.reason}: ${finding.path}`);
     return findings.length ? 1 : 0;
