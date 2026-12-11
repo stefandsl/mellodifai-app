@@ -1,4 +1,12 @@
-import { link, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import {
+  link,
+  mkdir,
+  mkdtemp,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { checkNoKeys, findKeyMaterial } from "../check-no-keys.js";
@@ -10,6 +18,7 @@ vi.mock("node:fs/promises", async (importOriginal) => {
   const original = await importOriginal<typeof import("node:fs/promises")>();
   return {
     ...original,
+    stat: vi.fn(original.stat),
     realpath: (path: string) =>
       original.realpath(canonicalAliases.get(path) ?? path),
   };
@@ -173,10 +182,41 @@ it("inspects JSON aliases even when a non-JSON target was visited first", async 
   ]);
 });
 
-it("fails closed on broken directory links", async () => {
-  await symlink(join(root, "missing"), join(root, "stacks"), "junction");
-  await expect(findKeyMaterial([join(root, "stacks")])).rejects.toMatchObject({
-    code: "ENOENT",
+it("warns once for a dangling junction and scans later siblings", async () => {
+  const dangling = join(root, "a-link");
+  await symlink(join(root, "missing"), dangling, "junction");
+  const warning = `warning: skipping dangling link: ${dangling}`;
+  expect(await cli(["--root", root])).toEqual({ code: 0, stderr: warning });
+  const path = await fixture("b.json", '{"kty":"EC","d":"test"}');
+  expect(await cli(["--root", root])).toEqual({
+    code: 1,
+    stderr: `${warning}\njwk: ${path}`,
   });
-  expect((await cli([])).code).toBe(1);
+});
+
+it("warns when a link target disappears during realpath", async () => {
+  const alias = join(root, "alias");
+  await symlink(root, alias, "junction");
+  canonicalAliases.set(alias, join(root, "missing"));
+  expect(await cli(["--root", alias])).toEqual({
+    code: 0,
+    stderr: `warning: skipping dangling link: ${alias}`,
+  });
+});
+
+it.each(["EACCES", "EPERM", "ELOOP", "ENOTDIR"])(
+  "fails closed when stat on a junction returns %s",
+  async (code) => {
+    const alias = join(root, "alias");
+    await symlink(root, alias, "junction");
+    vi.mocked(stat).mockRejectedValueOnce(Object.assign(new Error(), { code }));
+    expect(await cli(["--root", alias])).toEqual({
+      code: 1,
+      stderr: "check-no-keys failed: check arguments and scan-root access",
+    });
+  },
+);
+
+it("fails closed for a missing explicit root with an excluded name", async () => {
+  expect((await cli(["--root", join(root, "node_modules")])).code).toBe(1);
 });
