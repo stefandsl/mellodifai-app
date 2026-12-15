@@ -1,5 +1,6 @@
 import {
   link,
+  lstat,
   mkdir,
   mkdtemp,
   rm,
@@ -18,6 +19,7 @@ vi.mock("node:fs/promises", async (importOriginal) => {
   const original = await importOriginal<typeof import("node:fs/promises")>();
   return {
     ...original,
+    lstat: vi.fn(original.lstat),
     stat: vi.fn(original.stat),
     realpath: (path: string) =>
       original.realpath(canonicalAliases.get(path) ?? path),
@@ -151,6 +153,15 @@ it("CLI fails closed on invalid arguments and missing explicit roots", async () 
   expect((await cli(["--root", join(root, "missing")])).code).toBe(1);
 });
 
+it("warns for a dangling default stacks root", async () => {
+  const stacks = join(root, "stacks");
+  await symlink(join(root, "missing"), stacks, "junction");
+  expect(await cli([])).toEqual({
+    code: 0,
+    stderr: `warning: skipping dangling link: ${stacks}`,
+  });
+});
+
 it("scans linked directory roots and terminates directory cycles", async () => {
   await fixture("target/private.json", '{"kty":"EC","d":"x"}');
   const linkedRoot = join(root, "stacks");
@@ -198,10 +209,38 @@ it("warns when a link target disappears during realpath", async () => {
   const alias = join(root, "alias");
   await symlink(root, alias, "junction");
   canonicalAliases.set(alias, join(root, "missing"));
-  expect(await cli(["--root", alias])).toEqual({
+  expect(await cli(["--root", root])).toEqual({
     code: 0,
     stderr: `warning: skipping dangling link: ${alias}`,
   });
+});
+
+it.each(["link", "node_modules"])(
+  "fails closed for a dangling explicit root named %s",
+  async (name) => {
+    const alias = join(root, name);
+    await symlink(join(root, "missing"), alias, "junction");
+    expect(await cli(["--root", alias])).toEqual({
+      code: 1,
+      stderr: "check-no-keys failed: check arguments and scan-root access",
+    });
+  },
+);
+
+it("escapes control characters in dangling link warnings", async () => {
+  const alias = join(root, "alias");
+  await symlink(join(root, "missing"), alias, "junction");
+  // Windows disallows ESC in filenames. Supply the real junction metadata
+  // for a synthetic path so the warning goes through the same scanner code.
+  vi.mocked(lstat).mockResolvedValueOnce(await lstat(alias));
+  vi.mocked(stat).mockRejectedValueOnce(
+    Object.assign(new Error(), { code: "ENOENT" }),
+  );
+  const warn = vi.fn();
+  await findKeyMaterial([`${alias}\x1b[31m\x7f\x85`], warn);
+  expect(warn).toHaveBeenCalledExactlyOnceWith(
+    `warning: skipping dangling link: ${alias}\\u001b[31m\\u007f\\u0085`,
+  );
 });
 
 it.each(["EACCES", "EPERM", "ELOOP", "ENOTDIR"])(
@@ -210,7 +249,7 @@ it.each(["EACCES", "EPERM", "ELOOP", "ENOTDIR"])(
     const alias = join(root, "alias");
     await symlink(root, alias, "junction");
     vi.mocked(stat).mockRejectedValueOnce(Object.assign(new Error(), { code }));
-    expect(await cli(["--root", alias])).toEqual({
+    expect(await cli(["--root", root])).toEqual({
       code: 1,
       stderr: "check-no-keys failed: check arguments and scan-root access",
     });

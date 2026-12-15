@@ -15,6 +15,7 @@ function privateJwk(value: unknown): boolean {
 export async function findKeyMaterial(
   roots: string[],
   warn: (message: string) => void = console.warn,
+  requireRootTargets = false,
 ): Promise<Finding[]> {
   const findings: Finding[] = [];
   const visited = new Set<string>();
@@ -25,7 +26,10 @@ export async function findKeyMaterial(
       (name === "worktrees" &&
         basename(dirname(path)).toLowerCase() === ".claude")
     ) {
-      if (isRoot) await lstat(path);
+      if (isRoot) {
+        if (requireRootTargets) await stat(path);
+        else await lstat(path);
+      }
       return;
     }
     const entry = await lstat(path);
@@ -36,10 +40,16 @@ export async function findKeyMaterial(
         info = await stat(path);
         canonical = await realpath(path);
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-        warn(
-          `warning: skipping dangling link: ${path.replaceAll("\r", "\\r").replaceAll("\n", "\\n")}`,
+        if (
+          (isRoot && requireRootTargets) ||
+          (error as NodeJS.ErrnoException).code !== "ENOENT"
+        )
+          throw error;
+        const printablePath = path.replace(
+          /\p{Cc}/gu,
+          (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`,
         );
+        warn(`warning: skipping dangling link: ${printablePath}`);
         return;
       }
     }
@@ -96,7 +106,7 @@ async function scan(
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     }
   }
-  return findKeyMaterial(roots, report);
+  return findKeyMaterial(roots, report, args.length > 0);
 }
 
 export async function checkNoKeys(
