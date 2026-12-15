@@ -38,7 +38,6 @@ export async function findKeyMaterial(
     if (entry.isSymbolicLink()) {
       try {
         info = await stat(path);
-        canonical = await realpath(path);
       } catch (error) {
         if (
           (isRoot && requireRootTargets) ||
@@ -52,6 +51,7 @@ export async function findKeyMaterial(
         warn(`warning: skipping dangling link: ${printablePath}`);
         return;
       }
+      canonical = await realpath(path);
     }
     // Names belong to directory entries, not canonical targets. Check every
     // file alias before deduplicating JSON reads or traversing directory cycles.

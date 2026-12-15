@@ -205,14 +205,32 @@ it("warns once for a dangling junction and scans later siblings", async () => {
   });
 });
 
-it("warns when a link target disappears during realpath", async () => {
-  const alias = join(root, "alias");
-  await symlink(root, alias, "junction");
-  canonicalAliases.set(alias, join(root, "missing"));
-  expect(await cli(["--root", root])).toEqual({
-    code: 0,
-    stderr: `warning: skipping dangling link: ${alias}`,
-  });
+it.each(["nested link", "default stacks root"])(
+  "fails closed when realpath returns ENOENT for a live %s",
+  async (kind) => {
+    const alias = join(root, kind === "nested link" ? "alias" : "stacks");
+    await symlink(root, alias, "junction");
+    canonicalAliases.set(alias, join(root, "missing"));
+    expect(await cli(kind === "nested link" ? ["--root", root] : [])).toEqual({
+      code: 1,
+      stderr: "check-no-keys failed: check arguments and scan-root access",
+    });
+  },
+);
+
+it("ignores a nested dangling node_modules during an explicit scan", async () => {
+  await symlink(join(root, "missing"), join(root, "node_modules"), "junction");
+  expect(await cli(["--root", root])).toEqual({ code: 0, stderr: "" });
+});
+
+it("requires an excluded default repo entry but allows its target to be missing", async () => {
+  const repo = join(root, "node_modules");
+  const report = vi.fn();
+  expect(await checkNoKeys([], repo, root, report)).toBe(1);
+  await symlink(join(root, "missing"), repo, "junction");
+  report.mockClear();
+  expect(await checkNoKeys([], repo, root, report)).toBe(0);
+  expect(report).not.toHaveBeenCalled();
 });
 
 it.each(["link", "node_modules"])(
