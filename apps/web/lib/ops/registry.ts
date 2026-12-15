@@ -29,6 +29,7 @@ import { jobCancel } from "./defs/job-cancel";
 import { jobStatus } from "./defs/job-status";
 import { lyricsApprove } from "./defs/lyrics-approve";
 import { lyricsBack } from "./defs/lyrics-back";
+import { motionRange } from "./defs/motion-range";
 import {
   musicVideoElementUpdate,
   musicVideoPlanRequest,
@@ -424,6 +425,11 @@ export const tokenOps = {
     audioRange,
     "/songs/{version_id}/ranges/regenerate",
     "Regenerates vocals and music in a half-open interval of 48 kHz frames (scope spend). Confirm accepted_credits: 5 for kie, 0 for available ACE-Step. Poll job_status.",
+  ),
+  motion_range_regenerate: http(
+    motionRange,
+    "/songs/{version_id}/ranges/motion",
+    "Regenerates lyric graphics over a selected range locally for zero credits (scope create). Poll job_status and compare the picture alternatives in the range editor.",
   ),
 };
 

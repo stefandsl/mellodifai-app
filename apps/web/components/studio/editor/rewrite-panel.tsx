@@ -32,6 +32,7 @@ import {
   discardSectionEdit,
   keepSectionEdit,
   requestAudioRange,
+  requestMotionRange,
 } from "@/app/actions/songs-from-songs";
 import { useLocale } from "@/components/locale-provider";
 import {
@@ -60,6 +61,7 @@ import { usePlayer } from "@/store/player";
 import { Segmented } from "../ui";
 import { useWorkerState } from "../worker-state";
 import { ClockField } from "./clock-field";
+import { MotionComparison, MotionPrompt } from "./motion-panel";
 import { RangeLyricsAssist } from "./range-lyrics-assist";
 import { RangeTracks } from "./range-tracks";
 import { type Range, Waveform } from "./waveform";
@@ -291,12 +293,16 @@ export function RewritePanel({
     setText(value);
     setDirty(true);
   }, []);
+  const [layer, setLayer] = useState<"audio" | "motion">("audio");
+  const [direction, setDirection] = useState(data?.edit?.prompt ?? "");
   const [quotedEngine, setQuotedEngine] = useState<RewriteEngine | null>(null);
   const [busy, setBusy] = useState<"request" | "keep" | "discard" | null>(null);
   const { edit, setEdit, refresh, phase, active } = useOpenEdit(
     clip.id,
     data?.edit ?? null,
   );
+  const motion = edit ? edit.engine === "motion" : layer === "motion";
+  const it = lang === "it";
   const events = useJobEvents(edit?.job?.id ?? null, active);
   const progress = latestProgress(events, edit?.job?.startedAt ?? null);
   const audition = useAudition(lang);
@@ -384,7 +390,7 @@ export function RewritePanel({
   const problem =
     range.end <= range.start
       ? "outside"
-      : chosenEngine === "kie"
+      : !motion && chosenEngine === "kie"
         ? duration < 20
           ? "half"
           : cloudProblem === "short"
@@ -408,7 +414,11 @@ export function RewritePanel({
   const max = Math.floor(maxSection(duration) * 10) / 10;
   const sectionLyrics = text.trim() || (!lines.length ? "[Instrumental]" : "");
   const canRequest =
-    storedFrames != null && !problem && Boolean(sectionLyrics) && busy === null;
+    storedFrames != null &&
+    (!motion || (!!clip.videoUrl && !!direction.trim())) &&
+    !problem &&
+    Boolean(sectionLyrics) &&
+    busy === null;
   const full = replaceSection(lyrics, lines, text);
   const busyEdit = active || busy !== null;
 
@@ -460,17 +470,27 @@ export function RewritePanel({
     setBusy("request");
     audition.stop();
     try {
-      const result = await requestAudioRange({
-        version_id: clip.id,
-        take_id: take.id,
-        engine: chosenEngine,
-        start_sample: Math.round(range.start * 48000),
-        end_sample: Math.round(range.end * 48000),
-        accepted_credits: chosenEngine === "kie" ? KIE_CREDITS.replace : 0,
-        lines,
-        section: sectionLyrics,
-        full,
-      });
+      const result = motion
+        ? await requestMotionRange({
+            version_id: clip.id,
+            take_id: take.id,
+            start_sample: Math.round(range.start * 48000),
+            end_sample: Math.round(range.end * 48000),
+            lines,
+            section: sectionLyrics,
+            prompt: direction,
+          })
+        : await requestAudioRange({
+            version_id: clip.id,
+            take_id: take.id,
+            engine: chosenEngine,
+            start_sample: Math.round(range.start * 48000),
+            end_sample: Math.round(range.end * 48000),
+            accepted_credits: chosenEngine === "kie" ? KIE_CREDITS.replace : 0,
+            lines,
+            section: sectionLyrics,
+            full,
+          });
       if (!result.ok) throw new Error(result.error);
       await refresh();
     } catch {
@@ -711,14 +731,16 @@ export function RewritePanel({
         >
           {storedFrames == null
             ? st(lang, "rw.measuring")
-            : (problemText ??
-              (chosenEngine === "kie"
-                ? lang === "it"
-                  ? `Cloud · massimo ${max} s`
-                  : `Cloud · up to ${max} s`
-                : lang === "it"
-                  ? "Locale · 0 crediti"
-                  : "Local · 0 credits"))}
+            : motion
+              ? problemText
+              : (problemText ??
+                (chosenEngine === "kie"
+                  ? lang === "it"
+                    ? `Cloud · massimo ${max} s`
+                    : `Cloud · up to ${max} s`
+                  : lang === "it"
+                    ? "Locale · 0 crediti"
+                    : "Local · 0 credits"))}
         </p>
       </section>
 
@@ -787,7 +809,7 @@ export function RewritePanel({
               ? st(lang, "rw.noLines")
               : st(lang, "rw.partHint")}
           </p>
-          {data?.lyricsEstimate != null && phase === "none" && (
+          {!motion && data?.lyricsEstimate != null && phase === "none" && (
             <RangeLyricsAssist
               key={`${take.id}:${range.start}:${range.end}`}
               estimate={data.lyricsEstimate}
@@ -811,7 +833,33 @@ export function RewritePanel({
         </section>
       </div>
 
-      {phase === "none" ? (
+      {phase === "none" && (
+        <Segmented<"audio" | "motion">
+          label={it ? "Livello da rigenerare" : "Layer to regenerate"}
+          value={layer}
+          onChange={(v) => v && setLayer(v)}
+          options={[
+            {
+              value: "audio",
+              label: it ? "Voce e musica" : "Vocals and music",
+            },
+            {
+              value: "motion",
+              label: it ? "Grafica animata" : "Motion graphics",
+            },
+          ]}
+        />
+      )}
+      {phase === "none" && motion ? (
+        <MotionPrompt
+          it={it}
+          direction={direction}
+          onChange={setDirection}
+          picture={!!clip.videoUrl}
+          disabled={!canRequest}
+          onSubmit={() => void request()}
+        />
+      ) : phase === "none" ? (
         <section className={cn(CARD, "space-y-3")}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span className="text-[14px] font-medium">
@@ -901,7 +949,7 @@ export function RewritePanel({
             <button
               type="button"
               disabled={!canRequest}
-              onClick={() => setConfirm(true)}
+              onClick={() => (motion ? void request() : setConfirm(true))}
               className={cn(PILL, "bg-cta text-white hover:brightness-110")}
             >
               <RotateCcw className="size-4" />
@@ -921,6 +969,17 @@ export function RewritePanel({
             </button>
           </div>
         </section>
+      ) : edit && motion ? (
+        <MotionComparison
+          it={it}
+          original={edit.originalVideo ?? ""}
+          candidate={edit.alternatives[0]?.video ?? ""}
+          from={edit.start}
+          to={edit.end}
+          busy={busy !== null}
+          keep={() => void keep(0)}
+          discard={() => void discard()}
+        />
       ) : edit ? (
         <section
           aria-label={st(lang, "rw.alternatives")}

@@ -135,6 +135,9 @@ export type Take = {
 };
 // One "Riscrivi una parte" request (migration 20261101000023).
 export type SectionAlternative = {
+  motion_preview?: string;
+  base_edit?: string;
+  scenes?: unknown;
   duration_samples?: number;
   path: string;
   duration: number;
@@ -147,7 +150,9 @@ export type SectionEdit = {
   owner_id?: string;
   version_id: string;
   take_id: string;
-  engine: "kie" | "ace-step";
+  engine: "kie" | "ace-step" | "motion";
+  motion_render_id?: string;
+  motion_prompt?: string;
   start_sample?: number | null;
   end_sample?: number | null;
   start_s: number;

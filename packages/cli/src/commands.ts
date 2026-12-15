@@ -11,6 +11,7 @@ export const commands = [
   "approve",
   "regenerate",
   "regenerate-range",
+  "regenerate-motion",
   "video",
   "pick",
   "approve-video",
@@ -66,6 +67,7 @@ const arity: Record<string, number> = {
   approve: 1,
   regenerate: 1,
   "regenerate-range": 1,
+  "regenerate-motion": 1,
   video: 1,
   "approve-video": 1,
   remake: 1,
@@ -173,6 +175,10 @@ export async function run(args: string[], io: CommandIO): Promise<void> {
       break;
     case "approve":
       path = `/songs/${first}/lyrics/approve`;
+      body = await io.input(values.input);
+      break;
+    case "regenerate-motion":
+      path = `/songs/${first}/ranges/motion`;
       body = await io.input(values.input);
       break;
     case "regenerate-range":

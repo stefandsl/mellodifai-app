@@ -78,6 +78,7 @@ const version = randomUUID();
 const take = randomUUID();
 let path = "";
 let mediaDir = "";
+let picturePath = "";
 let mp3 = "";
 let frames = 0;
 function pcm(file: string) {
@@ -218,6 +219,43 @@ test.beforeAll(async () => {
       )
       .throwOnError();
   }
+  const root = process.env.RUNNER_TEMP ?? process.env.MELLODIFAI_ROOT;
+  if (!root) throw new Error("Missing test worker root");
+  const renderDir = join(root, "projects", project, "it", "render", "1");
+  mkdirSync(renderDir, { recursive: true });
+  const picture = join(renderDir, "motion-source.mp4");
+  execFileSync("ffmpeg", [
+    "-v",
+    "error",
+    "-f",
+    "lavfi",
+    "-i",
+    "testsrc2=s=160x90:r=8:d=32",
+    "-i",
+    mp3,
+    "-c:v",
+    "libx264",
+    "-c:a",
+    "aac",
+    "-shortest",
+    picture,
+  ]);
+  picturePath = `previews/${userId}/${project}/it/motion-source.mp4`;
+  const upload = await db.storage
+    .from("previews")
+    .upload(picturePath, readFileSync(picture), { contentType: "video/mp4" });
+  if (upload.error) throw upload.error;
+  await db
+    .from("renders")
+    .insert({
+      version_id: version,
+      owner_id: userId,
+      kind: "master",
+      render_attempt: 1,
+      path: picture,
+      preview_path: picturePath,
+    })
+    .throwOnError();
   worker = await startFakeWorker(userId, `range-${project}`);
   await expect
     .poll(
@@ -238,7 +276,10 @@ test.afterAll(async () => {
   if (worker) await stopWorker(worker);
   if (mediaDir) rmSync(mediaDir, { recursive: true, force: true });
   const db = serviceClient();
-  if (path) await db.storage.from("previews").remove([path]);
+  if (path)
+    await db.storage
+      .from("previews")
+      .remove([path, picturePath].filter(Boolean));
   if (userId) await db.auth.admin.deleteUser(userId);
   await db.from("admin_allowlist").delete().eq("email", email);
 });
@@ -399,6 +440,58 @@ for (const width of [390, 1024, 1440]) {
           .throwOnError();
         return data.chosen_take_id;
       })
+      .toBe(take);
+  });
+}
+
+for (const width of [390, 1024, 1440]) {
+  test(`local motion graphics at ${width}`, async ({ page }) => {
+    test.setTimeout(180000);
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`/editor/${version}?tab=rewrite`);
+    const radio = page.getByRole("radio", { name: "Grafica animata" });
+    await radio.focus();
+    await radio.press("Space");
+    await expect(radio).toHaveAttribute("aria-checked", "true");
+    const prompt = page.getByRole("textbox", {
+      name: /Istruzioni per la grafica/,
+    });
+    await prompt.fill("Fai salire il testo");
+    await expect(
+      page.getByText("Locale · 0 crediti", { exact: true }),
+    ).toBeVisible();
+    const submit = page.getByRole("button", { name: "Rigenera la grafica" });
+    await expect(submit).toBeEnabled();
+    expect(
+      await page
+        .locator(".range-editor")
+        .evaluate(
+          (el) => el.scrollWidth <= document.documentElement.clientWidth,
+        ),
+    ).toBe(true);
+    if (width !== 1440) return;
+    await submit.press("Enter");
+    await expect(
+      page.getByRole("status").filter({ hasText: "Grafica pronta" }),
+    ).toBeVisible();
+    await expect(page.locator("video[aria-label=Alternativa]")).toBeVisible();
+    await page
+      .getByRole("button", { name: "Tieni questa grafica" })
+      .press("Enter");
+    await page
+      .getByRole("button", { name: "Annulla rigenerazione" })
+      .press("Enter");
+    await expect
+      .poll(
+        async () =>
+          (
+            await serviceClient()
+              .from("versions")
+              .select("chosen_take_id")
+              .eq("id", version)
+              .single()
+          ).data?.chosen_take_id,
+      )
       .toBe(take);
   });
 }

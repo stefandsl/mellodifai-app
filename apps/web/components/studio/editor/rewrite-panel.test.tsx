@@ -8,6 +8,7 @@ import type { RewriteData, SectionEditView } from "@/lib/studio/rewrite";
 import { RewritePanel } from "./rewrite-panel";
 
 const mock = vi.hoisted(() => ({
+  motion: vi.fn(async (_input: unknown) => ({ ok: true, id: "m1" })),
   request: vi.fn(async (_input: unknown) => ({ ok: true, id: "e1" })),
   keep: vi.fn(async (_input: unknown) => ({ ok: true, id: "t3" })),
   discard: vi.fn(async (_input: unknown) => ({ ok: true })),
@@ -31,6 +32,7 @@ const mock = vi.hoisted(() => ({
 }));
 vi.mock("@/app/actions/songs-from-songs", () => ({
   requestAudioRange: mock.request,
+  requestMotionRange: mock.motion,
   keepSectionEdit: mock.keep,
   discardSectionEdit: mock.discard,
 }));
@@ -143,6 +145,35 @@ beforeEach(() => {
 });
 
 describe("Riscrivi una parte", () => {
+  it("submits a keyboard-selected motion edit to the local operation", async () => {
+    render(
+      <LocaleProvider value="it">
+        <RewritePanel
+          clip={{ ...clip, videoUrl: "/media/picture.mp4" }}
+          data={data()}
+        />
+      </LocaleProvider>,
+    );
+    const radio = await screen.findByRole("radio", { name: "Grafica animata" });
+    radio.focus();
+    await userEvent.keyboard(" ");
+    await userEvent.type(
+      await screen.findByRole("textbox", { name: /Istruzioni per la grafica/ }),
+      "Lift each line",
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "Rigenera la grafica" }),
+    );
+    expect(mock.motion).toHaveBeenCalledWith(
+      expect.objectContaining({
+        take_id: "t1",
+        prompt: "Lift each line",
+        start_sample: 216000,
+        end_sample: 936000,
+      }),
+    );
+    expect(mock.request).not.toHaveBeenCalled();
+  });
   it("waits for the stored take length even when the waveform has loaded", async () => {
     const panel = (value: RewriteData) => (
       <LocaleProvider value="it">

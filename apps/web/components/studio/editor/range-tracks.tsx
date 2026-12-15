@@ -27,7 +27,7 @@ export function RangeTracks({
     `${Math.max(0, Math.min(100, (s / duration) * 100))}%`;
   return (
     <VStack gap={2}>
-      <Heading level={3}>{it ? "Voce e musica" : "Vocals and music"}</Heading>
+      <Heading level={3}>{it ? "Tracce" : "Tracks"}</Heading>
       {lanes.map(([name, items]) => (
         <VStack key={name} gap={0}>
           <Text>
