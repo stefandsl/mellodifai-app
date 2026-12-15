@@ -1,4 +1,13 @@
-import { link, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import {
+  link,
+  lstat,
+  mkdir,
+  mkdtemp,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { checkNoKeys, findKeyMaterial } from "../check-no-keys.js";
@@ -10,6 +19,8 @@ vi.mock("node:fs/promises", async (importOriginal) => {
   const original = await importOriginal<typeof import("node:fs/promises")>();
   return {
     ...original,
+    lstat: vi.fn(original.lstat),
+    stat: vi.fn(original.stat),
     realpath: (path: string) =>
       original.realpath(canonicalAliases.get(path) ?? path),
   };
@@ -142,6 +153,15 @@ it("CLI fails closed on invalid arguments and missing explicit roots", async () 
   expect((await cli(["--root", join(root, "missing")])).code).toBe(1);
 });
 
+it("warns for a dangling default stacks root", async () => {
+  const stacks = join(root, "stacks");
+  await symlink(join(root, "missing"), stacks, "junction");
+  expect(await cli([])).toEqual({
+    code: 0,
+    stderr: `warning: skipping dangling link: ${stacks}`,
+  });
+});
+
 it("scans linked directory roots and terminates directory cycles", async () => {
   await fixture("target/private.json", '{"kty":"EC","d":"x"}');
   const linkedRoot = join(root, "stacks");
@@ -173,10 +193,87 @@ it("inspects JSON aliases even when a non-JSON target was visited first", async 
   ]);
 });
 
-it("fails closed on broken directory links", async () => {
-  await symlink(join(root, "missing"), join(root, "stacks"), "junction");
-  await expect(findKeyMaterial([join(root, "stacks")])).rejects.toMatchObject({
-    code: "ENOENT",
+it("warns once for a dangling junction and scans later siblings", async () => {
+  const dangling = join(root, "a-link");
+  await symlink(join(root, "missing"), dangling, "junction");
+  const warning = `warning: skipping dangling link: ${dangling}`;
+  expect(await cli(["--root", root])).toEqual({ code: 0, stderr: warning });
+  const path = await fixture("b.json", '{"kty":"EC","d":"test"}');
+  expect(await cli(["--root", root])).toEqual({
+    code: 1,
+    stderr: `${warning}\njwk: ${path}`,
   });
-  expect((await cli([])).code).toBe(1);
+});
+
+it.each(["nested link", "default stacks root"])(
+  "fails closed when realpath returns ENOENT for a live %s",
+  async (kind) => {
+    const alias = join(root, kind === "nested link" ? "alias" : "stacks");
+    await symlink(root, alias, "junction");
+    canonicalAliases.set(alias, join(root, "missing"));
+    expect(await cli(kind === "nested link" ? ["--root", root] : [])).toEqual({
+      code: 1,
+      stderr: "check-no-keys failed: check arguments and scan-root access",
+    });
+  },
+);
+
+it("ignores a nested dangling node_modules during an explicit scan", async () => {
+  await symlink(join(root, "missing"), join(root, "node_modules"), "junction");
+  expect(await cli(["--root", root])).toEqual({ code: 0, stderr: "" });
+});
+
+it("requires an excluded default repo entry but allows its target to be missing", async () => {
+  const repo = join(root, "node_modules");
+  const report = vi.fn();
+  expect(await checkNoKeys([], repo, root, report)).toBe(1);
+  await symlink(join(root, "missing"), repo, "junction");
+  report.mockClear();
+  expect(await checkNoKeys([], repo, root, report)).toBe(0);
+  expect(report).not.toHaveBeenCalled();
+});
+
+it.each(["link", "node_modules"])(
+  "fails closed for a dangling explicit root named %s",
+  async (name) => {
+    const alias = join(root, name);
+    await symlink(join(root, "missing"), alias, "junction");
+    expect(await cli(["--root", alias])).toEqual({
+      code: 1,
+      stderr: "check-no-keys failed: check arguments and scan-root access",
+    });
+  },
+);
+
+it("escapes control characters in dangling link warnings", async () => {
+  const alias = join(root, "alias");
+  await symlink(join(root, "missing"), alias, "junction");
+  // Windows disallows ESC in filenames. Supply the real junction metadata
+  // for a synthetic path so the warning goes through the same scanner code.
+  vi.mocked(lstat).mockResolvedValueOnce(await lstat(alias));
+  vi.mocked(stat).mockRejectedValueOnce(
+    Object.assign(new Error(), { code: "ENOENT" }),
+  );
+  const warn = vi.fn();
+  await findKeyMaterial([`${alias}\x1b[31m\x7f\x85`], warn);
+  expect(warn).toHaveBeenCalledExactlyOnceWith(
+    `warning: skipping dangling link: ${alias}\\u001b[31m\\u007f\\u0085`,
+  );
+});
+
+it.each(["EACCES", "EPERM", "ELOOP", "ENOTDIR"])(
+  "fails closed when stat on a junction returns %s",
+  async (code) => {
+    const alias = join(root, "alias");
+    await symlink(root, alias, "junction");
+    vi.mocked(stat).mockRejectedValueOnce(Object.assign(new Error(), { code }));
+    expect(await cli(["--root", root])).toEqual({
+      code: 1,
+      stderr: "check-no-keys failed: check arguments and scan-root access",
+    });
+  },
+);
+
+it("fails closed for a missing explicit root with an excluded name", async () => {
+  expect((await cli(["--root", join(root, "node_modules")])).code).toBe(1);
 });
