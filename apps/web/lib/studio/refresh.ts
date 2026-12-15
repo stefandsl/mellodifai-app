@@ -13,6 +13,7 @@ type InFlight = {
 // queue so bursts cannot build a backlog that starves user actions.
 let current: InFlight | null = null;
 let pending = false;
+let navigationSequence = 0;
 // Only listeners that need delivery confirmation register here. Capture them
 // when their (possibly coalesced) request actually reaches the queue.
 let waiting: Array<(delivered: boolean) => void> = [];
@@ -41,6 +42,7 @@ function runRefresh(canRetry = true) {
   const startPath = currentLocationPathname();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let navigationFrom: string | null = null;
+  let navigationSequenceFrom = navigationSequence;
   let awaitingCommit = false;
   const abandon = (reason: "pagehide" | "client-navigation") => {
     if (reason === "client-navigation") {
@@ -49,8 +51,10 @@ function runRefresh(canRetry = true) {
       if (timer !== undefined) {
         const path = currentLocationPathname();
         if (awaitingCommit && path !== navigationFrom) release(flight, true);
-        else if (!awaitingCommit && path === flight.pathname)
+        else if (!awaitingCommit && path === flight.pathname) {
           navigationFrom = path;
+          navigationSequenceFrom = navigationSequence;
+        }
         return;
       }
     }
@@ -117,6 +121,7 @@ function runRefresh(canRetry = true) {
     if (
       pending &&
       navigationFrom !== null &&
+      navigationSequenceFrom === navigationSequence &&
       currentLocationPathname() === navigationFrom
     ) {
       // Dispatching while Next is navigating would publish the replacement's
@@ -139,6 +144,12 @@ function runRefresh(canRetry = true) {
   } catch {
     settle(false);
   }
+}
+
+// A later transition can commit back to the same pathname before a POST settles.
+export function startStudioNavigation(nextPathname: string) {
+  if (nextPathname !== currentLocationPathname()) navigationSequence++;
+  cancelStudioRefresh(nextPathname);
 }
 
 export function cancelStudioRefresh(nextPathname?: string) {

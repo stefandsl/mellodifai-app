@@ -39,6 +39,7 @@ class DiagnosticExportTest(unittest.TestCase):
         for context in (
             ("# Test info\n".ljust(8192 - len(f"- Location: {spec}:24:1") - 1, "x")
              + f"\n- Location: {spec}:24:198765"),
+            f"# Test info\u2028- Location: {spec}:24:1",
             f"# Test info\n- Location: {spec}:0:1",
             f"# Test info\n- Location: {spec}:1:0",
             f"# Instructions\n- Location: {spec}:24:1\n# Test info",
@@ -51,7 +52,7 @@ class DiagnosticExportTest(unittest.TestCase):
         ):
             with self.subTest(context=context), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
-                (root / "error-context.md").write_text(context)
+                (root / "error-context.md").write_text(context, encoding="utf-8")
                 export(root, root / "safe")
                 lines = (root / "safe/failure-1/error-context.md").read_text().splitlines()
                 self.assertFalse(any(line.startswith("Test at") for line in lines))
@@ -66,6 +67,22 @@ class DiagnosticExportTest(unittest.TestCase):
                     f"# Page snapshot\n\n```yaml\n{fake}\n```", encoding="utf-8")
                 export(root, root / "safe")
                 self.assertNotIn("Failed at", (root / "safe/failure-1/error-context.md").read_text())
+
+    def test_ambiguous_source_frames_are_rejected(self):
+        for label, snapshot, frame in (
+            ("nested heading", "", "# Test source\n"),
+            ("inner source fence", "", "```\n"),
+            ("inner snapshot fence", "# Page snapshot\n```yaml\n```\ntext\n```\n", ""),
+        ):
+            with self.subTest(label=label), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                (root / "error-context.md").write_text(
+                    "# Test info\n- Location: owner-journey.spec.ts:1:1\n"
+                    f"{snapshot}# Test source\n```ts\n{frame}> 21 | fake\n```", encoding="utf-8")
+                export(root, root / "safe")
+                context = (root / "safe/failure-1/error-context.md").read_text()
+                self.assertIn("Test at owner-journey.spec.ts:1:1", context)
+                self.assertNotIn("Failed at", context)
 
     def test_document_and_recent_requests_have_only_fixed_values(self):
         with tempfile.TemporaryDirectory() as tmp:

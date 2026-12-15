@@ -7,6 +7,7 @@ vi.mock("@/app/actions/refresh-studio", () => ({
   refreshStudioData: mock.refreshStudioData,
 }));
 
+import { onRouterTransitionStart } from "../../instrumentation-client";
 import {
   cancelStudioRefresh,
   REFRESH_TIMEOUT_MS,
@@ -269,8 +270,69 @@ it("settles both active and queued observers immediately on pagehide", async () 
   expect(queued).toHaveBeenCalledExactlyOnceWith(false);
 });
 
-it("recovers an abandoned refresh once on bfcache restoration", () => {
-  mock.refreshStudioData.mockReturnValue(new Promise(() => {}));
+function startStreamingRefresh() {
+  const post = deferred();
+  mock.refreshStudioData
+    .mockReturnValueOnce(post.promise)
+    .mockResolvedValue(undefined);
+  const result = refreshStudioConfirmed();
+  const signal = mock.refreshStudioData.mock.calls[0]?.[0] as AbortSignal & {
+    onStudioPostStart(url: string): void;
+  };
+  signal.onStudioPostStart(window.location.href);
+  return { post, signal, result };
+}
+
+it("aborts a started POST and drops its follow-up on pagehide", async () => {
+  const { post, signal, result } = startStreamingRefresh();
+  refreshStudio();
+  window.dispatchEvent(new Event("pagehide"));
+  expect(signal.aborted).toBe(true);
+  expect(await result).toBe(false);
+  post.resolve();
+  await post.promise;
+  expect(mock.refreshStudioData).toHaveBeenCalledTimes(1);
+});
+
+it("refreshes the committed destination as soon as the streaming POST settles", async () => {
+  const { post } = startStreamingRefresh();
+  onRouterTransitionStart("/playlists");
+  window.history.pushState({}, "", "/playlists");
+  expect(mock.refreshStudioData).toHaveBeenCalledTimes(1);
+  post.resolve();
+  await post.promise;
+  expect(mock.refreshStudioData).toHaveBeenCalledTimes(2);
+});
+
+it("waits for commit after a second navigation click at the original path", async () => {
+  const { post } = startStreamingRefresh();
+  onRouterTransitionStart("/playlists");
+  post.resolve();
+  await post.promise;
+  onRouterTransitionStart("/videos");
+  expect(mock.refreshStudioData).toHaveBeenCalledTimes(1);
+  window.history.pushState({}, "", "/videos");
+  cancelStudioRefresh("/videos");
+  expect(mock.refreshStudioData).toHaveBeenCalledTimes(2);
+});
+
+it("refreshes immediately after a round trip back to the POST's original path", async () => {
+  vi.useFakeTimers();
+  const { post } = startStreamingRefresh();
+  for (const destination of ["/playlists", "/library"]) {
+    onRouterTransitionStart(destination);
+    window.history.pushState({}, "", destination);
+    cancelStudioRefresh(destination);
+  }
+  expect(mock.refreshStudioData).toHaveBeenCalledTimes(1);
+  post.resolve();
+  await post.promise;
+  expect(mock.refreshStudioData).toHaveBeenCalledTimes(2);
+});
+
+it("recovers an abandoned refresh once on bfcache restoration", async () => {
+  const restored = deferred();
+  mock.refreshStudioData.mockReturnValue(restored.promise);
   refreshStudio();
   window.dispatchEvent(
     new PageTransitionEvent("pagehide", { persisted: true }),
@@ -279,6 +341,8 @@ it("recovers an abandoned refresh once on bfcache restoration", () => {
   window.dispatchEvent(
     new PageTransitionEvent("pageshow", { persisted: true }),
   );
+  restored.resolve();
+  await restored.promise;
   window.dispatchEvent(
     new PageTransitionEvent("pageshow", { persisted: true }),
   );
