@@ -9,7 +9,7 @@ Install from an off-C source copy: `pnpm --filter @mellodifai/cli exec pnpm pack
 `npm install -g <tarball>`. The tarball includes a single bundled executable.
 The pinned pnpm 10.2.1 rejects `pnpm --filter @mellodifai/cli pack`; `exec pnpm
 pack` runs the same pack operation in the selected package.
-Use Node >=22.12. Keep npm's cache, prefix, TEMP, TMP and TMPDIR under
+Use Node >=24.24.0. Keep npm's cache, prefix, TEMP, TMP and TMPDIR under
 E:/mellodifai on this owner's machine. No paid calls in tests.
 
 Create a PAT in Settings > Agenti. Read permission lists songs, gets song details,
