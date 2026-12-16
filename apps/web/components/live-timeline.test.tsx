@@ -575,6 +575,17 @@ it("sends two refreshes when a hung POST times out and its retry delivers the st
   expect(mock.refresh).toHaveBeenCalledTimes(2);
 });
 
+it("retries a delivered refresh once when the rendered status stays stale", async () => {
+  Object.assign(db.tables.versions?.[0] as object, { status: "lyrics_review" });
+  timeline();
+  await advance(3999);
+  expect(mock.refresh).toHaveBeenCalledOnce();
+  await advance(1);
+  expect(mock.refresh).toHaveBeenCalledTimes(2);
+  await advance(60_000);
+  expect(mock.refresh).toHaveBeenCalledTimes(2);
+});
+
 it.each(["unmount", "hide", "new status"])(
   "stops a pending retry on %s",
   async (reason) => {

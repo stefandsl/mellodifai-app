@@ -9,7 +9,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { onRouterTransitionStart } from "../../instrumentation-client";
 import transform from "../../scripts/abortable-action-loader.cjs";
 import {
-  cancelStudioRefresh,
+  commitStudioPath,
   REFRESH_TIMEOUT_MS,
   refreshStudio,
   refreshStudioConfirmed,
@@ -71,7 +71,9 @@ function navigate(pathname: string) {
   );
 }
 
-function setupTransport() {
+function setupTransport(holdReplacement = false) {
+  const replacement = Promise.withResolvers<void>();
+  const videos = Promise.withResolvers<void>();
   const navigation = Promise.withResolvers<void>();
   const format = Promise.withResolvers<void>();
   const response = Promise.withResolvers<void>();
@@ -79,7 +81,7 @@ function setupTransport() {
   const refreshed: string[] = [];
   queue.action = async (state, action) => {
     if (action.type === "navigate") {
-      await navigation.promise;
+      await (action.url.pathname === "/videos" ? videos : navigation).promise;
       return { ...state, canonicalUrl: action.url.pathname };
     }
     if (action.type === "restore")
@@ -98,7 +100,9 @@ function setupTransport() {
       signal.throwIfAborted();
       sent.push(state.canonicalUrl);
       await Promise.race([
-        response.promise,
+        sent.length > 1 && holdReplacement
+          ? replacement.promise
+          : response.promise,
         new Promise<void>((_, reject) => {
           signal.addEventListener("abort", () => reject(signal.reason), {
             once: true,
@@ -113,13 +117,14 @@ function setupTransport() {
     }
     return state;
   };
-  return { navigation, format, response, sent, refreshed };
+  return { navigation, videos, format, response, replacement, sent, refreshed };
 }
 
 beforeEach(() => {
   vi.useFakeTimers();
   window.history.pushState({}, "", "/library");
   queue.state = { ...queue.state, canonicalUrl: "/library" };
+  commitStudioPath("/library");
   request.mockClear();
   request.mockImplementation((signal) => enqueue("studio", [signal]));
 });
@@ -131,8 +136,9 @@ afterEach(async () => {
 });
 
 it("revalidates the destination after client navigation during a one-shot refresh", async () => {
-  const { response, refreshed } = setupTransport();
+  const { response, refreshed, sent } = setupTransport();
   refreshStudio();
+  onRouterTransitionStart("/playlists");
   window.history.pushState({}, "", "/playlists");
   queue.dispatch(
     {
@@ -142,14 +148,17 @@ it("revalidates the destination after client navigation during a one-shot refres
     },
     publish,
   );
-  cancelStudioRefresh("/playlists");
+  commitStudioPath("/playlists");
   try {
     await vi.advanceTimersByTimeAsync(0);
-    expect(request).toHaveBeenCalledTimes(2);
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(sent).toEqual(["/library"]);
   } finally {
     response.resolve();
     await vi.advanceTimersByTimeAsync(0);
   }
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(sent).toEqual(["/library", "/playlists"]);
   expect(refreshed).toContain("/playlists");
 });
 
@@ -177,6 +186,7 @@ it("keeps the retry that starts on the destination when navigation commits", asy
   const { navigation, response, sent } = setupTransport();
   window.history.pushState({}, "", "/projects/1");
   queue.state = { ...queue.state, canonicalUrl: "/projects/1" };
+  commitStudioPath("/projects/1");
   refreshStudio();
   navigate("/library");
 
@@ -190,7 +200,7 @@ it("keeps the retry that starts on the destination when navigation commits", asy
   expect(queue.state.canonicalUrl).toBe("/library");
   expect(sent).toEqual(["/projects/1", "/library"]);
   window.history.pushState({}, "", queue.state.canonicalUrl);
-  cancelStudioRefresh(queue.state.canonicalUrl);
+  commitStudioPath(queue.state.canonicalUrl);
   response.resolve();
   await vi.advanceTimersByTimeAsync(0);
   expect(sent).toEqual(["/projects/1", "/library"]);
@@ -201,6 +211,7 @@ it("publishes the library navigation while its replacement POST is still held", 
   const { navigation, response, sent } = setupTransport();
   window.history.pushState({}, "", "/projects/1");
   queue.state = { ...queue.state, canonicalUrl: "/projects/1" };
+  commitStudioPath("/projects/1");
   refreshStudio();
   refreshStudio();
   // Next invokes this hook synchronously just before ACTION_NAVIGATE.
@@ -210,7 +221,7 @@ it("publishes the library navigation while its replacement POST is still held", 
     await vi.advanceTimersByTimeAsync(REFRESH_TIMEOUT_MS);
     navigation.resolve();
     await vi.advanceTimersByTimeAsync(0);
-    expect(sent).toEqual(["/projects/1", "/library"]);
+    expect(sent).toEqual(["/projects/1"]);
     expect(queue.state.canonicalUrl).toBe("/library");
     // useActionQueue reads the most recently published state or thenable.
     let publishedPath: string | undefined;
@@ -219,8 +230,11 @@ it("publishes the library navigation while its replacement POST is still held", 
     });
     await vi.advanceTimersByTimeAsync(0);
     expect(publishedPath).toBe("/library");
-    // A project poll can still run before React updates window.history.
-    refreshStudio();
+    // React commits the pathname and the studio guard observes it.
+    window.history.pushState({}, "", publishedPath);
+    commitStudioPath("/library");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sent).toEqual(["/projects/1", "/library"]);
     expect(request).toHaveBeenCalledTimes(2);
   } finally {
     response.resolve();
@@ -251,6 +265,10 @@ function useInstalledReducer() {
 }
 
 it("reports a rejected zero-argument POST through the installed server action reducer", async () => {
+  // The reference mask retains argument zero if the loader leaks the signal.
+  request.mockImplementation((signal) =>
+    enqueue("40".padEnd(42, "0"), [signal]),
+  );
   useInstalledReducer();
   const post = vi.fn(
     async (_url: string, _init: RequestInit) =>
@@ -309,5 +327,38 @@ it("cancels the held POST at 15 seconds, sends the user action and resumes refre
     held.resolve(new Response(null, { status: 503 }));
     await vi.advanceTimersByTimeAsync(0);
     vi.unstubAllGlobals();
+  }
+});
+
+it("publishes C at zero elapsed time when the POST from A settles between the click and commit of C", async () => {
+  const { navigation, videos, response, replacement, sent } =
+    setupTransport(true);
+  refreshStudio();
+  onRouterTransitionStart("/playlists");
+  navigate("/playlists");
+  navigation.resolve();
+  await vi.advanceTimersByTimeAsync(0);
+  window.history.pushState({}, "", "/playlists");
+  commitStudioPath("/playlists");
+  onRouterTransitionStart("/videos");
+  navigate("/videos");
+  try {
+    response.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    videos.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    let visible: string | undefined;
+    void Promise.resolve(publish.mock.lastCall?.[0]).then((state) => {
+      visible = state?.canonicalUrl;
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(visible).toBe("/videos");
+    expect(request).toHaveBeenCalledTimes(1);
+    window.history.pushState({}, "", "/videos");
+    commitStudioPath("/videos");
+    expect(sent).toEqual(["/library", "/videos"]);
+  } finally {
+    replacement.resolve();
+    await vi.advanceTimersByTimeAsync(0);
   }
 });

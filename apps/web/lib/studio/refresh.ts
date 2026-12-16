@@ -2,106 +2,71 @@ import { refreshStudioData } from "@/app/actions/refresh-studio";
 
 export const REFRESH_TIMEOUT_MS = 15_000;
 
-type InFlight = {
-  abandon: (reason: "pagehide" | "client-navigation") => void;
-  dispatchedFrom: string | null;
-  pathname: string | null;
-  cleanup: () => void;
+type Listener = (delivered: boolean) => void;
+type Flight = {
+  controller: AbortController;
+  deadline?: ReturnType<typeof setTimeout>;
+  listeners: Listener[];
 };
 
-// Keep at most one background refresh Server Action in Next.js's FIFO action
-// queue so bursts cannot build a backlog that starves user actions.
-let current: InFlight | null = null;
-let pending = false;
-// Only listeners that need delivery confirmation register here. Capture them
-// when their (possibly coalesced) request actually reaches the queue.
-let waiting: Array<(delivered: boolean) => void> = [];
+let committedPath: string | null = null;
+let navigating: string | null = null;
+let fallback: ReturnType<typeof setTimeout> | undefined;
+let current: Flight | null = null;
+let pending: "refresh" | "retry" | null = null;
+let waiting: Listener[] = [];
 
-function currentLocationPathname(): string | null {
-  return typeof window !== "undefined" ? window.location.pathname : null;
+function clearNavigation() {
+  clearTimeout(fallback);
+  fallback = undefined;
+  navigating = null;
 }
 
-function release(flight: InFlight, runPending: boolean, retry = false) {
-  if (current !== flight) return;
-  current = null;
-  flight.cleanup();
-  if (runPending && pending) runRefresh();
-  else if (runPending && retry) runRefresh(false);
-  else if (!runPending) pending = false;
-}
+function dispatchPending() {
+  if (current) return;
+  if (navigating !== null) {
+    // Start the navigation fallback once the slot is free. If a streaming POST
+    // times out, its retry still needs to wait for the pathname effect.
+    fallback ??= setTimeout(() => {
+      clearNavigation();
+      dispatchPending();
+    }, REFRESH_TIMEOUT_MS);
+    return;
+  }
 
-function runRefresh(canRetry = true) {
-  pending = false;
-  const listeners = waiting;
+  if (!pending) return;
+  const canRetry = pending === "refresh";
+  pending = null;
+  const flight: Flight = {
+    controller: new AbortController(),
+    listeners: waiting,
+  };
   waiting = [];
-  const confirm = (delivered: boolean) => {
-    for (const resolve of listeners) resolve(delivered);
-  };
-  const controller = new AbortController();
-  const startPath = currentLocationPathname();
-  const abandon = (reason: "pagehide" | "client-navigation") => {
-    if (reason === "client-navigation") pending = true;
-    confirm(false);
-    if (reason === "pagehide") {
-      for (const resolve of waiting) resolve(false);
-      waiting = [];
-    }
-    controller.abort(reason);
-    release(flight, reason !== "pagehide");
-  };
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const signal = Object.assign(controller.signal, {
-    onStudioPostStart(url: string) {
-      if (!controller.signal.aborted && timer === undefined) {
-        // A retry can reach the head of Next's queue after navigation
-        // resolves but before the browser commits its new pathname.
-        if (typeof window !== "undefined") {
-          flight.pathname = new URL(url, window.location.href).pathname;
-        }
-        timer = setTimeout(
-          () => controller.abort("timeout"),
+  current = flight;
+  const signal = Object.assign(flight.controller.signal, {
+    onStudioPostStart() {
+      if (!signal.aborted) {
+        flight.deadline = setTimeout(
+          () => flight.controller.abort("timeout"),
           REFRESH_TIMEOUT_MS,
         );
       }
     },
   });
-  const onPageHide = () => abandon("pagehide");
-  const onPopState = () => {
-    if (
-      flight.pathname !== null &&
-      currentLocationPathname() === flight.pathname
-    )
-      return;
-    abandon("client-navigation");
-  };
-  if (typeof window !== "undefined") {
-    window.addEventListener("pagehide", onPageHide, { once: true });
-    window.addEventListener("popstate", onPopState);
-  }
-  const flight: InFlight = {
-    abandon,
-    dispatchedFrom: startPath,
-    pathname: startPath,
-    cleanup: () => {
-      clearTimeout(timer);
-      if (typeof window !== "undefined") {
-        window.removeEventListener("pagehide", onPageHide);
-        window.removeEventListener("popstate", onPopState);
-      }
-    },
-  };
-  current = flight;
-  // Still run a queued refresh once if the in-flight request fails, times out,
-  // or is abandoned by a client navigation; only pagehide drops a queued follow-up.
   const settle = (delivered: boolean) => {
     if (current !== flight) return;
-    const retry = canRetry && signal.reason === "timeout";
-    if (retry) waiting.push(...listeners);
-    else confirm(delivered && !signal.aborted);
-    release(flight, true, retry);
+    clearTimeout(flight.deadline);
+    current = null;
+    if (canRetry && signal.reason === "timeout") {
+      waiting.push(...flight.listeners);
+      pending ??= "retry";
+    } else {
+      for (const resolve of flight.listeners)
+        resolve(delivered && !signal.aborted);
+    }
+    dispatchPending();
   };
   try {
-    // The client reducer consumes the signal before encoding the zero-argument action.
     const request: (signal: AbortSignal) => Promise<void> = refreshStudioData;
     void request(signal).then(
       () => settle(true),
@@ -112,33 +77,47 @@ function runRefresh(canRetry = true) {
   }
 }
 
-export function cancelStudioRefresh(nextPathname?: string) {
-  if (
-    current &&
-    nextPathname !== undefined &&
-    current.pathname === nextPathname
-  ) {
-    return;
+function cancelFlight(flight: Flight) {
+  current = null;
+  clearTimeout(flight.deadline);
+  flight.controller.abort();
+  for (const resolve of flight.listeners) resolve(false);
+}
+
+export function startStudioNavigation(target: string) {
+  clearNavigation();
+  if (target !== committedPath) {
+    navigating = target;
+    if (current) {
+      pending = "refresh";
+      if (current.deadline === undefined) cancelFlight(current);
+    }
   }
-  current?.abandon("client-navigation");
+  dispatchPending();
+}
+
+export function commitStudioPath(pathname: string) {
+  committedPath = pathname;
+  clearNavigation();
+  dispatchPending();
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("pagehide", (event) => {
+    if (event.persisted && (current || pending)) {
+      window.addEventListener("pageshow", refreshStudio, { once: true });
+    }
+    clearNavigation();
+    if (current) cancelFlight(current);
+    pending = null;
+    for (const resolve of waiting) resolve(false);
+    waiting = [];
+  });
 }
 
 export function refreshStudio() {
-  if (current) {
-    const pathname = currentLocationPathname();
-    if (
-      current.pathname !== null &&
-      pathname !== null &&
-      current.dispatchedFrom !== pathname &&
-      current.pathname !== pathname
-    ) {
-      current.abandon("client-navigation");
-      return;
-    }
-    pending = true;
-    return;
-  }
-  runRefresh();
+  pending = "refresh";
+  dispatchPending();
 }
 
 export function refreshStudioConfirmed(): Promise<boolean> {

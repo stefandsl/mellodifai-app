@@ -8,6 +8,7 @@ import {
   type WorkerState,
   WorkerStateProvider,
 } from "@/components/studio/worker-state";
+import type { ActionResult } from "@/lib/action-result";
 import {
   COMPOSER_DRAFT_KEY,
   COMPOSER_DRAFT_MAX_AGE_MS,
@@ -18,7 +19,7 @@ import { initialForm, useCreateForm } from "@/store/create-form";
 import { CreatePanel } from "./create-panel";
 
 const mock = vi.hoisted(() => ({
-  create: vi.fn(async () => ({ ok: true as const, data: { projectId: "p" } })),
+  create: vi.fn(async (): Promise<ActionResult> => ({ ok: true, id: "p" })),
   refresh: vi.fn(),
 }));
 vi.mock("@/app/actions/create-song", () => ({ createSong: mock.create }));
@@ -82,6 +83,26 @@ beforeEach(() => {
     },
   });
 });
+
+it.each([false, true])(
+  "refreshes separately only for a committed result without page data (committed=%s)",
+  async (committed) => {
+    mock.create.mockResolvedValueOnce({
+      ok: true,
+      ...(committed ? { committed: true } : {}),
+    });
+    mock.refresh.mockClear();
+    useCreateForm.setState({
+      mode: "simple",
+      prompt: "Una canzone pop allegra sul mare",
+    });
+    render(panel(worker()));
+    const submit = screen.getByRole("button", { name: "Crea canzone" });
+    await userEvent.click(submit);
+    expect(mock.create).toHaveBeenCalledOnce();
+    expect(mock.refresh).toHaveBeenCalledTimes(committed ? 1 : 0);
+  },
+);
 
 it("uses the selected recipe as the editable prompt on request", async () => {
   const recipe = {

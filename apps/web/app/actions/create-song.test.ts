@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { revalidatePath } from "next/cache";
 import { beforeEach, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -80,6 +81,7 @@ const input = {
 };
 it("creates the whole batch through one capped wrapper and returns the count", async () => {
   expect(await createSong(input)).toEqual({ ok: true, id: ID, count: 3 });
+  expect(revalidatePath).toHaveBeenCalledWith("/create");
   called(
     "song_create",
     expect.objectContaining({ count: 3, prompt: "Canzone" }),

@@ -1,7 +1,8 @@
 import type { ChildProcess } from "node:child_process";
 import { join } from "node:path";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { createServerClient } from "@supabase/ssr";
+import { testWithBrowserFacts as test } from "./browser-facts";
 import { localSupabaseUrl } from "./local-env";
 import {
   createFrenchProject,
