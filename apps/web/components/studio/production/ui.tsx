@@ -15,6 +15,7 @@ import type {
   Task,
   Workspace,
 } from "@/lib/production/model";
+import { languageName } from "../create/language-picker";
 import { IconButton } from "../ui";
 
 export type Translate = (it: string, en: string) => string;
@@ -38,9 +39,8 @@ export function localDate(date: string, lang: Language) {
 }
 export function localeName(locale: string, lang: Language) {
   try {
-    return (
-      new Intl.DisplayNames(lang, { type: "language" }).of(locale) ?? locale
-    );
+    // Match Create and normalize ICU differences between Node and WebKit.
+    return languageName(locale, lang);
   } catch {
     return locale;
   }

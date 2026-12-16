@@ -224,6 +224,43 @@ function Waveform({ deck }: { deck: Deck }) {
   );
 }
 
+// Some system media players do not forward the browser session. Check only
+// the indexed, same-origin asset, without downloading another copy or
+// including session data in a URL.
+function PlaybackIssue({ src }: { src?: string }) {
+  const t = useText();
+  const [available, setAvailable] = useState(false);
+  useEffect(() => {
+    if (!src || !/^\/api\/studio\/media\/[a-f0-9]{32}$/u.test(src)) return;
+    const controller = new AbortController();
+    void fetch(src, {
+      method: "HEAD",
+      signal: controller.signal,
+      cache: "no-store",
+      redirect: "error",
+      mode: "same-origin",
+    })
+      .then((response) => {
+        if (!controller.signal.aborted) setAvailable(response.ok);
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [src]);
+  return (
+    <p role="status">
+      {available
+        ? t(
+            "Il file è disponibile. Se il lettore non parte, apri Regia in Edge o Firefox su questo PC.",
+            "The file is available. If playback fails, open Studio in Edge or Firefox on this PC.",
+          )
+        : t(
+            "File non disponibile. Riprova o aggiorna il catalogo.",
+            "Media unavailable. Retry or refresh the catalog.",
+          )}
+    </p>
+  );
+}
+
 export function Screen({
   deck,
   title,
@@ -337,10 +374,7 @@ export function Screen({
         </video>
         {failed ? (
           <figcaption className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/85 p-4 text-center text-sm text-white">
-            {t(
-              "File non disponibile. Riprova o aggiorna il catalogo.",
-              "Media unavailable. Retry or refresh the catalog.",
-            )}
+            <PlaybackIssue key={take.id} src={take.video ?? take.audio} />
             <Action onClick={toggle} kind="main">
               {t("Riprova", "Retry")}
             </Action>
