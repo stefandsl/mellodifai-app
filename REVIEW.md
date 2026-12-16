@@ -60,7 +60,7 @@
 9. Check notification visibility while each karaoke theme is open.
 10. Clear or key a settled job suppression flag outside modal-only effects so a job row reused after the dialog was closed is watched when reopened.
 11. Bound and prune session-scoped suppression maps when fresh data arrives so jobs whose dialogs are never reopened cannot grow the store without limit.
-12. Verify a late settlement after cancellation cannot release the replacement refresh slot.
+12. Dispatch a pending studio refresh only when the flight slot is free and no navigation is awaiting commit.
 13. Navigate during a one-shot studio refresh and verify that the destination receives the committed update without another caller.
 14. Start the 15 s deadline when the refresh POST is sent. Hold that POST, queue a user action, and verify cancellation sends the user action before the single recovery POST.
 15. Hold navigation across a timeout and verify a pathname commit preserves a retry already posting to that destination. When a caller observes a changed pathname before transport starts, verify the old action is canceled.

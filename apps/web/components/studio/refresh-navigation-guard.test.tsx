@@ -30,6 +30,7 @@ vi.mock("./worker-state", () => ({
 }));
 
 import { refreshStudio } from "@/lib/studio/refresh";
+import { onRouterTransitionStart } from "../../instrumentation-client";
 import { RefreshNavigationGuard } from "./refresh-navigation-guard";
 import { StudioShell } from "./studio-shell";
 
@@ -73,6 +74,7 @@ it("releases an in-flight studio refresh only when the pathname changes and runs
   rerender(<RefreshNavigationGuard />);
   expect(mock.refreshStudioData).toHaveBeenCalledTimes(1);
 
+  onRouterTransitionStart("/videos");
   mock.pathname = "/videos";
   window.history.pushState({}, "", "/videos");
   rerender(<RefreshNavigationGuard />);
@@ -119,6 +121,7 @@ it("mounts RefreshNavigationGuard in StudioShell without cancelling the new page
   refreshStudio();
   expect(mock.refreshStudioData).toHaveBeenCalledTimes(1);
 
+  onRouterTransitionStart("/videos");
   mock.pathname = "/videos";
   window.history.pushState({}, "", "/videos");
   rerender(
@@ -131,6 +134,7 @@ it("mounts RefreshNavigationGuard in StudioShell without cancelling the new page
   // Clear the slot, then navigate to /library where the new page calls refreshStudio() on mount:
   // the guard must NOT cancel the new page's mount refresh.
   window.dispatchEvent(new Event("pagehide"));
+  onRouterTransitionStart("/library");
   mock.pathname = "/library";
   window.history.pushState({}, "", "/library");
   rerender(
@@ -156,6 +160,7 @@ it("does not cancel a new page's mount refresh even when the guard effect runs a
     </>,
   );
 
+  onRouterTransitionStart("/videos");
   mock.pathname = "/videos";
   window.history.pushState({}, "", "/videos");
   rerender(
