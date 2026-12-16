@@ -10,17 +10,20 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  masterDirectory,
   outputPaths,
   pendingMotion,
   readProgress,
   renderedFile,
   renderPaths,
+  renderSpace,
   requestMotion,
 } from "@mellodifai/shared/studio-files";
 import {
   type MotionRecipe,
   type MotionRequest,
   motionRange,
+  renderBudget,
   renderIntent,
 } from "@mellodifai/shared/studio-motion";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -28,7 +31,7 @@ import { InMemoryDb } from "../src/db.js";
 import { WorkerLoop } from "../src/loop.js";
 import { allowedAsset, recipeId, verifyMotion } from "../src/studio/canvas.js";
 import { studioStage } from "../src/studio/jobs.js";
-import { requiredSpace, StorageLow } from "../src/studio/render.js";
+import { StorageLow } from "../src/studio/render.js";
 
 let studio: string;
 let home: string;
@@ -102,10 +105,37 @@ describe("Studio templates", () => {
     ).toBe("failed");
   });
   it("leaves the desktop startup reserve intact after a render", () => {
-    const floor = 5 * 1024 ** 3;
-    expect(requiredSpace("preview", 12)).toBeGreaterThan(floor + 12_000_000);
-    expect(requiredSpace("master", 240)).toBeGreaterThan(floor + 1_920_000_000);
-    expect(requiredSpace("master", 0)).toBeGreaterThan(floor);
+    const GiB = 1024 ** 3;
+    expect(renderBudget("preview", 12, 5 * GiB).enough).toBe(false);
+    expect(renderBudget("preview", 12, 6 * GiB).enough).toBe(true);
+    expect(renderBudget("master", 240, 6 * GiB).enough).toBe(false);
+    expect(renderBudget("master", 240, 8 * GiB).enough).toBe(true);
+    expect(renderBudget("master", 240, 5 * GiB, 4 * GiB).enough).toBe(false);
+    expect(renderBudget("master", 240, 6 * GiB, 4 * GiB)).toMatchObject({
+      separate: true,
+      enough: true,
+      estimatedBytes: 1_920_000_000,
+    });
+    expect(renderBudget("master", 240, 6 * GiB, 1 * GiB).enough).toBe(false);
+  });
+  it("uses only a configured local folder for 4K videos and keeps private state in the app", async () => {
+    expect(() => masterDirectory("../exports")).toThrow();
+    expect(() => masterDirectory("//network/share")).toThrow();
+    const dir = join(home, "exports");
+    await mkdir(dir);
+    vi.stubEnv("MELLODIFAI_STUDIO_MASTERS", dir);
+    try {
+      const paths = outputPaths(studio, { ...job, mode: "master", from: 0 });
+      expect(paths.mediaDir).toBe(join(dir, job.recipe));
+      expect(paths.status.startsWith(studio)).toBe(true);
+      expect(paths.video.startsWith(dir)).toBe(true);
+      expect(outputPaths(studio, job).video.startsWith(studio)).toBe(true);
+      expect((await renderSpace(studio, dir, "master", 240)).separate).toBe(
+        false,
+      );
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
   it("recovers if the previous worker stopped after clearing its request", async () => {
     const old = { pid: 2147483647, request: randomUUID() };

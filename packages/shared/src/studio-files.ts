@@ -5,18 +5,21 @@ import {
   link,
   mkdir,
   readFile,
+  realpath,
   rename,
   stat,
+  statfs,
   unlink,
   writeFile,
 } from "node:fs/promises";
-import { join } from "node:path";
+import { isAbsolute, join, parse, resolve } from "node:path";
 import {
   type MotionMode,
   type MotionRequest,
   type MotionStatus,
   motionRequest,
   motionStatus,
+  renderBudget,
 } from "@mellodifai/shared/studio-motion";
 
 export function renderPaths(studio: string) {
@@ -27,16 +30,58 @@ export function renderPaths(studio: string) {
     lock: join(dir, "running.json"),
   };
 }
-export function outputPaths(studio: string, request: MotionRequest) {
+// This setting belongs to the desktop process. Browser requests never contain
+// a path. Keep status and cancellation files in the original data directory.
+export function masterDirectory(value = process.env.MELLODIFAI_STUDIO_MASTERS) {
+  if (!value) return undefined;
+  const dir = resolve(value);
+  if (!isAbsolute(value) || /^[/\\]{2}/u.test(value) || dir === parse(dir).root)
+    throw Error("A local output folder is required");
+  return dir;
+}
+
+export async function renderSpace(
+  studio: string,
+  output: string,
+  mode: MotionMode,
+  seconds: number,
+) {
+  const [home, folder] = await Promise.all([
+    realpath(studio),
+    realpath(output),
+  ]);
+  const drive = (path: string) => parse(path).root.toLowerCase();
+  const same =
+    process.platform === "win32"
+      ? drive(home) === drive(folder)
+      : (await stat(home)).dev === (await stat(folder)).dev;
+  const bytes = async (path: string) => {
+    const info = await statfs(path);
+    return info.bavail * info.bsize;
+  };
+  return renderBudget(
+    mode,
+    seconds,
+    await bytes(home),
+    same ? undefined : await bytes(folder),
+  );
+}
+
+export function motionFiles(studio: string, request: MotionRequest) {
   const verified = motionRequest.parse(request);
   const { dir } = renderPaths(studio);
   const target = join(dir, verified.recipe);
   return {
     target,
     status: join(target, `${verified.mode}.json`),
-    video: join(target, `${verified.id}.mp4`),
     cancel: join(dir, `cancel-${verified.id}`),
   };
+}
+export function outputPaths(studio: string, request: MotionRequest) {
+  const local = motionFiles(studio, request);
+  const external = request.mode === "master" ? masterDirectory() : undefined;
+  const mediaDir = external ? join(external, request.recipe) : local.target;
+  return { ...local, mediaDir, video: join(mediaDir, `${request.id}.mp4`) };
 }
 export async function readOptional(path: string) {
   try {
@@ -99,7 +144,7 @@ export async function readProgress(
 
 export async function writeProgress(studio: string, status: MotionStatus) {
   const data = motionStatus.parse(status);
-  const { target, status: path } = outputPaths(studio, data.request);
+  const { target, status: path } = motionFiles(studio, data.request);
   await mkdir(target, { recursive: true, mode: 0o700 });
   const temp = join(target, `${randomUUID()}.tmp`);
   await writeFile(temp, JSON.stringify(data), { mode: 0o600, flag: "wx" });

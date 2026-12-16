@@ -40,6 +40,12 @@ describe("Owner-only storage", () => {
       h({ "x-mdf-remote": "1" }),
       h({ "cf-connecting-ip": "127.0.0.1" }),
       h({ "sec-fetch-site": "cross-site" }),
+      h({ "sec-fetch-site": "same-site" }),
+      h({
+        "sec-fetch-site": "cross-site",
+        "sec-fetch-dest": "document",
+        "sec-fetch-mode": "navigate",
+      }),
     ])
       expect(desktopRoot(hdr, env)).toBeNull();
     expect(desktopRoot(h(), { ...env, MDF_DESKTOP: "0" })).toBeNull();

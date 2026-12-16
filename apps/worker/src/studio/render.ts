@@ -1,10 +1,9 @@
 import { execFile, spawn } from "node:child_process";
-import { statfs } from "node:fs/promises";
 import { dirname } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { promisify } from "node:util";
-
 import { mediaTool } from "@mellodifai/shared/media-tools";
+import { renderSpace } from "@mellodifai/shared/studio-files";
 import {
   type MotionRecipe,
   type MotionRequest,
@@ -13,20 +12,6 @@ import {
 import { frameAt, verifyMotion, withCanvas } from "./canvas.js";
 
 export class StorageLow extends Error {}
-
-// Match the desktop stack's default data reserve in ops/lib/native/logs.ts.
-// Leave an additional buffer between periodic checks, including faststart.
-export const DESKTOP_RESERVE = 5 * 1024 ** 3;
-export function requiredSpace(mode: MotionRequest["mode"], seconds: number) {
-  const bytesPerSecond = mode === "master" ? 8_000_000 : 1_000_000;
-  return DESKTOP_RESERVE + 64 * 1024 ** 2 + Math.ceil(seconds * bytesPerSecond);
-}
-
-async function checkSpace(folder: string, needed: number) {
-  const info = await statfs(folder);
-  if (info.bavail * info.bsize < needed)
-    throw new StorageLow("Not enough working space");
-}
 
 export async function inspectOutput(
   path: string,
@@ -72,6 +57,7 @@ export async function renderMotion(
   path: string,
   signal: AbortSignal,
   progress: (value: number) => Promise<void>,
+  studio = dirname(path),
 ) {
   if (request.recipe !== recipe.id) throw new Error("Mismatched recipe");
   const { first, frames, width, height } = motionRange(
@@ -80,7 +66,11 @@ export async function renderMotion(
   );
   const seconds = frames / 30;
   const folder = dirname(path);
-  await checkSpace(folder, requiredSpace(request.mode, seconds));
+  const checkSpace = async (duration: number) => {
+    const capacity = await renderSpace(studio, folder, request.mode, duration);
+    if (!capacity.enough) throw new StorageLow("Not enough working space");
+  };
+  await checkSpace(seconds);
   signal.throwIfAborted();
   const files = await verifyMotion(recipe);
   await withCanvas(
@@ -171,8 +161,7 @@ export async function renderMotion(
         for (let i = 0; i < frames; i++) {
           signal.throwIfAborted();
           const percent = Math.floor((i * 100) / frames);
-          if (i % 150 === 0)
-            await checkSpace(folder, requiredSpace(request.mode, 0));
+          if (i % 150 === 0) await checkSpace(0);
           if (percent > last) {
             await progress(percent);
             last = percent;

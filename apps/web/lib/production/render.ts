@@ -2,10 +2,12 @@ import { randomUUID } from "node:crypto";
 import { stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
-  outputPaths,
+  masterDirectory,
+  motionFiles,
   pendingMotion,
   readProgress,
   renderedFile,
+  renderSpace,
   requestMotion,
 } from "@mellodifai/shared/studio-files";
 import {
@@ -54,11 +56,31 @@ export async function renderStatus(studio: string, id: string, owner: string) {
       progress.state = "failed";
     return progress;
   }
-  const [preview, master] = await Promise.all([
+  const budget = async (mode: MotionMode) => {
+    try {
+      const dir = mode === "master" ? (masterDirectory() ?? studio) : studio;
+      return await renderSpace(
+        studio,
+        dir,
+        mode,
+        mode === "master" ? recipe.duration : Math.min(recipe.duration, 12),
+      );
+    } catch {
+      return null;
+    }
+  };
+  const [preview, master, previewBudget, masterBudget] = await Promise.all([
     status("preview"),
     status("master"),
+    budget("preview"),
+    budget("master"),
   ]);
-  return { preview, master, busy: !!pending };
+  return {
+    preview,
+    master,
+    busy: !!pending,
+    space: { preview: previewBudget, master: masterBudget },
+  };
 }
 
 export async function queueRender(studio: string, owner: string, raw: unknown) {
@@ -85,6 +107,9 @@ export async function queueRender(studio: string, owner: string, raw: unknown) {
       review.notes.some((n) => !n.done)
     )
       return "review";
+    const external = masterDirectory();
+    if (external && !(await stat(external).catch(() => null))?.isDirectory())
+      return "storage";
     const old = await readProgress(studio, recipe.id, "master", owner);
     if (old && (await renderedFile(studio, old))) return "ready";
   }
@@ -100,7 +125,7 @@ export async function queueRender(studio: string, owner: string, raw: unknown) {
 export async function cancelRender(studio: string, owner: string, id: string) {
   const pending = await pendingMotion(studio);
   if (!pending || pending.owner !== owner || pending.id !== id) return false;
-  const { cancel } = outputPaths(studio, pending);
+  const { cancel } = motionFiles(studio, pending);
   if (!(await stat(cancel).catch(() => null)))
     await writeFile(cancel, "", { flag: "wx", mode: 0o600 });
   return true;

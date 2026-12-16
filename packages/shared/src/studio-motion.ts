@@ -70,3 +70,37 @@ export type Progress = Pick<MotionStatus, "state" | "percent" | "updated"> & {
   from: number;
   seconds: number;
 };
+
+export type RenderSpace = {
+  separate: boolean;
+  dataReady: boolean;
+  estimatedBytes: number;
+  availableBytes: number;
+  enough: boolean;
+};
+
+// Keep the native desktop's startup reserve on its data volume. A separate
+// output volume needs its own free space, plus headroom between checks.
+export function renderBudget(
+  mode: MotionMode,
+  seconds: number,
+  dataFree: number,
+  separateFree?: number,
+): RenderSpace {
+  const buffer = 64 * 1024 ** 2;
+  const dataReserve = 5 * 1024 ** 3;
+  const separate = separateFree !== undefined;
+  const dataReady = dataFree >= dataReserve + buffer;
+  const estimatedBytes = Math.ceil(
+    seconds * (mode === "master" ? 8_000_000 : 1_000_000),
+  );
+  const usable =
+    (separateFree ?? dataFree) - (separate ? 1024 ** 3 : dataReserve) - buffer;
+  return {
+    separate,
+    dataReady,
+    estimatedBytes,
+    availableBytes: Math.max(0, usable),
+    enough: dataReady && usable >= estimatedBytes,
+  };
+}

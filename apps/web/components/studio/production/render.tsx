@@ -1,6 +1,10 @@
 "use client";
 
-import type { MotionMode, Progress } from "@mellodifai/shared/studio-motion";
+import type {
+  MotionMode,
+  Progress,
+  RenderSpace,
+} from "@mellodifai/shared/studio-motion";
 import { cn } from "cn";
 import {
   Clapperboard,
@@ -36,6 +40,7 @@ type Status = {
   busy: boolean;
   preview: Progress | null;
   master: Progress | null;
+  space: Record<MotionMode, RenderSpace | null>;
 };
 type Props = {
   motion: NonNullable<Recording["motion"]>;
@@ -64,6 +69,9 @@ export function LocalRender({
   const endpoint = `/api/studio/render/${motion.id}`;
   const full = mode === "master";
   const progress = values?.[mode];
+  const space = values?.space[mode];
+  const size = (n: number) =>
+    `${(n / 1024 ** 3).toLocaleString(t("it-IT", "en-GB"), { minimumFractionDigits: 2, maximumFractionDigits: 2 })} GiB`;
   const running =
     progress?.state === "waiting" || progress?.state === "rendering";
   const ready = progress?.state === "ready";
@@ -147,8 +155,8 @@ export function LocalRender({
       "Render failed. Check the original files and local engine.",
     ),
     space: t(
-      "Spazio libero insufficiente. Riprova quando c’è più spazio sul disco dati.",
-      "Insufficient space on the data drive. Retry when there is more space.",
+      "Spazio libero insufficiente. Controlla il disco e riprova.",
+      "Insufficient space. Check the drive and retry.",
     ),
     changed: t(
       "File cambiati. Aggiorna il catalogo locale.",
@@ -255,10 +263,33 @@ export function LocalRender({
                   `From ${clock(start)}, at 960 × 540. Uses original project files without applying notes.`,
                 )}
           </Caption>
+          {values && !error && !values.busy && (!space?.enough || full) ? (
+            <Caption className="text-xs">
+              {!space
+                ? t(
+                    "Cartella di destinazione non disponibile.",
+                    "Output folder unavailable.",
+                  )
+                : !space.dataReady
+                  ? t(
+                      "Libera spazio sul disco dati prima di avviare il rendering.",
+                      "Free up space on the data drive before rendering.",
+                    )
+                  : t(
+                      `${space.separate ? "Disco video" : "Disco dati"} · ${size(space.estimatedBytes)} stimati, ${size(space.availableBytes)} utilizzabili oltre la riserva.${space.enough ? "" : " Spazio insufficiente."}`,
+                      `${space.separate ? "Video drive" : "Data drive"} · ${size(space.estimatedBytes)} estimated, ${size(space.availableBytes)} available above the reserve.${space.enough ? "" : " Insufficient space."}`,
+                    )}
+            </Caption>
+          ) : null}
           <Action
             className="text-xs"
             disabled={
-              working || !values || error || values.busy || !worker.online
+              working ||
+              !values ||
+              error ||
+              values.busy ||
+              !worker.online ||
+              !space?.enough
             }
             onClick={() => (full ? setConfirm(true) : run())}
           >
@@ -290,8 +321,8 @@ export function LocalRender({
             </DialogTitle>
             <DialogDescription className={muted}>
               {t(
-                "Il PC renderizzerà l’intero video in 4K con i file del progetto originale. Le note rimangono indicazioni per il montaggio. Il nuovo file occupa spazio sul disco dati. Nessun invio, 0 crediti.",
-                "The PC will render the entire 4K video from the original project files. Notes remain editing instructions. The new file uses space on the data drive. No upload, 0 credits.",
+                "Il PC renderizzerà l’intero video in 4K con i file del progetto originale. Le note rimangono indicazioni per il montaggio. Nessun invio, 0 crediti.",
+                "The PC will render the entire 4K video from the original project files. Notes remain editing instructions. No upload, 0 credits.",
               )}
             </DialogDescription>
             <footer className="flex flex-wrap gap-2">

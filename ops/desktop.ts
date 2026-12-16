@@ -565,7 +565,7 @@ export async function openBrowser(
         const destination = async () => {
           const link = new URL(await signInLink(admin, email, SITE_URL));
           if (existsSync(join(P.root, "studio", "catalog.json")))
-            link.searchParams.set("next", "/studio");
+            link.searchParams.set("next", "/api/studio/open");
           return link.href;
         };
         try {

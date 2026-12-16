@@ -9,6 +9,7 @@ import {
 } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import {
+  motionFiles,
   outputPaths,
   pendingMotion,
   readOptional,
@@ -92,7 +93,7 @@ export function studioStage(
     )
       return false;
     const paths = renderPaths(studio);
-    const { video, cancel, target } = outputPaths(studio, request);
+    const { cancel } = motionFiles(studio, request);
     const controller = new AbortController();
     const signal = AbortSignal.any([controller.signal, shutdown]);
     const checkCancelled = async () => {
@@ -104,7 +105,7 @@ export function studioStage(
     let progress = 0;
     // Never pass a final pathname to the encoder. On failure or cancellation
     // we only clean up our private partial file, even before the first frame.
-    const temporary = join(target, `partial-${randomUUID()}.mp4`);
+    let temporary: string | undefined;
     const update = async (
       state: MotionStatus["state"],
       file?: { size: number; modified: number },
@@ -133,16 +134,25 @@ export function studioStage(
         await update("changed");
         return true;
       }
-      await mkdir(target, { recursive: true, mode: 0o700 });
+      const { mediaDir, video } = outputPaths(studio, request);
+      await mkdir(mediaDir, { recursive: true, mode: 0o700 });
+      temporary = join(mediaDir, `partial-${randomUUID()}.mp4`);
       if (await stat(video).catch(() => false)) {
         await update("failed");
         return true;
       }
       await update("rendering");
-      await render(parsed.data, request, temporary, signal, async (percent) => {
-        progress = percent;
-        await update("rendering");
-      });
+      await render(
+        parsed.data,
+        request,
+        temporary,
+        signal,
+        async (percent) => {
+          progress = percent;
+          await update("rendering");
+        },
+        studio,
+      );
       signal.throwIfAborted();
       await link(temporary, video);
       const info = await stat(video);
@@ -161,7 +171,7 @@ export function studioStage(
     } finally {
       clearInterval(cancelTimer);
       // A previous successful render is never overwritten or removed.
-      await unlink(temporary).catch(() => {});
+      if (temporary) await unlink(temporary).catch(() => {});
       if (
         (await pendingMotion(studio).catch(() => undefined))?.id === request.id
       ) {
