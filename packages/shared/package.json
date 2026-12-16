@@ -9,6 +9,8 @@
       "default": "./src/index.ts"
     },
     "./media-tools": "./src/media-tools.ts",
+    "./studio-motion": "./src/studio-motion.ts",
+    "./studio-files": "./src/studio-files.ts",
     "./prompt-limits": {
       "types": "./src/prompt-limits.ts",
       "default": "./src/prompt-limits.ts"
