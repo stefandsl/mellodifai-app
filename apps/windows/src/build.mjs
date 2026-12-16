@@ -2,6 +2,7 @@
 // Usage: node apps/windows/src/build.mjs [--out <dir>] [--allow-dirty]
 // Needs makensis (NSIS 3, MAKENSIS or the electron-builder cache), git and Windows tar.
 import { execFileSync, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   cpSync,
   existsSync,
@@ -160,7 +161,16 @@ function main(argv) {
   );
   for (const dll of ["msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll"])
     cpSync(join(crt, dll), join(stage, "node", dll));
-  cpSync(process.execPath, join(stage, "node", "node.exe"));
+  // nodejs.org/dist/v24.24.0/SHASUMS256.txt, win-x64/node.exe
+  const nodeBinary = readFileSync(process.execPath);
+  if (
+    createHash("sha256").update(nodeBinary).digest("hex") !==
+    "48d1892809ac34d21aed7b21b3fbf6d6a4273b34a6637215e02f2d8fcefcb38e"
+  )
+    throw new Error(
+      "Build with the official Node.js 24.24.0 Windows x64 binary",
+    );
+  writeFileSync(join(stage, "node", "node.exe"), nodeBinary);
   const { packageManager } = JSON.parse(
     readFileSync(join(repo, "package.json"), "utf8"),
   );
