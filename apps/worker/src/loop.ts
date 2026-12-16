@@ -127,6 +127,7 @@ export class WorkerLoop {
       providerLedger?: LedgerForModel;
       groqLedger?: () => Ledger;
       kieLedger?: () => Ledger;
+      studio?: ((signal: AbortSignal) => Promise<boolean>) | undefined;
     },
   ) {}
   private redact(message: string) {
@@ -154,7 +155,10 @@ export class WorkerLoop {
   }
   private async claimAndRun(): Promise<boolean> {
     const job = await this.options.db.claim(this.options.workerId);
-    if (!job) return false;
+    if (!job)
+      return this.stopping
+        ? false
+        : (this.options.studio?.(this.shutdown.signal) ?? false);
     if (this.stopping) {
       await this.options.db.requeue(job.id, this.options.workerId);
       return true;

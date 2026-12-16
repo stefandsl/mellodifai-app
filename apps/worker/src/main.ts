@@ -40,6 +40,7 @@ import { refreshBalance } from "./stages/generate-song.js";
 import { songlessStages, stages } from "./stages/index.js";
 import { ENGINE_ROOT } from "./stages/utils.js";
 import { SupabaseStorage } from "./storage.js";
+import { studioStage } from "./studio/jobs.js";
 import { measureMissingTakes } from "./take-durations.js";
 import { WorkspaceFactory } from "./workspace.js";
 
@@ -284,6 +285,7 @@ export async function main() {
   );
   const loop = new WorkerLoop({
     db,
+    studio: studioStage(owner),
     workerId,
     stages: withPublishingGate(stages, publishing),
     fakeStages: withPublishingGate(fakeStages, publishing),

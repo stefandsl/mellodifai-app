@@ -19,6 +19,7 @@ vi.mock("@/app/actions/library", () => ({
   countPlay: mock.countPlay,
 }));
 vi.mock("next/navigation", () => ({
+  usePathname: () => "/library",
   useRouter: () => ({ refresh: mock.refresh, push: vi.fn() }),
 }));
 vi.mock("sonner", () => ({ toast: mock.toast }));

@@ -17,7 +17,7 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -214,6 +214,7 @@ function QueueDrawer() {
 }
 
 export function PlayerBar() {
+  const inStudio = usePathname() === "/studio";
   const lang = useLocale();
   const langRef = useRef(lang);
   langRef.current = lang;
@@ -396,7 +397,10 @@ export function PlayerBar() {
       <KaraokeView />
       <section
         aria-label="Player"
-        className="studio-player relative z-30 grid h-[var(--player-h)] shrink-0 grid-cols-[1fr_auto] items-center gap-3 border-t border-[var(--hairline)] bg-[var(--bg)] px-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1fr)] sm:px-4"
+        className={cn(
+          "studio-player relative z-30 grid h-[var(--player-h)] shrink-0 grid-cols-[1fr_auto] items-center gap-3 border-t border-[var(--hairline)] bg-[var(--bg)] px-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1fr)] sm:px-4",
+          inStudio && !track && "hidden sm:hidden",
+        )}
       >
         <audio
           ref={audio}

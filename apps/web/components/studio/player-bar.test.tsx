@@ -14,6 +14,7 @@ import { useReactions } from "@/store/reactions";
 import { PlayerBar } from "./player-bar";
 
 const mock = vi.hoisted(() => ({
+  pathname: vi.fn(() => "/library"),
   setReaction: vi.fn(async (_input: unknown) => ({ ok: true as boolean })),
   countPlay: vi.fn(async (_input: unknown) => ({ ok: true as boolean })),
   refresh: vi.fn(),
@@ -24,6 +25,7 @@ vi.mock("@/app/actions/library", () => ({
   countPlay: mock.countPlay,
 }));
 vi.mock("next/navigation", () => ({
+  usePathname: mock.pathname,
   useRouter: () => ({ refresh: mock.refresh, push: vi.fn() }),
 }));
 vi.mock("sonner", () => ({ toast: mock.toast }));
@@ -62,6 +64,7 @@ function at(audio: HTMLAudioElement, seconds: number) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mock.pathname.mockReturnValue("/library");
   HTMLMediaElement.prototype.play = vi.fn(async () => {});
   HTMLMediaElement.prototype.pause = vi.fn();
   useReactions.setState({ server: {}, over: {}, pending: {} });
@@ -79,6 +82,19 @@ beforeEach(() => {
     shuffle: false,
   });
   localStorage.clear();
+});
+
+it("hides only the empty global player while the studio has its own deck", () => {
+  mock.pathname.mockReturnValue("/studio");
+  usePlayer.setState({ queue: [], index: -1, playing: false });
+  bar();
+  expect(screen.getByLabelText("Player")).toHaveClass("hidden");
+});
+
+it("keeps a library song accessible in the studio", () => {
+  mock.pathname.mockReturnValue("/studio");
+  bar();
+  expect(screen.getByLabelText("Player")).not.toHaveClass("hidden");
 });
 
 it("likes the playing song from the player bar and clears it again", async () => {
