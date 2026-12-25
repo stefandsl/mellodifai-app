@@ -67,17 +67,17 @@ export function buildMcpServer(ctx: OpsCtx): McpServer {
         annotations: { readOnlyHint: !def.mutating },
       },
       async (input) => {
-        const key =
-          input && typeof input === "object" && "idempotency_key" in input
-            ? input.idempotency_key
-            : undefined;
+        const { idempotency_key: key, ...args } = (input ?? {}) as Record<
+          string,
+          unknown
+        >;
         const result = await runTokenOperation(
           def,
           {
             ...ctx,
             idempotency_key: typeof key === "string" ? key : undefined,
           },
-          input,
+          args,
         );
         if (!result.ok) {
           const { ok: _, ...error } = result;

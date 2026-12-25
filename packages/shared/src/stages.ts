@@ -47,6 +47,7 @@ export const STAGES = [
   // On demand, free: the music video's cut plan, shot list and storyboard (F3 rung 1) of a song
   // whose lyric video was rendered (its timing exists).
   "music_video_plan",
+  "video_edit",
 ] as const;
 
 export type Stage = (typeof STAGES)[number];
@@ -74,6 +75,7 @@ export const STAGE_RESOURCE_CLASS: Record<Stage, "gpu" | "cpu" | "net"> = {
   lyrics_assist: "net",
   align_lyrics: "cpu",
   music_video_plan: "cpu",
+  video_edit: "cpu",
 };
 
 export const REMAKE_JOB_STAGES: readonly Stage[] = [
@@ -92,6 +94,7 @@ export const ON_DEMAND_STAGES: readonly Stage[] = [
   "replace_section",
   "align_lyrics",
   "music_video_plan",
+  "video_edit",
 ];
 export function isOnDemandStage(stage: Stage): boolean {
   return ON_DEMAND_STAGES.includes(stage);

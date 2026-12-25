@@ -46,6 +46,12 @@ export type StageContext = {
   retryExtended?: boolean;
 };
 export type StageResult = {
+  edit?: {
+    render_id: string;
+    preview_path: string;
+    subtitle_path: string | null;
+    interchange_path: string | null;
+  };
   versionStatus?: VersionStatus;
   patch?: Partial<Version>;
   enqueue?: {
@@ -425,7 +431,9 @@ export class WorkerLoop {
     // Keep the render lock until child termination and pending log delivery complete.
     const operation = async () => {
       try {
-        return await Promise.race([execute(), aborted]);
+        return job.stage === "video_edit"
+          ? await execute()
+          : await Promise.race([execute(), aborted]);
       } catch (error) {
         active.controller.abort();
         throw error;

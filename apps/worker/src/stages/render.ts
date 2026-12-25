@@ -3,7 +3,7 @@ import { join } from "node:path";
 import type { StageHandler } from "../loop.js";
 import { ENGINE_ROOT, key, language, upload } from "./utils.js";
 
-async function preview(
+export async function uploadRenderPreview(
   context: Parameters<StageHandler>[0],
   source: string,
   name: string,
@@ -105,7 +105,11 @@ function handler(kind: "master" | "hook"): StageHandler {
       ],
       { cwd: join(ENGINE_ROOT, "motion"), outputs: [output] },
     );
-    const previewPath = await preview(context, output, `${kind}-preview.mp4`);
+    const previewPath = await uploadRenderPreview(
+      context,
+      output,
+      `${kind}-preview.mp4`,
+    );
     await context.db.upsertRender({
       ...(context.version.owner_id
         ? { owner_id: context.version.owner_id }

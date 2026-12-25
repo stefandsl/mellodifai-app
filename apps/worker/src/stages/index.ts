@@ -15,6 +15,7 @@ import { replaceSection } from "./replace-section.js";
 import { stems } from "./stems.js";
 import { storyboard } from "./storyboard.js";
 import { timing } from "./timing.js";
+import { videoEdit } from "./video-edit.js";
 import { visualizer } from "./visualizer.js";
 export const stages: StageRegistry = {
   draft_lyrics: draftLyrics,
@@ -32,6 +33,7 @@ export const stages: StageRegistry = {
   replace_section: replaceSection,
   import_audio: importAudio,
   align_lyrics: alignLyrics,
+  video_edit: videoEdit,
   music_video_plan: musicVideoPlanStage,
   ...remakeStages(),
 };

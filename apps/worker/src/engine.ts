@@ -62,7 +62,11 @@ type Dependencies = {
   killTree?: (child: Child) => Promise<void>;
 };
 
-async function killTree(child: Child, secrets?: Secrets): Promise<void> {
+export async function killTree(
+  child: Child,
+  secrets?: Secrets,
+  processGroup = false,
+): Promise<void> {
   if (process.platform === "win32" && child.pid) {
     await new Promise<void>((resolve, reject) => {
       const killer = nodeSpawn(
@@ -79,7 +83,8 @@ async function killTree(child: Child, secrets?: Secrets): Promise<void> {
         code === 0 ? resolve() : reject(new Error(`taskkill exited ${code}`)),
       );
     });
-  } else child.kill?.("SIGKILL");
+  } else if (processGroup && child.pid) process.kill(-child.pid, "SIGKILL");
+  else child.kill?.("SIGKILL");
 }
 
 export class Engine {

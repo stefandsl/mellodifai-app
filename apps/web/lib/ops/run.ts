@@ -5,6 +5,7 @@ import {
   desktopFeatureReason,
   desktopRequirements,
   resolveSongVideo,
+  videoEditInputs,
 } from "@mellodifai/shared";
 import { revalidatePath } from "next/cache";
 import { callOps } from "@/lib/db/ops-client";
@@ -135,6 +136,9 @@ export async function runOp<I, O>(
             remake_start: "remake_ingest",
             remake_retry: "remake_ingest",
             video_make: "timing",
+            ...Object.fromEntries(
+              Object.keys(videoEditInputs).map((name) => [name, "video_edit"]),
+            ),
             video_rerender: "render_master",
           } as Record<string, string>
         )[def.name] ??

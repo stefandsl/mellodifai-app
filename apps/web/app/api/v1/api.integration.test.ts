@@ -15,6 +15,7 @@ import {
   pathParams,
   remakeUrl,
   requestFor,
+  routeParams,
 } from "@/test/api-cases";
 import { assertTestWebStack } from "../../../../../ops/test-db-guard";
 import { ownerSql } from "../../../../../supabase/tests/helpers/pg";
@@ -67,7 +68,7 @@ async function invoke(row: ApiCase, query = "", bearer = token.token) {
   )[row.method];
   const req = requestFor(row, bearer, params);
   return route(query ? new Request(req.url + query, req) : req, {
-    params: Promise.resolve(params),
+    params: Promise.resolve(routeParams(row, params)),
   });
 }
 
@@ -87,7 +88,7 @@ it.each(songCases)(
               row.name,
             )
           ? "audio_ready"
-          : ["video_rerender", "video_approve"].includes(row.name)
+          : row.name.startsWith("video_") && row.name !== "video_make"
             ? "video_review"
             : ["lyrics_back", "stage_retry", "song_generate_again"].includes(
                   row.name,
@@ -95,8 +96,8 @@ it.each(songCases)(
               ? "failed"
               : "lyrics_review";
     await sql`update public.versions set status=${status},chosen_take_id=${params.take_id} where id=${params.version_id}`;
-    if (["video_rerender", "video_approve"].includes(row.name)) {
-      await sql`insert into public.renders(owner_id,version_id,kind,render_attempt,qa_results) select owner_id,id,'master',render_attempt,'{"gates":[{"pass":true}]}'::jsonb from public.versions where id=${params.version_id}`;
+    if (row.name.startsWith("video_") && row.name !== "video_make") {
+      await sql`insert into public.renders(owner_id,version_id,kind,render_attempt,path,qa_results) select owner_id,id,'master',render_attempt,'fixture.mp4','{"gates":[{"pass":true}]}'::jsonb from public.versions where id=${params.version_id}`;
     }
     if (row.name === "stage_retry" || row.name === "job_cancel") {
       await sql`update public.jobs set status=${row.name === "stage_retry" ? "failed" : "queued"} where id=${params.job_id}`;

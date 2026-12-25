@@ -57,13 +57,7 @@ export async function authorizeStage(
       for (const [k, v] of Object.entries(value)) await check(v, k);
       return;
     }
-    if (
-      !/(?:id|ids)$/iu.test(key) &&
-      !(
-        typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f-]{27}$/iu.test(value)
-      )
-    )
-      return;
+    if (!/(?:id|ids)$/iu.test(key)) return;
     if (typeof value !== "string")
       throw new AuthorizationDenied("Invalid payload id");
     const name = key.replaceAll("_", "").toLowerCase();
@@ -73,6 +67,23 @@ export async function authorizeStage(
       (name === "projectid" && value === project.id)
     )
       return;
+    if (
+      job.stage === "video_edit" &&
+      (name === "renderid" || name === "editrenderid")
+    ) {
+      const row = await db.getRenderById(value);
+      if (
+        row?.version_id === version.id &&
+        row.owner_id === job.owner_id &&
+        (name === "editrenderid"
+          ? row.kind === "edit"
+          : row.kind === "master" ||
+            row.kind === "visualizer" ||
+            (row.kind === "edit" && !!row.path?.endsWith(".mp4")))
+      )
+        return;
+      throw new AuthorizationDenied("Unauthorized render");
+    }
     if (name === "takeid") {
       const take = (await db.getTakes(version.id)).find((t) => t.id === value);
       if (take?.owner_id === job.owner_id) return;

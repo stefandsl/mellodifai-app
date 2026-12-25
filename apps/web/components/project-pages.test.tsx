@@ -26,7 +26,7 @@ vi.mock("@/lib/auth", () => ({
           versions: mock.versions,
           updated_at: "2026-10-31",
         };
-        const data =
+        let data: Record<string, unknown>[] =
           table === "projects"
             ? [project]
             : table === "renders"
@@ -37,12 +37,25 @@ vi.mock("@/lib/auth", () => ({
                     preview_path: "previews/owner/p/it/video-720p.mp4",
                     qa_results: {},
                   },
+                  {
+                    id: "e",
+                    kind: "edit",
+                    preview_path: "edit.mp4",
+                    qa_results: {},
+                  },
                   { id: "h", kind: "hook", preview_path: null, qa_results: {} },
                 ]
               : [];
         const query = {
           select: () => query,
           eq: () => query,
+          neq: (column: string, value: string) => {
+            data = data.filter(
+              (row) =>
+                !(column === "kind" && "kind" in row && row.kind === value),
+            );
+            return query;
+          },
           in: () => query,
           order: () => query,
           limit: () => query,
@@ -100,6 +113,7 @@ it("renders ordered tabs, a brand-red active language and exactly one status bad
   expect(links[1].firstElementChild).toHaveAttribute("data-variant", "outline");
   expect(screen.getAllByText("Approvato")).toHaveLength(1);
   expect(mock.workspace.mock.calls[0][0]).toMatchObject({
+    renders: [{ id: "m" }, { id: "h" }],
     version: { lang: "it" },
     thumbnailUrl: "/media/previews/owner/p/it/thumbnail-1280x720.png",
   });

@@ -1,0 +1,26 @@
+diff --git a/dist/index.js b/dist/index.js
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -619,3 +619,3 @@
+ import { execa } from "execa";
+-import ffmpegStatic from "ffmpeg-static";
++const ffmpegStatic = null;
+ 
+@@ -10584,3 +10584,3 @@
+ import { execa as execa4 } from "execa";
+-import ffmpegStatic2 from "ffmpeg-static";
++const ffmpegStatic2 = null;
+ import { z as z29 } from "zod";
+diff --git a/dist/cli.js b/dist/cli.js
+--- a/dist/cli.js
++++ b/dist/cli.js
+@@ -3753,3 +3753,3 @@
+ import { execa } from "execa";
+-import ffmpegStatic from "ffmpeg-static";
++const ffmpegStatic = null;
+ function resolveFfmpeg(lookup = {}) {
+@@ -11464,3 +11464,3 @@
+ import { execa as execa4 } from "execa";
+-import ffmpegStatic2 from "ffmpeg-static";
++const ffmpegStatic2 = null;
+ import { z as z30 } from "zod";

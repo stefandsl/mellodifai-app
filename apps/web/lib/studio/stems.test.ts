@@ -118,7 +118,7 @@ function database({
         data: (rows[table] as unknown[])?.[0] ?? null,
       }),
     }) as unknown as Record<string, unknown>;
-    for (const name of ["select", "order", "limit", "in", "is", "not"])
+    for (const name of ["select", "order", "limit", "in", "is", "not", "neq"])
       chain[name] = () => chain;
     chain.eq = (column: string, value: string) => {
       calls.push(`${table}.${column}=${value}`);

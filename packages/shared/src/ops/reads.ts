@@ -12,11 +12,18 @@ export const JobRef = z.object({
   version_id: Id.nullable(),
   stage: z.enum(STAGES),
 });
+export const EditResult = z.object({
+  render_id: Id,
+  preview_path: z.string(),
+  subtitle_path: z.string().nullable(),
+  interchange_path: z.string().nullable(),
+});
 export const JobStatus = z.object({
   id: Id,
   version_id: Id.nullable(),
   stage: z.enum(STAGES),
   status: z.enum(["queued", "running", "done", "failed", "cancelled"]),
+  result: EditResult.nullish(),
   attempts: z.number().int().nonnegative(),
   created_at: Timestamp,
   started_at: Timestamp.nullable(),
