@@ -2,9 +2,10 @@ import { z } from "zod";
 
 const version_id = z.string().uuid();
 const label = z.string().trim().min(1).max(200);
+const source = { version_id, source_render_id: version_id.optional() };
 export const videoEditInputs = {
   video_captions: z.strictObject({
-    version_id,
+    ...source,
     style: z.enum([
       "bold-yellow",
       "clean-box",
@@ -15,28 +16,28 @@ export const videoEditInputs = {
     ]),
   }),
   video_reframe: z.strictObject({
-    version_id,
+    ...source,
     aspect: z.enum(["16:9", "9:16", "1:1", "4:5"]),
     fit: z.enum(["blur", "fill"]),
   }),
   video_loudness: z.strictObject({
-    version_id,
+    ...source,
     lufs: z.number().min(-30).max(-9).default(-14),
   }),
   video_target: z.strictObject({
-    version_id,
+    ...source,
     platform: z.enum(["shorts", "reels", "tiktok", "youtube"]),
   }),
   video_short: z
     .strictObject({
-      version_id,
+      ...source,
       first_line: z.number().int().positive(),
       last_line: z.number().int().positive(),
     })
     .refine((v) => v.last_line >= v.first_line),
   video_preset: z
     .strictObject({
-      version_id,
+      ...source,
       preset: z.enum([
         "push-in",
         "pull-back",
@@ -56,7 +57,7 @@ export const videoEditInputs = {
     })
     .refine((v) => v.to_sec > v.from_sec),
   video_export_interchange: z.strictObject({
-    version_id,
+    ...source,
     format: z.enum(["fcpxml", "xmeml"]),
   }),
 };

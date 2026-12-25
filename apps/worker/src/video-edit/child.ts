@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { readFile, stat, unlink } from "node:fs/promises";
+import { readFile, stat, unlink, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
@@ -108,6 +108,20 @@ async function run() {
         await exportFile(xml, "fcpxml");
         await unlink("edit.xml");
       }
+      // The export has one media asset. Its companion file is named source.mp4.
+      const document = await readFile(xml, "utf8");
+      await writeFile(
+        xml,
+        edit.format === "fcpxml"
+          ? document.replace(
+              /(<media-rep\b[^>]*? src=")[^"]+"/gu,
+              '$1source.mp4"',
+            )
+          : document.replace(
+              /<pathurl>[^<]+<\/pathurl>/gu,
+              "<pathurl>source.mp4</pathurl>",
+            ),
+      );
       return;
     }
     case "video_short": {

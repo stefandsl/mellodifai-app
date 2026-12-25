@@ -508,6 +508,19 @@ export const apiCases = [
     output: { ...jobs, edit_id: takeId },
   },
   {
+    name: "edit_get",
+    method: "GET",
+    path: "/jobs/{job_id}/edit",
+    output: {
+      edit: {
+        render_id: takeId,
+        preview_path: "previews/main.mp4",
+        subtitle_path: null,
+        interchange_path: null,
+      },
+    },
+  },
+  {
     name: "video_captions",
     method: "POST",
     path: "/songs/{version_id}/video/captions",

@@ -76,6 +76,7 @@ it.each([
     "/api/v1/songs/version/video/export-interchange",
     "POST",
   ],
+  ["edit-get", "/api/v1/jobs/version/edit", "GET"],
   ["video", "/api/v1/songs/version/video", "POST"],
 ])("routes %s to the existing HTTP API", async (command, path, method) => {
   const fetcher = vi
@@ -86,7 +87,8 @@ it.each([
   await run(
     [
       command,
-      ...(command === "approve" ||
+      ...(command === "edit-get" ||
+      command === "approve" ||
       command === "regenerate" ||
       command === "regenerate-range" ||
       command.startsWith("video")

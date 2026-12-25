@@ -279,7 +279,34 @@ it("allocates separate video edits for the owner and replays the original reques
       data: { jobs: [{ stage: "video_edit" }] },
     });
     expect(await edit(request)).toEqual(first);
-    expect(await edit(keyed(writer))).toMatchObject({ ok: true });
+    const jobId = first.data.jobs[0].job_id;
+    const [queued] =
+      await tx`select payload from public.jobs where id=${jobId}`;
+    const renderId = queued.payload.edit_render_id;
+    const files = {
+      render_id: renderId,
+      preview_path: "previews/main.mp4",
+      subtitle_path: null,
+      interchange_path: null,
+    };
+    await tx`update public.renders set path='main.mp4',preview_path=${files.preview_path} where id=${renderId}`;
+    await tx`update public.jobs set status='done',result=${tx.json({ edit: files })} where id=${jobId}`;
+    expect(await call(tx, "mdf_web", "edit_get", [reader, jobId])).toEqual({
+      ok: true,
+      data: { edit: files },
+    });
+    expect(await call(tx, "mdf_web", "edit_get", [other, jobId])).toMatchObject(
+      { ok: false, code: "not_found" },
+    );
+    const chained = await call(tx, "mdf_web", "video_reframe", [
+      keyed(writer),
+      version,
+      { aspect: "9:16", fit: "fill", source_render_id: renderId },
+    ]);
+    expect(chained.ok).toBe(true);
+    expect(
+      await tx`select payload->>'render_id' as source from public.jobs where id=${chained.data.jobs[0].job_id}`,
+    ).toEqual([{ source: renderId }]);
     expect(
       await tx`select render_attempt from public.renders where version_id=${version} and kind='edit' order by render_attempt`,
     ).toEqual([{ render_attempt: 1 }, { render_attempt: 2 }]);

@@ -1,10 +1,19 @@
-import { execFile } from "node:child_process";
-import { access, mkdtemp, realpath, writeFile } from "node:fs/promises";
+import { spawn } from "node:child_process";
+import {
+  access,
+  copyFile,
+  link,
+  mkdtemp,
+  realpath,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { isAbsolute, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
 import { parseLyricTiming, type VideoEdit } from "@mellodifai/shared";
 import { mediaTool } from "@mellodifai/shared/media-tools";
+import { LOCAL_LIMITS } from "../comfy/runtime.js";
+import { killTree } from "../engine.js";
 
 export function timedWords(raw: unknown) {
   return (parseLyricTiming(raw)?.lines ?? []).map((line) => {
@@ -23,12 +32,7 @@ export function timedWords(raw: unknown) {
   });
 }
 
-function requireDataDrive(path: string) {
-  if (!isAbsolute(path) || /^(?:\\\\[?.]\\)?c:/iu.test(path))
-    throw new Error("Choose an absolute data folder outside the C drive.");
-}
 export function editorEnvironment(workspace: string, env = process.env) {
-  requireDataDrive(workspace);
   let ffmpeg: string;
   try {
     ffmpeg = mediaTool("ffmpeg", env);
@@ -54,9 +58,7 @@ export async function editVideo(
   rawTiming: unknown,
   signal: AbortSignal,
 ) {
-  requireDataDrive(root);
   const base = await realpath(root);
-  requireDataDrive(base);
   const input = await realpath(source).catch(() => {
     throw new Error("The source video is missing on this worker.");
   });
@@ -77,17 +79,46 @@ export async function editVideo(
   )
     throw new Error("Choose a range within the song's timed lyric lines.");
   const workspace = await mkdtemp(join(base, "video-edit-"));
-  const env = editorEnvironment(workspace);
-  await writeFile(
-    join(workspace, "edit.json"),
-    JSON.stringify({ input, edit, lines }),
-  );
   try {
-    await promisify(execFile)(
+    const env = editorEnvironment(workspace);
+    await writeFile(
+      join(workspace, "edit.json"),
+      JSON.stringify({ input, edit, lines }),
+    );
+    const bounded = AbortSignal.any([
+      signal,
+      AbortSignal.timeout(LOCAL_LIMITS.takeMs),
+    ]);
+    bounded.throwIfAborted();
+    const child = spawn(
       process.execPath,
       [fileURLToPath(new URL("./child.ts", import.meta.url))],
-      { cwd: workspace, env, signal, windowsHide: true },
+      {
+        cwd: workspace,
+        env,
+        windowsHide: true,
+        detached: process.platform !== "win32",
+        stdio: "ignore",
+      },
     );
+    let termination: Promise<void> | undefined;
+    const abort = () => {
+      termination = killTree(child, undefined, true);
+      // Observe rejection even if termination fails before the child closes.
+      void termination.catch(() => {});
+    };
+    bounded.addEventListener("abort", abort, { once: true });
+    try {
+      const code = await new Promise<number | null>((resolve, reject) => {
+        child.once("error", reject);
+        child.once("close", resolve);
+      });
+      bounded.throwIfAborted();
+      if (code !== 0) throw new Error("Editor failed");
+    } finally {
+      bounded.removeEventListener("abort", abort);
+      await termination;
+    }
     const interchange = edit.operation === "video_export_interchange";
     const path = join(
       workspace,
@@ -101,9 +132,15 @@ export async function editVideo(
     );
     const subtitles = interchange ? join(workspace, "edit.srt") : undefined;
     await access(path);
-    if (subtitles) await access(subtitles);
-    return { path, subtitles };
+    if (subtitles) {
+      await access(subtitles);
+      const companion = join(workspace, "source.mp4");
+      await link(input, companion).catch(() => copyFile(input, companion));
+    }
+    signal.throwIfAborted();
+    return { path, subtitles, workspace };
   } catch {
+    await rm(workspace, { recursive: true, force: true });
     throw new Error(
       signal.aborted
         ? "Video editing was cancelled."

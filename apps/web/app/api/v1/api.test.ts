@@ -55,6 +55,7 @@ const expectedArgs: Record<string, unknown[]> = {
   songs_list: [null, 20, null, false],
   song_get: [versionId],
   job_status: [jobId, null],
+  edit_get: [jobId],
   costs_get: [null, null],
   song_create: [CreateSongInput.parse(createInput)],
   lyrics_approve: [versionId, pack],
@@ -123,7 +124,7 @@ beforeEach(() => {
 });
 
 it("registers all agent operations with their HTTP metadata", () => {
-  expect(TOKEN_OPS).toHaveLength(46);
+  expect(TOKEN_OPS).toHaveLength(47);
   expect(TOKEN_OPS.map((def) => ({ name: def.name, ...def.http }))).toEqual(
     apiCases.map(({ name, method, path }) => ({
       name,

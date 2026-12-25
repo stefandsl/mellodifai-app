@@ -16,6 +16,7 @@ export const commands = [
   "login",
   "songs",
   "create",
+  "edit-get",
   "status",
   "approve",
   "regenerate",
@@ -72,6 +73,7 @@ const arity: Record<string, number> = {
   create: 0,
   remakes: 0,
   tools: 0,
+  "edit-get": 1,
   status: 1,
   approve: 1,
   regenerate: 1,
@@ -215,6 +217,9 @@ export async function run(args: string[], io: CommandIO): Promise<void> {
     case "approve-video":
       path = `/songs/${first}/video/approve`;
       body = {};
+      break;
+    case "edit-get":
+      path = `/jobs/${first}/edit`;
       break;
     case "status":
       path = `/jobs/${first}`;

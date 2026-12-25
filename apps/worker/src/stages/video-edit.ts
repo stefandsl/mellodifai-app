@@ -1,4 +1,4 @@
-import { stat } from "node:fs/promises";
+import { rm, stat } from "node:fs/promises";
 import { basename } from "node:path";
 import { type VideoEdit, videoEditInputs } from "@mellodifai/shared";
 import { z } from "zod";
@@ -35,7 +35,9 @@ export const videoEdit: StageHandler = async (ctx) => {
   ]);
   if (
     !source?.path ||
-    (source.kind !== "master" && source.kind !== "visualizer") ||
+    (source.kind !== "master" &&
+      source.kind !== "visualizer" &&
+      !(source.kind === "edit" && source.path.endsWith(".mp4"))) ||
     output?.kind !== "edit" ||
     [source, output, ...(take ? [take] : [])].some(
       (row) =>
@@ -43,36 +45,69 @@ export const videoEdit: StageHandler = async (ctx) => {
     )
   )
     throw new Error("The source or destination does not belong to this song.");
-  if (output.path) return {};
+  const prefix = `previews/${ctx.job.owner_id}/${ctx.project.id}/${ctx.version.lang}/${output.id}/`;
+  const result = (
+    preview_path: string,
+    subtitle_path: string | null,
+    interchange_path: string | null,
+  ) => ({
+    edit: {
+      render_id: output.id,
+      preview_path,
+      subtitle_path,
+      interchange_path,
+    },
+  });
+  if (output.path && output.preview_path)
+    return result(
+      output.preview_path,
+      output.subtitle_path ?? null,
+      output.interchange_path ?? null,
+    );
   const edit = { operation, ...options.data } as VideoEdit;
-  const { path, subtitles } = await editVideo(
+  const { path, subtitles, workspace } = await editVideo(
     ctx.ws.root,
     source.path,
     edit,
     take?.lyric_timing,
     ctx.signal,
   );
-  const prefix = `previews/${ctx.job.owner_id}/${ctx.project.id}/${ctx.version.lang}/${output.id}/`;
-  let preview = prefix + basename(path);
-  if (!subtitles && (await stat(path)).size > 15 * 1024 * 1024) {
-    preview = await uploadRenderPreview(
-      ctx,
-      path,
-      `edit-${output.id}-preview.mp4`,
-    );
-  } else {
-    await ctx.storage.upload(
+  try {
+    ctx.signal.throwIfAborted();
+    const media = subtitles ? source.path : path;
+    let preview = subtitles ? source.preview_path : null;
+    if (!preview) {
+      if ((await stat(media)).size > 15 * 1024 * 1024) {
+        preview = await uploadRenderPreview(
+          ctx,
+          media,
+          `edit-${output.id}-preview.mp4`,
+        );
+      } else {
+        preview = prefix + (subtitles ? "source.mp4" : basename(path));
+        await ctx.storage.upload(preview, media, "video/mp4");
+      }
+    }
+    const interchange = subtitles ? prefix + basename(path) : null;
+    if (subtitles && interchange) {
+      await ctx.storage.upload(interchange, path, "application/xml");
+      await ctx.storage.upload(prefix + "edit.srt", subtitles, "text/plain");
+    }
+    ctx.signal.throwIfAborted();
+    const files = result(
       preview,
-      path,
-      subtitles ? "application/xml" : "video/mp4",
+      subtitles ? prefix + "edit.srt" : null,
+      interchange,
     );
+    await ctx.db.patchRender(output.id, {
+      path,
+      preview_path: preview,
+      subtitle_path: files.edit.subtitle_path,
+      interchange_path: interchange,
+    });
+    return files;
+  } catch (error) {
+    await rm(workspace, { recursive: true, force: true });
+    throw error;
   }
-  if (subtitles)
-    await ctx.storage.upload(prefix + "edit.srt", subtitles, "text/plain");
-  await ctx.db.patchRender(output.id, {
-    path,
-    preview_path: preview,
-    subtitle_path: subtitles ? prefix + "edit.srt" : null,
-  });
-  return {};
 };

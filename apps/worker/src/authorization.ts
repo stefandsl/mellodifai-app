@@ -83,7 +83,9 @@ export async function authorizeStage(
         row.owner_id === job.owner_id &&
         (name === "editrenderid"
           ? row.kind === "edit"
-          : row.kind === "master" || row.kind === "visualizer")
+          : row.kind === "master" ||
+            row.kind === "visualizer" ||
+            (row.kind === "edit" && !!row.path?.endsWith(".mp4")))
       )
         return;
       throw new AuthorizationDenied("Unauthorized render");

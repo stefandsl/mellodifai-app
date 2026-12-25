@@ -4,6 +4,8 @@
 
 https://github.com/MakeMyClip/editor
 
+MellodifAI patches the editor and CLI bundles to remove their ffmpeg-static imports and excludes that dependency. Both use the FFmpeg supplied by MellodifAI, so the installer ships one copy.
+
 MIT License
 
 Copyright (c) 2026 MakeMyClip

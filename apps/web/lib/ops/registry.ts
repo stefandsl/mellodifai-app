@@ -1,5 +1,6 @@
 import {
   CreateSongInput,
+  EditResult,
   JobRef,
   LyricsApproveInput,
   LyricsBackInput,
@@ -426,6 +427,18 @@ export const tokenOps = {
     "/songs/{version_id}/ranges/regenerate",
     "Regenerates vocals and music in a half-open interval of 48 kHz frames (scope spend). Confirm accepted_credits: 5 for kie, 0 for available ACE-Step. Poll job_status.",
   ),
+  edit_get: http(
+    {
+      ...jobStatus,
+      name: "edit_get",
+      fn: "edit_get",
+      input: z.strictObject({ job_id: z.uuid() }),
+      args: (v) => [v.job_id],
+      output: z.object({ edit: EditResult.nullable() }),
+    },
+    "/jobs/{job_id}/edit",
+    "Read a video edit by its queued job id (scope read). A completed edit includes the render id and file paths in the previews bucket. For interchange, save the source video next to the XML as source.mp4. Pass its render_id as source_render_id to edit the MP4 again.",
+  ),
   video_captions: http(
     define(
       "video_captions",
@@ -434,7 +447,7 @@ export const tokenOps = {
       JobsResult,
     ),
     "/songs/{version_id}/video/captions",
-    "Caption a rendered song with its timed lyrics. Line-only timings are split evenly across words. Saves a new render version (scope create). Follow with job_status.",
+    "Caption a rendered song with its timed lyrics. Line-only timings are split evenly across words. Saves a new render version (scope create). Follow with job_status and fetch files with edit_get.",
   ),
   video_reframe: http(
     define(
@@ -444,7 +457,7 @@ export const tokenOps = {
       JobsResult,
     ),
     "/songs/{version_id}/video/reframe",
-    "Reframe a rendered song to the requested aspect using blurred background or crop to fill. Saves a new render version (scope create). Follow with job_status.",
+    "Reframe a rendered song to the requested aspect using blurred background or crop to fill. Saves a new render version (scope create). Follow with job_status and fetch files with edit_get.",
   ),
   video_loudness: http(
     define(
@@ -454,7 +467,7 @@ export const tokenOps = {
       JobsResult,
     ),
     "/songs/{version_id}/video/loudness",
-    "Normalize a rendered song to the target loudness in LUFS. Saves a new render version (scope create). Follow with job_status.",
+    "Normalize a rendered song to the target loudness in LUFS. Saves a new render version (scope create). Follow with job_status and fetch files with edit_get.",
   ),
   video_target: http(
     define(
@@ -464,7 +477,7 @@ export const tokenOps = {
       JobsResult,
     ),
     "/songs/{version_id}/video/target",
-    "Prepare a rendered song for the selected platform. Saves a new render version (scope create). Follow with job_status.",
+    "Prepare a rendered song for the selected platform. Saves a new render version (scope create). Follow with job_status and fetch files with edit_get.",
   ),
   video_short: http(
     define(
@@ -474,7 +487,7 @@ export const tokenOps = {
       JobsResult,
     ),
     "/songs/{version_id}/video/short",
-    "Create a short from an inclusive, one-based lyric line range. Line-only timings are split evenly across words. Saves a new render version (scope create). Follow with job_status.",
+    "Create a short from an inclusive, one-based lyric line range. Line-only timings are split evenly across words. Saves a new render version (scope create). Follow with job_status and fetch files with edit_get.",
   ),
   video_preset: http(
     define(
@@ -484,7 +497,7 @@ export const tokenOps = {
       JobsResult,
     ),
     "/songs/{version_id}/video/preset",
-    "Apply a named visual preset over an interval in seconds. Saves a new render version (scope create). Follow with job_status.",
+    "Apply a named visual preset over an interval in seconds. Saves a new render version (scope create). Follow with job_status and fetch files with edit_get.",
   ),
   video_export_interchange: http(
     define(
@@ -494,7 +507,7 @@ export const tokenOps = {
       JobsResult,
     ),
     "/songs/{version_id}/video/export-interchange",
-    "Export a rendered song as an interchange document and SRT captions. Saves a new render version (scope create). Follow with job_status.",
+    "Export a rendered song as an interchange document and SRT captions. Saves a new render version (scope create). Follow with job_status and fetch files with edit_get.",
   ),
 };
 
