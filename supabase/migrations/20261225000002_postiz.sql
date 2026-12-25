@@ -68,7 +68,7 @@ begin
       order by created_at desc,id desc limit 1;
     if not found then raise exception 'approved video required'; end if;
     if p_op='publish_postiz' then
-      if test then raise exception 'test token cannot publish to Postiz'; end if;
+      if test then raise exception 'test token cannot publish to Postiz' using errcode='MDF04'; end if;
       if jsonb_typeof(p_args->'accounts') is distinct from 'array' or jsonb_array_length(p_args->'accounts') not between 1 and 9
         then raise exception 'invalid accounts'; end if;
       if exists (select 1 from jsonb_array_elements(p_args->'accounts') a
@@ -157,7 +157,7 @@ begin
     update public.publish_destinations set state='scheduled',error=null,updated_at=now()
       where id=(p_args->>'destination_id')::uuid and schedule_id=s.id and owner_id=uid and provider='postiz'
         and state='failed' and retry_allowed and s.state in ('failed','publishing','held');
-    if not found then raise exception 'destination cannot be retried'; end if;
+    if not found then raise exception 'retryable destination required'; end if;
     update public.publish_destinations set retry_allowed=false where id=(p_args->>'destination_id')::uuid;
     update public.publish_schedules set state='publishing',held_reason=null,updated_at=now() where id=s.id;
     perform ops._publish_event(s.id,(p_args->>'destination_id')::uuid,'retry_requested',v_kind,'{}');
@@ -551,14 +551,14 @@ end;
 $$;
 
 create function ops.publish_postiz(p_ctx jsonb, p_version uuid, p_accounts jsonb, p_draft jsonb) returns jsonb
-language sql security definer set search_path = '' as $$
+language sql security definer set search_path = '' set timezone = 'UTC' as $$
   select ops._publish_run(p_ctx,'publish_postiz',jsonb_build_object('version_id',p_version,'accounts',p_accounts,'draft',p_draft),'spend',true);
 $$;
 revoke all on function ops.publish_postiz(jsonb,uuid,jsonb,jsonb) from public, anon, authenticated, service_role, mdf_auth;
 grant execute on function ops.publish_postiz(jsonb,uuid,jsonb,jsonb) to mdf_web;
 
 create function ops.publish_postiz_retry(p_ctx jsonb, p_schedule uuid, p_destination uuid) returns jsonb
-language sql security definer set search_path = '' as $$
+language sql security definer set search_path = '' set timezone = 'UTC' as $$
   select ops._publish_run(p_ctx,'publish_postiz_retry',jsonb_build_object('schedule_id',p_schedule,'destination_id',p_destination),'spend',true);
 $$;
 revoke all on function ops.publish_postiz_retry(jsonb,uuid,uuid) from public, anon, authenticated, service_role, mdf_auth;
