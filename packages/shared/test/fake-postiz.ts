@@ -39,6 +39,9 @@ export async function fakePostiz() {
       const [post] = body.posts;
       const id = post.integration.id;
       if (
+        (post.settings.__type === "youtube" &&
+          (post.settings.selfDeclaredMadeForKids !== "no" ||
+            post.settings.made_with_ai !== true)) ||
         body.type !== "now" ||
         body.posts.length !== 1 ||
         post.value[0].image[0].id !== "media" ||

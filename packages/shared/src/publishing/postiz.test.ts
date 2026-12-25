@@ -94,3 +94,21 @@ it("never writes the key to server logs when a provider rejects a request", asyn
     for (const spy of spies) spy.mockRestore();
   }
 });
+
+it("sends YouTube's public visibility, audience and AI disclosure through the Postiz schema", async () => {
+  fake.accounts.push({
+    identifier: "youtube",
+    id: "youtube-fixture",
+    name: "Video channel",
+    disabled: false,
+  });
+  const video = {
+    ...draft,
+    platform: "youtube" as const,
+    accountId: "youtube-fixture",
+    title: "New video",
+  };
+  const media = await provider.stageMedia(video);
+  await provider.postNow(video, media, "one");
+  expect(fake.calls).toEqual(["youtube-fixture"]);
+});

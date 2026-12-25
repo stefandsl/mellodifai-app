@@ -142,6 +142,12 @@ export class PostizProvider implements PublishingProvider {
   }
   async validate(draft: PostDraft) {
     const rules = POSTIZ_RULES[draft.platform];
+    if (
+      draft.platform === "youtube" &&
+      ((draft.title?.trim().length ?? 0) < 2 ||
+        (draft.title?.length ?? 0) > 100)
+    )
+      return ["postiz_rules"];
     if (Array.from(draft.caption).length > rules.captionMax)
       return ["postiz_rules"];
     try {
@@ -231,8 +237,8 @@ export class PostizProvider implements PublishingProvider {
       Object.assign(settings, {
         title: draft.title,
         type: "public",
-        selfDeclaredMadeForKids: false,
-        containsSyntheticMedia: true,
+        selfDeclaredMadeForKids: "no",
+        made_with_ai: draft.aiGenerated,
         tags: draft.hashtags.map((value) => ({ value, label: value })),
       });
     if (draft.platform === "x") settings.who_can_reply_post = "everyone";
