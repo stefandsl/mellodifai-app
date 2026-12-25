@@ -429,7 +429,10 @@ export const tokenOps = {
   ),
   edit_get: http(
     {
-      ...jobStatus,
+      scope: "read",
+      key: false,
+      mutating: false,
+      revalidate: () => [],
       name: "edit_get",
       fn: "edit_get",
       input: z.strictObject({ job_id: z.uuid() }),
