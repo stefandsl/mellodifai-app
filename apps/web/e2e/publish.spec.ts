@@ -452,6 +452,9 @@ test("owner connects Postiz, publishes to three accounts and retries only the re
     await expect(
       page.getByText("Connessione verificata e salvata."),
     ).toBeVisible();
+    await expect(
+      page.getByRole("listitem").filter({ hasText: "threads-fixture" }),
+    ).toBeVisible();
     await page.goto(`/projects/${project}/publish`);
     for (const a of fake.accounts)
       await page.getByRole("checkbox", { name: new RegExp(a.name) }).check();
