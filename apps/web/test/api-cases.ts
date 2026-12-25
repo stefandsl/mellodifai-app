@@ -507,6 +507,55 @@ export const apiCases = [
     body: rangeBody,
     output: { ...jobs, edit_id: takeId },
   },
+  {
+    name: "video_captions",
+    method: "POST",
+    path: "/songs/{version_id}/video/captions",
+    body: { style: "clean-box" },
+    output: jobs,
+  },
+  {
+    name: "video_reframe",
+    method: "POST",
+    path: "/songs/{version_id}/video/reframe",
+    body: { aspect: "9:16", fit: "blur" },
+    output: jobs,
+  },
+  {
+    name: "video_loudness",
+    method: "POST",
+    path: "/songs/{version_id}/video/loudness",
+    body: { lufs: -14 },
+    output: jobs,
+  },
+  {
+    name: "video_target",
+    method: "POST",
+    path: "/songs/{version_id}/video/target",
+    body: { platform: "shorts" },
+    output: jobs,
+  },
+  {
+    name: "video_short",
+    method: "POST",
+    path: "/songs/{version_id}/video/short",
+    body: { first_line: 1, last_line: 2 },
+    output: jobs,
+  },
+  {
+    name: "video_preset",
+    method: "POST",
+    path: "/songs/{version_id}/video/preset",
+    body: { preset: "push-in", from_sec: 0, to_sec: 1 },
+    output: jobs,
+  },
+  {
+    name: "video_export_interchange",
+    method: "POST",
+    path: "/songs/{version_id}/video/export-interchange",
+    body: { format: "fcpxml" },
+    output: jobs,
+  },
 ] as const;
 
 export type ApiCase = (typeof apiCases)[number];
@@ -552,4 +601,10 @@ export function requestFor(
     },
     ...("body" in row ? { body: JSON.stringify(row.body) } : {}),
   });
+}
+
+export function routeParams(row: ApiCase, values: Record<string, string>) {
+  return Object.fromEntries(
+    Object.entries(values).filter(([key]) => row.path.includes(`{${key}}`)),
+  );
 }

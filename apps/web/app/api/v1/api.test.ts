@@ -19,6 +19,7 @@ import {
   remakeLyricsText,
   remakeUrl,
   requestFor,
+  routeParams,
   scheduleId,
   sectionId,
   takeId,
@@ -61,6 +62,13 @@ const expectedArgs: Record<string, unknown[]> = {
   song_generate_again: [versionId, 1],
   take_pick: [versionId, takeId],
   video_make: [versionId],
+  video_captions: [versionId, { style: "clean-box" }],
+  video_reframe: [versionId, { aspect: "9:16", fit: "blur" }],
+  video_loudness: [versionId, { lufs: -14 }],
+  video_target: [versionId, { platform: "shorts" }],
+  video_short: [versionId, { first_line: 1, last_line: 2 }],
+  video_preset: [versionId, { preset: "push-in", from_sec: 0, to_sec: 1 }],
+  video_export_interchange: [versionId, { format: "fcpxml" }],
   video_rerender: [versionId],
   video_approve: [versionId],
   stage_retry: [jobId],
@@ -114,8 +122,8 @@ beforeEach(() => {
   }));
 });
 
-it("registers exactly the thirty-eight 7.3, 7.3b, music-video and publishing operations with their HTTP metadata", () => {
-  expect(TOKEN_OPS).toHaveLength(39);
+it("registers all agent operations with their HTTP metadata", () => {
+  expect(TOKEN_OPS).toHaveLength(46);
   expect(TOKEN_OPS.map((def) => ({ name: def.name, ...def.http }))).toEqual(
     apiCases.map(({ name, method, path }) => ({
       name,
@@ -135,7 +143,7 @@ it.each(apiCases)(
   async (row) => {
     const response = await (await handler(row))(
       requestFor(row, newPat().token),
-      { params: Promise.resolve(params) },
+      { params: Promise.resolve(routeParams(row, params)) },
     );
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ data: row.output });
@@ -154,7 +162,9 @@ it.each(apiCases)("$name refuses OAuth and cookies", async (row) => {
     const req = requestFor(row, auth);
     if (!auth) req.headers.delete("authorization");
     req.headers.set("cookie", "sb-access-token=session");
-    const response = await route(req, { params: Promise.resolve(params) });
+    const response = await route(req, {
+      params: Promise.resolve(routeParams(row, params)),
+    });
     expect(response.status).toBe(401);
     expect(await response.json()).toMatchObject({
       error: { code: "unauthorized" },
@@ -169,8 +179,11 @@ it.each(apiCases.filter((row) => row.method === "POST"))(
     const req = requestFor(row, newPat().token);
     req.headers.delete("Idempotency-Key");
     expect(
-      (await (await handler(row))(req, { params: Promise.resolve(params) }))
-        .status,
+      (
+        await (
+          await handler(row)
+        )(req, { params: Promise.resolve(routeParams(row, params)) })
+      ).status,
     ).toBe(422);
     expect(mocks.callOps).not.toHaveBeenCalled();
   },
@@ -331,7 +344,7 @@ async function post(name: string, body: unknown) {
     new Request(requestFor(row, newPat().token), {
       body: JSON.stringify(body),
     }),
-    { params: Promise.resolve(params) },
+    { params: Promise.resolve(routeParams(row, params)) },
   );
   return {
     status: response.status,
@@ -579,6 +592,15 @@ it("the music-video tools ask the scopes the database asks", () => {
 });
 
 it.each([
+  ["video_captions", { style: "unknown" }],
+  ["video_reframe", { aspect: "5:7", fit: "fill" }],
+  ["video_reframe", { aspect: "1:1", fit: "zoom" }],
+  ["video_loudness", { lufs: 0 }],
+  ["video_target", { platform: "unknown" }],
+  ["video_short", { first_line: 3, last_line: 1 }],
+  ["video_preset", { preset: "push-in", from_sec: 3, to_sec: 1 }],
+  ["video_export_interchange", { format: "html" }],
+  ["video_export_interchange", { format: "fcpxml", path: "other.mp4" }],
   ["music_video_element_update", { patch: {} }],
   ["music_video_element_update", { patch: { kind: "prop" } }],
   ["music_video_element_update", { patch: { name: " " } }],

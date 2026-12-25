@@ -65,6 +65,17 @@ it.each([
   ["approve", "/api/v1/songs/version/lyrics/approve", "POST"],
   ["regenerate", "/api/v1/songs/version/generate", "POST"],
   ["regenerate-range", "/api/v1/songs/version/ranges/regenerate", "POST"],
+  ["video-captions", "/api/v1/songs/version/video/captions", "POST"],
+  ["video-reframe", "/api/v1/songs/version/video/reframe", "POST"],
+  ["video-loudness", "/api/v1/songs/version/video/loudness", "POST"],
+  ["video-target", "/api/v1/songs/version/video/target", "POST"],
+  ["video-short", "/api/v1/songs/version/video/short", "POST"],
+  ["video-preset", "/api/v1/songs/version/video/preset", "POST"],
+  [
+    "video-export-interchange",
+    "/api/v1/songs/version/video/export-interchange",
+    "POST",
+  ],
   ["video", "/api/v1/songs/version/video", "POST"],
 ])("routes %s to the existing HTTP API", async (command, path, method) => {
   const fetcher = vi
@@ -78,7 +89,7 @@ it.each([
       ...(command === "approve" ||
       command === "regenerate" ||
       command === "regenerate-range" ||
-      command === "video"
+      command.startsWith("video")
         ? ["version"]
         : []),
       "--json",

@@ -19,4 +19,5 @@ export * from "./song-source.js";
 export * from "./stages.js";
 export * from "./status.js";
 export * from "./suggest-take.js";
+export * from "./video-edits.js";
 export * from "./visualizer/index.js";

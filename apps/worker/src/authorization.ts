@@ -73,6 +73,21 @@ export async function authorizeStage(
       (name === "projectid" && value === project.id)
     )
       return;
+    if (
+      job.stage === "video_edit" &&
+      (name === "renderid" || name === "editrenderid")
+    ) {
+      const row = await db.getRenderById(value);
+      if (
+        row?.version_id === version.id &&
+        row.owner_id === job.owner_id &&
+        (name === "editrenderid"
+          ? row.kind === "edit"
+          : row.kind === "master" || row.kind === "visualizer")
+      )
+        return;
+      throw new AuthorizationDenied("Unauthorized render");
+    }
     if (name === "takeid") {
       const take = (await db.getTakes(version.id)).find((t) => t.id === value);
       if (take?.owner_id === job.owner_id) return;

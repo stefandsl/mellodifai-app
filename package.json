@@ -25,5 +25,13 @@
     "tsx": "^4.23.15",
     "typescript": "^5.9.3",
     "vitest": "^5.0.5"
+  },
+  "pnpm": {
+    "overrides": {
+      "@makemyclip/editor>ffmpeg-static": "-"
+    },
+    "patchedDependencies": {
+      "@makemyclip/editor@0.7.7": "patches/makemyclip-editor-0.7.7.patch"
+    }
   }
 }

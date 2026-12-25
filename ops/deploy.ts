@@ -112,6 +112,9 @@ export async function pinOps(
   const lock = parse(readFileSync(join(checkout, "pnpm-lock.yaml"), "utf8"));
   if (!lock.importers?.ops) throw new Error("Ops lockfile importer is missing");
   lock.importers = { ".": lock.importers.ops };
+  // The standalone ops manifest does not install the worker or its editor patch.
+  delete lock.overrides;
+  delete lock.patchedDependencies;
   writeFileSync(join(pinned, "pnpm-lock.yaml"), stringify(lock));
   await checked(
     runner,

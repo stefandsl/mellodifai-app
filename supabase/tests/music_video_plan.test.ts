@@ -256,3 +256,32 @@ it("keeps the lockdown: clients reach neither the plan request nor the project s
     ).toHaveLength(0);
   });
 });
+
+it("allocates separate video edits for the owner and replays the original request", async () => {
+  await fixture(async (tx) => {
+    const owner = await actor(tx),
+      other = await actor(tx);
+    const { version } = await song(tx, owner);
+    await tx`insert into public.renders(owner_id,version_id,kind,render_attempt,path) values(${owner.user_id},${version},'master',1,'fixture.mp4')`;
+    const reader = await token(tx, owner, ["read"]),
+      writer = await token(tx, owner, ["read", "create"]);
+    const edit = (ctx: Ctx) =>
+      call(tx, "mdf_web", "video_loudness", [ctx, version, { lufs: -14 }]);
+    expect(await edit(keyed(reader))).toMatchObject({
+      ok: false,
+      code: "forbidden_scope",
+    });
+    expect(await edit(other)).toMatchObject({ ok: false, code: "not_found" });
+    const request = keyed(writer);
+    const first = await edit(request);
+    expect(first).toMatchObject({
+      ok: true,
+      data: { jobs: [{ stage: "video_edit" }] },
+    });
+    expect(await edit(request)).toEqual(first);
+    expect(await edit(keyed(writer))).toMatchObject({ ok: true });
+    expect(
+      await tx`select render_attempt from public.renders where version_id=${version} and kind='edit' order by render_attempt`,
+    ).toEqual([{ render_attempt: 1 }, { render_attempt: 2 }]);
+  });
+});
