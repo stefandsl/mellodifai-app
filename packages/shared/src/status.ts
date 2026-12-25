@@ -85,7 +85,8 @@ export const MUSIC_VIDEO_PLAN_STATUSES: readonly VersionStatus[] = [
 ];
 
 export function stageAllowed(status: VersionStatus, stage: Stage): boolean {
-  if (stage === "music_video_plan")
+  if (stage === "video_edit" && status === "audio_ready") return true;
+  if (stage === "music_video_plan" || stage === "video_edit")
     return MUSIC_VIDEO_PLAN_STATUSES.includes(status);
   // A visualizer renders the same chosen take the stems separate (request_visualizer).
   if (stage === "align_lyrics")

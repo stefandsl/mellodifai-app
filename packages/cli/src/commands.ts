@@ -3,15 +3,26 @@ import { ClientError, request } from "./client.js";
 import type { Credentials } from "./credentials.js";
 import { callTool, listTools } from "./mcp.js";
 
+const videoEditCommands = [
+  "video-captions",
+  "video-reframe",
+  "video-loudness",
+  "video-target",
+  "video-short",
+  "video-preset",
+  "video-export-interchange",
+] as const;
 export const commands = [
   "login",
   "songs",
   "create",
+  "edit-get",
   "status",
   "approve",
   "regenerate",
   "regenerate-range",
   "video",
+  ...videoEditCommands,
   "pick",
   "approve-video",
   "costs",
@@ -62,11 +73,13 @@ const arity: Record<string, number> = {
   create: 0,
   remakes: 0,
   tools: 0,
+  "edit-get": 1,
   status: 1,
   approve: 1,
   regenerate: 1,
   "regenerate-range": 1,
   video: 1,
+  ...Object.fromEntries(videoEditCommands.map((command) => [command, 1])),
   "approve-video": 1,
   remake: 1,
   "remake-status": 1,
@@ -183,6 +196,16 @@ export async function run(args: string[], io: CommandIO): Promise<void> {
       path = `/songs/${first}/generate`;
       body = await io.input(values.input);
       break;
+    case "video-captions":
+    case "video-reframe":
+    case "video-loudness":
+    case "video-target":
+    case "video-short":
+    case "video-preset":
+    case "video-export-interchange":
+      path = `/songs/${first}/video/${command.slice(6)}`;
+      body = values.input ? await io.input(values.input) : {};
+      break;
     case "video":
       path = `/songs/${first}/video`;
       body = {};
@@ -194,6 +217,9 @@ export async function run(args: string[], io: CommandIO): Promise<void> {
     case "approve-video":
       path = `/songs/${first}/video/approve`;
       body = {};
+      break;
+    case "edit-get":
+      path = `/jobs/${first}/edit`;
       break;
     case "status":
       path = `/jobs/${first}`;

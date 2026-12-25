@@ -139,14 +139,6 @@ const SONG_TOOLS = new Set([
   "take_pick",
 ]);
 
-const VOICE_VIDEO_TOOLS = new Set([
-  "stems_request",
-  "video_make",
-  "video_rerender",
-  "video_approve",
-  "visualizer_request",
-]);
-
 const JOB_COST_TOOLS = new Set([
   "job_status",
   "job_cancel",
@@ -173,7 +165,12 @@ const FEATURED_TOOL_ORDER = [
 export function categorizeMcpTool(name: string): McpConcreteCategory {
   if (name.startsWith("remake")) return "remake";
   if (name.startsWith("publish_")) return "publish";
-  if (name.startsWith("music_video_") || VOICE_VIDEO_TOOLS.has(name)) {
+  if (
+    name.startsWith("video_") ||
+    name.startsWith("music_video_") ||
+    name === "stems_request" ||
+    name === "visualizer_request"
+  ) {
     return "voice_video";
   }
   if (JOB_COST_TOOLS.has(name) || name.startsWith("job_")) return "jobs";

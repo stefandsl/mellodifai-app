@@ -256,3 +256,59 @@ it("keeps the lockdown: clients reach neither the plan request nor the project s
     ).toHaveLength(0);
   });
 });
+
+it("allocates separate video edits for the owner and replays the original request", async () => {
+  await fixture(async (tx) => {
+    const owner = await actor(tx),
+      other = await actor(tx);
+    const { version } = await song(tx, owner);
+    await tx`insert into public.renders(owner_id,version_id,kind,render_attempt,path) values(${owner.user_id},${version},'master',1,'fixture.mp4')`;
+    const reader = await token(tx, owner, ["read"]),
+      writer = await token(tx, owner, ["read", "create"]);
+    const edit = (ctx: Ctx) =>
+      call(tx, "mdf_web", "video_loudness", [ctx, version, { lufs: -14 }]);
+    expect(await edit(keyed(reader))).toMatchObject({
+      ok: false,
+      code: "forbidden_scope",
+    });
+    expect(await edit(other)).toMatchObject({ ok: false, code: "not_found" });
+    const request = keyed(writer);
+    const first = await edit(request);
+    expect(first).toMatchObject({
+      ok: true,
+      data: { jobs: [{ stage: "video_edit" }] },
+    });
+    expect(await edit(request)).toEqual(first);
+    const jobId = first.data.jobs[0].job_id;
+    const [queued] =
+      await tx`select payload from public.jobs where id=${jobId}`;
+    const renderId = queued.payload.edit_render_id;
+    const files = {
+      render_id: renderId,
+      preview_path: "previews/main.mp4",
+      subtitle_path: null,
+      interchange_path: null,
+    };
+    await tx`update public.renders set path='main.mp4',preview_path=${files.preview_path} where id=${renderId}`;
+    await tx`update public.jobs set status='done',result=${tx.json({ edit: files })} where id=${jobId}`;
+    expect(await call(tx, "mdf_web", "edit_get", [reader, jobId])).toEqual({
+      ok: true,
+      data: { edit: files },
+    });
+    expect(await call(tx, "mdf_web", "edit_get", [other, jobId])).toMatchObject(
+      { ok: false, code: "not_found" },
+    );
+    const chained = await call(tx, "mdf_web", "video_reframe", [
+      keyed(writer),
+      version,
+      { aspect: "9:16", fit: "fill", source_render_id: renderId },
+    ]);
+    expect(chained.ok).toBe(true);
+    expect(
+      await tx`select payload->>'render_id' as source from public.jobs where id=${chained.data.jobs[0].job_id}`,
+    ).toEqual([{ source: renderId }]);
+    expect(
+      await tx`select render_attempt from public.renders where version_id=${version} and kind='edit' order by render_attempt`,
+    ).toEqual([{ render_attempt: 1 }, { render_attempt: 2 }]);
+  });
+});

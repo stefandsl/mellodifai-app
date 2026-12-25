@@ -116,6 +116,7 @@ const nextConfig: NextConfig = {
       "./song-source.js": "../../packages/shared/src/song-source.ts",
       "./stages.js": "../../packages/shared/src/stages.ts",
       "./status.js": "../../packages/shared/src/status.ts",
+      "./video-edits.js": "../../packages/shared/src/video-edits.ts",
       "./suggest-take.js": "../../packages/shared/src/suggest-take.ts",
       "./visualizer/index.js": "../../packages/shared/src/visualizer/index.ts",
       "./visualizer/viz-params.js":

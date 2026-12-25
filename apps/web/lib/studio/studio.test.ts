@@ -433,11 +433,16 @@ describe("feed", () => {
     // A query builder is awaitable at any point of its chain.
     const trashFilters: string[] = [];
     let visualizerColumns: string[] = [];
+    const renderFilters: unknown[] = [];
     const query = (table: string) => {
       let columns: string[] = [];
       const chain = Object.assign(
         Promise.resolve({ data: rows[table] ?? [] }),
         {
+          neq: (field: string, value: string) => {
+            if (table === "renders") renderFilters.push([field, value]);
+            return chain;
+          },
           select: (fields: string) => {
             columns = fields.split(",");
             return chain;
@@ -483,6 +488,7 @@ describe("feed", () => {
       },
     };
     const [clip, imported] = await loadClips(supabase as never);
+    expect(renderFilters).toEqual([["kind", "edit"]]);
     expect(visualizerColumns).toContain("created_at");
     // The feed asks for songs that are not in the trash.
     expect(trashFilters).toEqual(["is trashed_at"]);
@@ -546,6 +552,7 @@ describe("feed", () => {
       from: () => {
         // biome-ignore lint/suspicious/noExplicitAny: a chainable test double refers to itself.
         const chain: any = Object.assign(Promise.resolve({ data: [] }), {
+          neq: () => chain,
           select: () => chain,
           order: (column: string, options: { nullsFirst?: boolean }) => {
             calls.push(`order ${column} nullsFirst=${options.nullsFirst}`);

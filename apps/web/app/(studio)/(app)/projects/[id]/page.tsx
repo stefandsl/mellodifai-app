@@ -128,6 +128,7 @@ export default async function ProjectPage({
         .select("id,kind,aspect,preview_path,qa_results")
         .eq("version_id", current.id)
         .eq("render_attempt", current.render_attempt)
+        .neq("kind", "edit")
         .order("created_at", { ascending: false }),
     ]);
   // An open "Pubblica" plan owns this video's privacy: the old schedule control steps aside.

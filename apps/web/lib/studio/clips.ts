@@ -384,6 +384,7 @@ export async function loadClips(
         "id,version_id,kind,aspect,preview_path,render_attempt,created_at,visualizer_params",
       )
       .in("version_id", ids)
+      .neq("kind", "edit")
       .order("created_at", { ascending: false }),
     trash
       ? { data: null }

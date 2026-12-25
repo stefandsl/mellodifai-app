@@ -170,6 +170,7 @@ export type DictKey =
   | "stage.remake_rewrite"
   | "stage.lyrics_assist"
   | "stage.align_lyrics"
+  | "stage.video_edit"
   | "stage.music_video_plan"
   | "job.queued"
   | "job.running"
@@ -278,6 +279,7 @@ export const DICTIONARY: Record<"it" | "en", Record<DictKey, string>> = {
     "stage.remake_rewrite": "Rifai da YouTube: testo nuovo",
     "stage.lyrics_assist": "Testo con AI",
     "stage.align_lyrics": "Sincronizzazione testo",
+    "stage.video_edit": "Montaggio video",
     "stage.music_video_plan": "Piano del video musicale",
     "job.queued": "In coda",
     "job.running": "In corso",
@@ -469,6 +471,7 @@ export const DICTIONARY: Record<"it" | "en", Record<DictKey, string>> = {
     "stage.remake_rewrite": "Remake from YouTube: new lyrics",
     "stage.lyrics_assist": "AI lyrics",
     "stage.align_lyrics": "Lyrics synchronization",
+    "stage.video_edit": "Video editing",
     "stage.music_video_plan": "Music video plan",
     "job.queued": "Queued",
     "job.running": "Running",

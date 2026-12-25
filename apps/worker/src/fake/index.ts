@@ -39,6 +39,7 @@ import { sectionFile } from "../stages/replace-section.js";
 import { resolveStoryboardPath, songStoryboard } from "../stages/storyboard.js";
 import { takeAudio } from "../stages/take-audio.js";
 import { key, renderAssetPath, upload, writePack } from "../stages/utils.js";
+import { videoEdit } from "../stages/video-edit.js";
 import { createFakeRemakeStages } from "./remake.js";
 
 // 8 s of intro, one two-bar line of three words per sung line (at most eight), 8 s of outro.
@@ -184,7 +185,7 @@ export function createFakeStages(
     render_hook: "qa",
     qa: "art",
   };
-  const registry: StageRegistry = {};
+  const registry: StageRegistry = { video_edit: videoEdit };
   const names: Stage[] = [
     "draft_lyrics",
     "generate_song",
