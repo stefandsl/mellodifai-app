@@ -135,7 +135,7 @@
   "function|ops._video_edit(p_ctx jsonb, p_version uuid, operation text, params jsonb)|authenticated|EXECUTE=false",
   "function|ops._video_edit(p_ctx jsonb, p_version uuid, operation text, params jsonb)|mdf_auth|EXECUTE=false",
   "function|ops._video_edit(p_ctx jsonb, p_version uuid, operation text, params jsonb)|mdf_web|EXECUTE=false",
-  "function|ops._video_edit(p_ctx jsonb, p_version uuid, operation text, params jsonb)|service_role|EXECUTE=false",
+  "function|ops._video_edit(p_ctx jsonb, p_version uuid, operation text, params jsonb)|service_role|EXECUTE=true",
   "function|ops.admin_confirm_publication(p_ctx jsonb, p_publication uuid, p_privacy text, p_publish_at timestamp with time zone)|anon|EXECUTE=false",
   "function|ops.admin_confirm_publication(p_ctx jsonb, p_publication uuid, p_privacy text, p_publish_at timestamp with time zone)|authenticated|EXECUTE=false",
   "function|ops.admin_confirm_publication(p_ctx jsonb, p_publication uuid, p_privacy text, p_publish_at timestamp with time zone)|mdf_auth|EXECUTE=false",

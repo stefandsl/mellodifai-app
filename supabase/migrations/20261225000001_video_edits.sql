@@ -53,6 +53,10 @@ begin
     perform set_config('request.jwt.claims',jsonb_build_object('sub',a.user_id,'role','authenticated')::text,true);
     if auth.uid() is distinct from a.user_id then raise exception 'claim required' using errcode='MDF03'; end if;
     perform set_config('mdf.job_ctx',jsonb_build_object('token_id',a.token_id,'run_id',p_ctx->>'run_id','fake_providers',a.test_mode)::text,true);
+    if operation is null or operation not in ('video_captions','video_reframe','video_loudness',
+        'video_target','video_short','video_preset','video_export_interchange') then
+      raise exception 'invalid video edit';
+    end if;
     if owned_version.status not in ('audio_ready','video_review','approved','publishing','published') then
       raise exception 'rendered video required';
     end if;
@@ -95,51 +99,52 @@ begin
 end;
 $$;
 revoke all on function ops._video_edit(jsonb,uuid,text,jsonb) from public, anon, authenticated, service_role, mdf_auth, mdf_web;
+grant execute on function ops._video_edit(jsonb,uuid,text,jsonb) to service_role;
 
 create function ops.video_captions(p_ctx jsonb, p_version uuid, params jsonb) returns jsonb
-language sql security definer set search_path='' as $$
+language sql security definer set search_path='' set timezone='UTC' as $$
   select ops._video_edit(p_ctx,p_version,'video_captions',params)
 $$;
 revoke all on function ops.video_captions(jsonb,uuid,jsonb) from public, anon, authenticated, mdf_auth, service_role;
 grant execute on function ops.video_captions(jsonb,uuid,jsonb) to mdf_web;
 
 create function ops.video_reframe(p_ctx jsonb, p_version uuid, params jsonb) returns jsonb
-language sql security definer set search_path='' as $$
+language sql security definer set search_path='' set timezone='UTC' as $$
   select ops._video_edit(p_ctx,p_version,'video_reframe',params)
 $$;
 revoke all on function ops.video_reframe(jsonb,uuid,jsonb) from public, anon, authenticated, mdf_auth, service_role;
 grant execute on function ops.video_reframe(jsonb,uuid,jsonb) to mdf_web;
 
 create function ops.video_loudness(p_ctx jsonb, p_version uuid, params jsonb) returns jsonb
-language sql security definer set search_path='' as $$
+language sql security definer set search_path='' set timezone='UTC' as $$
   select ops._video_edit(p_ctx,p_version,'video_loudness',params)
 $$;
 revoke all on function ops.video_loudness(jsonb,uuid,jsonb) from public, anon, authenticated, mdf_auth, service_role;
 grant execute on function ops.video_loudness(jsonb,uuid,jsonb) to mdf_web;
 
 create function ops.video_target(p_ctx jsonb, p_version uuid, params jsonb) returns jsonb
-language sql security definer set search_path='' as $$
+language sql security definer set search_path='' set timezone='UTC' as $$
   select ops._video_edit(p_ctx,p_version,'video_target',params)
 $$;
 revoke all on function ops.video_target(jsonb,uuid,jsonb) from public, anon, authenticated, mdf_auth, service_role;
 grant execute on function ops.video_target(jsonb,uuid,jsonb) to mdf_web;
 
 create function ops.video_short(p_ctx jsonb, p_version uuid, params jsonb) returns jsonb
-language sql security definer set search_path='' as $$
+language sql security definer set search_path='' set timezone='UTC' as $$
   select ops._video_edit(p_ctx,p_version,'video_short',params)
 $$;
 revoke all on function ops.video_short(jsonb,uuid,jsonb) from public, anon, authenticated, mdf_auth, service_role;
 grant execute on function ops.video_short(jsonb,uuid,jsonb) to mdf_web;
 
 create function ops.video_preset(p_ctx jsonb, p_version uuid, params jsonb) returns jsonb
-language sql security definer set search_path='' as $$
+language sql security definer set search_path='' set timezone='UTC' as $$
   select ops._video_edit(p_ctx,p_version,'video_preset',params)
 $$;
 revoke all on function ops.video_preset(jsonb,uuid,jsonb) from public, anon, authenticated, mdf_auth, service_role;
 grant execute on function ops.video_preset(jsonb,uuid,jsonb) to mdf_web;
 
 create function ops.video_export_interchange(p_ctx jsonb, p_version uuid, params jsonb) returns jsonb
-language sql security definer set search_path='' as $$
+language sql security definer set search_path='' set timezone='UTC' as $$
   select ops._video_edit(p_ctx,p_version,'video_export_interchange',params)
 $$;
 revoke all on function ops.video_export_interchange(jsonb,uuid,jsonb) from public, anon, authenticated, mdf_auth, service_role;
