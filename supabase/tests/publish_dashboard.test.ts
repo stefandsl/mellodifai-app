@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { fileURLToPath } from "node:url";
 import type { Sql, TransactionSql } from "postgres";
 import { afterAll, expect, it } from "vitest";
 import {
@@ -9,6 +10,8 @@ import {
   FakeYouTubeClient,
   YouTubeProvider,
 } from "../../apps/worker/src/publishing/youtube";
+import { PostizProvider } from "../../packages/shared/src/publishing/postiz";
+import { fakePostiz } from "../../packages/shared/test/fake-postiz";
 import { ownerSql } from "./helpers/pg";
 import { actor, call, fixture, hash } from "./helpers/token-fixture";
 
@@ -1713,3 +1716,232 @@ it("an old approved render without a QA result keeps its approval: its card stil
     }
   });
 });
+
+it("freezes Postiz accounts, deduplicates submits and retries only a refused destination", async () => {
+  await fixture(async (tx) => {
+    const owner = await actor(tx),
+      other = await actor(tx);
+    const { version, render } = await video(tx, owner.user_id);
+    const accounts = ["threads", "linkedin", "bluesky"].map((platform) => ({
+      platform,
+      account_id: platform,
+    }));
+    expect(
+      (await op(tx, "publish_postiz", other, version, accounts, {})).ok,
+    ).toBe(false);
+    const made = await op(tx, "publish_postiz", owner, version, accounts, {});
+    expect(made).toMatchObject({
+      ok: true,
+      data: { state: "scheduled", price_eur: 0 },
+    });
+    const id = made.data.schedule_id;
+    expect(
+      (await op(tx, "publish_postiz", owner, version, accounts, {})).ok,
+    ).toBe(false);
+    expect(await publishJobs(tx, render)).toBe(0);
+    await tx`update public.publish_schedules set slot_at=now() where id=${id}`;
+    await tx`update public.approval_requests set payload_hash=ops._publish_hash(schedule_id) where schedule_id=${id}`;
+    const claims = await claim(tx);
+    expect(claims).toHaveLength(3);
+    for (const c of claims) {
+      expect(await intent(tx, c)).toBe(true);
+      expect(await handoff(tx, c)).toBe(true);
+      await finish(
+        tx,
+        c,
+        c.platform === "threads"
+          ? "definitely_not_accepted"
+          : c.platform === "linkedin"
+            ? "failed"
+            : "unknown",
+      );
+    }
+    for (const c of claims.filter((c) => c.platform !== "threads"))
+      expect(
+        (await op(tx, "publish_postiz_retry", owner, id, c.destination_id)).ok,
+      ).toBe(false);
+    const refused = claims.find((c) => c.platform === "threads");
+    expect(
+      (await op(tx, "publish_postiz_retry", other, id, refused?.destination_id))
+        .ok,
+    ).toBe(false);
+    expect(
+      (await op(tx, "publish_postiz_retry", owner, id, refused?.destination_id))
+        .ok,
+    ).toBe(true);
+    expect((await claim(tx)).map((c) => c.platform)).toEqual(["threads"]);
+  });
+});
+
+it("re-plans only an unknown Postiz account after the owner cancels its held plan", async () => {
+  await fixture(async (tx) => {
+    const owner = await actor(tx);
+    const { version } = await video(tx, owner.user_id);
+    const unknown = { platform: "threads", account_id: "threads-fixture" };
+    const accepted = { platform: "linkedin", account_id: "linkedin-fixture" };
+    const submit = (...accounts: (typeof unknown)[]) =>
+      op(tx, "publish_postiz", owner, version, accounts, {});
+    const made = await submit(unknown, accepted);
+    const id = made.data.schedule_id;
+    await tx`update public.publish_schedules set slot_at=now() where id=${id}`;
+    await tx`update public.approval_requests set payload_hash=ops._publish_hash(schedule_id) where schedule_id=${id}`;
+    const claims = await claim(tx);
+    expect(claims).toHaveLength(2);
+    for (const c of claims) {
+      expect(await intent(tx, c)).toBe(true);
+      expect(await handoff(tx, c)).toBe(true);
+    }
+    for (const c of claims)
+      await finish(
+        tx,
+        c,
+        c.platform === accepted.platform ? "published" : "unknown",
+      );
+    expect(await state(tx, id)).toBe("held");
+    expect((await submit(unknown)).ok).toBe(false);
+    expect((await op(tx, "publish_cancel", owner, id)).ok).toBe(true);
+    expect((await submit(accepted)).ok).toBe(false);
+    expect(await submit(unknown)).toMatchObject({
+      ok: true,
+      data: { state: "scheduled" },
+    });
+  });
+});
+
+it("a duplicate submit and repeated worker ticks create only one HTTP post per accepted account", async () => {
+  const api = await fakePostiz();
+  try {
+    await fixture(async (tx) => {
+      const owner = await actor(tx);
+      const { version, render } = await video(tx, owner.user_id);
+      const path = fileURLToPath(
+        new URL(
+          "../../apps/web/public/site/recipes/club-tempo-lift/preview.mp4",
+          import.meta.url,
+        ),
+      );
+      await tx`update public.renders set path=${path} where id=${render}`;
+      const accounts = api.accounts.map((a) => ({
+        platform: a.identifier,
+        account_id: a.id,
+      }));
+      const ctx = {
+        ...owner,
+        idempotency_key: randomUUID(),
+        request_hash: hash(version),
+      };
+      const send = () =>
+        op(tx, "publish_postiz", ctx, version, accounts, {
+          description: "One video",
+        });
+      const first = await send();
+      expect(first.ok).toBe(true);
+      const id = first.data.schedule_id;
+      expect((await send()).data.schedule_id).toBe(id);
+      await tx`update public.publish_schedules set slot_at=now() where id=${id}`;
+      await tx`update public.approval_requests set payload_hash=ops._publish_hash(schedule_id) where schedule_id=${id}`;
+      const provider = new PostizProvider(api);
+      const tick = () =>
+        dispatchTick({
+          db: txDispatchDb(tx),
+          workerId: `wpub-${owner.user_id}`,
+          providers: new Map(
+            accounts.map((a) => ["postiz:" + a.platform, provider]),
+          ),
+        });
+      api.control.reject = "threads-fixture";
+      await tick();
+      await tick();
+      expect(api.calls).toHaveLength(3);
+      const refused = (
+        await tx`select id from public.publish_destinations where schedule_id=${id} and retry_allowed`
+      )[0];
+      expect(refused).toBeDefined();
+      expect(
+        (await op(tx, "publish_postiz_retry", owner, id, refused.id)).ok,
+      ).toBe(true);
+      await tick();
+      await tx`update public.publish_destinations set claim_expires_at=now() where schedule_id=${id} and state='handoff_started'`;
+      const link = "https://threads.example/post/1";
+      const [post] = api.posts;
+      if (!post) throw Error("missing post");
+      post.releaseURL = link;
+      await tick();
+      expect(
+        await tx`select external_url from public.publish_destinations where schedule_id=${id} and external_url=${link}`,
+      ).toHaveLength(1);
+      expect(await state(tx, id)).toBe("published");
+      expect(
+        api.calls.filter((account) => account === "threads-fixture"),
+      ).toHaveLength(2);
+      expect(api.posts).toHaveLength(3);
+      expect(api.calls).toHaveLength(4);
+    });
+  } finally {
+    await api.close();
+  }
+});
+
+it.each(["expired queue", "missing post"])(
+  "releases a Postiz plan after a %s",
+  async (scenario) => {
+    const api = await fakePostiz();
+    try {
+      await fixture(async (tx) => {
+        const owner = await actor(tx);
+        const { version } = await video(tx, owner.user_id);
+        const made = await op(
+          tx,
+          "publish_postiz",
+          owner,
+          version,
+          [{ platform: "threads", account_id: "threads-fixture" }],
+          {},
+        );
+        const id = made.data.schedule_id;
+        await tx`update public.publish_schedules set slot_at=now() where id=${id}`;
+        await tx`update public.approval_requests set payload_hash=ops._publish_hash(schedule_id) where schedule_id=${id}`;
+        const [c] = await claim(tx);
+        expect(await intent(tx, c)).toBe(true);
+        expect(await handoff(tx, c)).toBe(true);
+        const db = txDispatchDb(tx);
+        await db.finish(
+          c.destination_id,
+          c.claim_token,
+          "pending",
+          new Date().toISOString() + "|post",
+          null,
+        );
+        api.posts.push({ id: "post", state: "QUEUE" });
+        const check = async () => {
+          await tx`update public.publish_destinations set claim_expires_at=now() where schedule_id=${id}`;
+          await dispatchTick({
+            db,
+            workerId: `wpub-${owner.user_id}`,
+            providers: new Map([["postiz:threads", new PostizProvider(api)]]),
+          });
+        };
+        await check();
+        expect(await state(tx, id)).toBe("publishing");
+        const before = await op(tx, "publish_preview", owner, id);
+        await check();
+        const after = await op(tx, "publish_preview", owner, id);
+        expect(after.data.events).toEqual(before.data.events);
+        if (scenario === "expired queue")
+          await tx`update public.publish_destinations set handoff_at=now()-interval '15 minutes 1 second' where schedule_id=${id}`;
+        else api.posts.length = 0;
+        await check();
+        expect(
+          await tx`select state,held_reason from public.publish_schedules where id=${id}`,
+        ).toMatchObject([{ state: "held", held_reason: "status_unknown" }]);
+        expect(
+          await tx`select state,retry_allowed from public.publish_destinations where schedule_id=${id}`,
+        ).toMatchObject([{ state: "unknown", retry_allowed: false }]);
+        expect((await op(tx, "publish_cancel", owner, id)).ok).toBe(true);
+        await plan(tx, owner, version);
+      });
+    } finally {
+      await api.close();
+    }
+  },
+);

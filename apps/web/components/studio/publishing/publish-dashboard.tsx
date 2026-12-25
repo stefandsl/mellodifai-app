@@ -33,6 +33,7 @@ import { useAction } from "@/components/use-action";
 import type { ActionResult } from "@/lib/action-result";
 import type { LegacySchedule, ScheduleView } from "@/lib/ops/defs/publishing";
 import { pt } from "./copy";
+import { PostizPublish, usePostiz } from "./postiz-controls";
 
 const OPEN = ["draft", "awaiting_approval", "scheduled", "publishing", "held"];
 const EDITABLE = ["draft", "awaiting_approval", "rejected", "expired"];
@@ -141,6 +142,7 @@ const toDraft = (
 ): DraftFields => view?.destinations[0]?.draft ?? fallback;
 
 export function PublishDashboard({
+  lang: pageLang,
   versionId,
   songTitle,
   canPublish,
@@ -151,6 +153,7 @@ export function PublishDashboard({
   past,
   legacy = [],
 }: {
+  lang?: "it" | "en";
   versionId: string;
   songTitle: string;
   canPublish: boolean;
@@ -161,7 +164,9 @@ export function PublishDashboard({
   past: ScheduleView[];
   legacy?: LegacySchedule[];
 }) {
-  const lang = useLocale();
+  const locale = useLocale();
+  const lang = pageLang ?? locale;
+  const { accounts } = usePostiz();
   const router = useRouter();
   const { pending, run } = useAction();
   const saved = toDraft(current, defaults);
@@ -262,40 +267,55 @@ export function PublishDashboard({
 
   return (
     <div className="grid gap-6">
-      <section aria-labelledby="pub-platforms">
-        <h2 id="pub-platforms" className="mb-3 text-lg font-medium">
-          {pt(lang, "platforms")}
-        </h2>
-        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-          <li>
-            <Card size="sm" className="h-full ring-2 ring-[var(--brand)]">
-              <CardContent className="grid gap-1">
-                <span className="flex items-center justify-between gap-2 font-medium">
-                  {PLATFORM_LABELS.youtube}
-                  <Badge>{pt(lang, "active")}</Badge>
-                </span>
-                <span className="text-xs text-muted-foreground">
-                  {state ? pt(lang, `state.${state}`) : pt(lang, "youtubeHint")}
-                </span>
-              </CardContent>
-            </Card>
-          </li>
-          {SOON_PLATFORMS.map((platform) => (
-            <li key={platform}>
-              <Card
-                size="sm"
-                aria-disabled="true"
-                className="h-full opacity-60"
-              >
-                <CardContent className="flex items-center justify-between gap-2">
-                  <span>{PLATFORM_LABELS[platform]}</span>
-                  <Badge variant="outline">{pt(lang, "soon")}</Badge>
+      <PostizPublish
+        lang={lang}
+        accounts={accounts}
+        versionId={versionId}
+        draft={defaults}
+        current={current}
+        canPublish={canPublish && (!current || !OPEN.includes(current.state))}
+      />
+      {current?.destinations.some((d) => d.provider === "postiz") ? null : (
+        <section aria-labelledby="pub-platforms">
+          <h2 id="pub-platforms" className="mb-3 text-lg font-medium">
+            {pt(lang, "platforms")}
+          </h2>
+          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+            <li>
+              <Card size="sm" className="h-full ring-2 ring-[var(--brand)]">
+                <CardContent className="grid gap-1">
+                  <span className="flex items-center justify-between gap-2 font-medium">
+                    {PLATFORM_LABELS.youtube}
+                    <Badge>{pt(lang, "active")}</Badge>
+                  </span>
+                  <span className="text-xs text-muted-foreground">
+                    {state
+                      ? pt(lang, `state.${state}`)
+                      : pt(lang, "youtubeHint")}
+                  </span>
                 </CardContent>
               </Card>
             </li>
-          ))}
-        </ul>
-      </section>
+            {SOON_PLATFORMS.filter(
+              (platform) =>
+                !accounts.some((account) => account.platform === platform),
+            ).map((platform) => (
+              <li key={platform}>
+                <Card
+                  size="sm"
+                  aria-disabled="true"
+                  className="h-full opacity-60"
+                >
+                  <CardContent className="flex items-center justify-between gap-2">
+                    <span>{PLATFORM_LABELS[platform]}</span>
+                    <Badge variant="outline">{pt(lang, "soon")}</Badge>
+                  </CardContent>
+                </Card>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {!canPublish ? (
         <p className="text-muted-foreground">{pt(lang, "notReady")}</p>
@@ -394,7 +414,15 @@ export function PublishDashboard({
             <CardContent className="grid gap-3">
               {current.held_reason ? (
                 <p className="text-sm">
-                  {pt(lang, `held.${current.held_reason}`)}
+                  {pt(
+                    lang,
+                    current.held_reason === "status_unknown" &&
+                      current.destinations.some(
+                        (d) => d.provider === "postiz" && d.state === "unknown",
+                      )
+                      ? "postiz.held"
+                      : `held.${current.held_reason}`,
+                  )}
                 </p>
               ) : null}
               {current.slot_at && OPEN.includes(current.state) ? (
@@ -423,7 +451,8 @@ export function PublishDashboard({
                   })}
                 </p>
               ) : null}
-              {destination?.external_url ? (
+              {destination?.provider === "native" &&
+              destination.external_url ? (
                 <a
                   className="text-sm text-[var(--brand)] underline-offset-4 hover:underline"
                   href={destination.external_url}
@@ -433,7 +462,7 @@ export function PublishDashboard({
                   {pt(lang, "link")}
                 </a>
               ) : null}
-              {destination?.error ? (
+              {destination?.provider === "native" && destination.error ? (
                 <p
                   className="text-sm text-destructive"
                   data-testid="destination-error"
@@ -457,7 +486,8 @@ export function PublishDashboard({
                     {pt(lang, "vetoConfirm")}
                   </ConfirmDialog>
                 ) : null}
-                {current.state === "held" ? (
+                {current.state === "held" &&
+                current.held_reason !== "status_unknown" ? (
                   <Button
                     variant="outline"
                     disabled={pending}

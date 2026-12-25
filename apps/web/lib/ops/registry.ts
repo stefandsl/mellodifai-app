@@ -42,6 +42,8 @@ import {
   publishCancel,
   publishDraftEdit,
   publishPlan,
+  publishPostiz,
+  publishPostizRetry,
   publishPreview,
   publishRequestApproval,
   publishSchedule,
@@ -382,6 +384,16 @@ export const tokenOps = {
   ),
   // "Pubblica" (design 2026-11-19 section 5): agents plan, preview, schedule and ask; only the
   // owner approves, in the app. Approval and standing rules are not token operations.
+  publish_postiz: http(
+    publishPostiz,
+    "/publish/postiz",
+    "Submits one approved render to selected Postiz integration IDs with one approval request (scope spend).",
+  ),
+  publish_postiz_retry: http(
+    publishPostizRetry,
+    "/publish/{schedule_id}/retry",
+    "Retries one refused Postiz destination of an approved schedule (scope spend).",
+  ),
   publish_plan: http(
     publishPlan,
     "/publish/plans",

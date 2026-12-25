@@ -99,6 +99,8 @@ const expectedArgs: Record<string, unknown[]> = {
   ],
   music_video_shot_update: [mvShotId, { size: "close-up", mood: "notturno" }],
   music_video_take_request: [mvShotId, "draft"],
+  publish_postiz: [versionId, [{ platform: "x", account_id: "channel" }], {}],
+  publish_postiz_retry: [scheduleId, jobId],
   publish_plan: [versionId, ["youtube"], { tags: ["pop"] }],
   publish_status: [versionId],
   publish_preview: [scheduleId],
@@ -124,7 +126,7 @@ beforeEach(() => {
 });
 
 it("registers all agent operations with their HTTP metadata", () => {
-  expect(TOKEN_OPS).toHaveLength(47);
+  expect(TOKEN_OPS).toHaveLength(49);
   expect(TOKEN_OPS.map((def) => ({ name: def.name, ...def.http }))).toEqual(
     apiCases.map(({ name, method, path }) => ({
       name,

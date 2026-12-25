@@ -1,4 +1,4 @@
-import { realRunner } from "./run.js";
+import { realRunner } from "../lib/run.js";
 
 /** Replace the DACL and owner on Windows with the current user only.
  * Runs atomically via .NET SetAccessControl so elevated sessions (which default

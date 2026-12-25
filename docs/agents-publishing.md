@@ -216,3 +216,5 @@ Public actions are gated on the server (approval card, standing rules, veto wind
   `apps/web/lib/ops/defs/publishing.ts`.
 - The title and thumbnail pairing lint (`packages/shared/src/publishing/lint.ts`) follows an idea
   of youtube-agent-skill (MIT); no text of that project is copied.
+
+For multi-account delivery through a self-hosted Postiz service, see [Postiz setup and publishing](postiz.md).
