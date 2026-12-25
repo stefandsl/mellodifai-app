@@ -2,7 +2,6 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { mkdir, open, rename, rm } from "node:fs/promises";
 import { dirname } from "node:path";
-import { secureWindowsOwnerOnly } from "@mellodifai/shared/private-acl";
 import {
   configPath,
   PostizError,
@@ -10,6 +9,7 @@ import {
   publicBase,
   savedConfig,
 } from "@mellodifai/shared/publishing/postiz";
+import { secureWindowsOwnerOnly } from "../../../ops/lib/windows-acl";
 
 export async function inspectPostiz(owner: string) {
   try {

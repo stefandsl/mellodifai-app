@@ -105,6 +105,7 @@ const nextConfig: NextConfig = {
       "./publishing/index.js": "../../packages/shared/src/publishing/index.ts",
       "./lint.js": "../../packages/shared/src/publishing/lint.ts",
       "./provider.js": "../../packages/shared/src/publishing/provider.ts",
+      "../lib/run.js": "../../ops/lib/run.ts",
       "../media-tools.js": "../../packages/shared/src/media-tools.ts",
       "./rules.js": "../../packages/shared/src/publishing/rules.ts",
       "./remake/index.js": "../../packages/shared/src/remake/index.ts",

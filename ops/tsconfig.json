@@ -6,10 +6,5 @@
     "outDir": "dist",
     "types": ["node"]
   },
-  "include": ["*.ts", "lib/**/*.ts", "test/**/*.ts"],
-  "references": [
-    {
-      "path": "../packages/shared"
-    }
-  ]
+  "include": ["*.ts", "lib/**/*.ts", "test/**/*.ts"]
 }

@@ -14,7 +14,6 @@
     "vitest": "^5.0.5"
   },
   "dependencies": {
-    "@mellodifai/shared": "workspace:*",
     "@supabase/supabase-js": "^2.118.0",
     "postgres": "^4.0.0",
     "smol-toml": "^1.9.1",

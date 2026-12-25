@@ -17,8 +17,7 @@
       "types": "./src/recipes/search.ts",
       "default": "./src/recipes/search.ts"
     },
-    "./publishing/postiz": "./src/publishing/postiz.ts",
-    "./private-acl": "./src/private-acl.ts"
+    "./publishing/postiz": "./src/publishing/postiz.ts"
   },
   "scripts": {
     "test": "vitest run"
