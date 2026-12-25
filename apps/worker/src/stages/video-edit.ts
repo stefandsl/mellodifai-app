@@ -1,8 +1,10 @@
+import { stat } from "node:fs/promises";
 import { basename } from "node:path";
 import { type VideoEdit, videoEditInputs } from "@mellodifai/shared";
 import { z } from "zod";
 import type { StageHandler } from "../loop.js";
 import { editVideo } from "../video-edit/engine.js";
+import { uploadRenderPreview } from "./render.js";
 
 const payload = z.object({
   operation: z.enum(
@@ -51,12 +53,20 @@ export const videoEdit: StageHandler = async (ctx) => {
     ctx.signal,
   );
   const prefix = `previews/${ctx.job.owner_id}/${ctx.project.id}/${ctx.version.lang}/${output.id}/`;
-  const preview = prefix + basename(path);
-  await ctx.storage.upload(
-    preview,
-    path,
-    subtitles ? "application/xml" : "video/mp4",
-  );
+  let preview = prefix + basename(path);
+  if (!subtitles && (await stat(path)).size > 15 * 1024 * 1024) {
+    preview = await uploadRenderPreview(
+      ctx,
+      path,
+      `edit-${output.id}-preview.mp4`,
+    );
+  } else {
+    await ctx.storage.upload(
+      preview,
+      path,
+      subtitles ? "application/xml" : "video/mp4",
+    );
+  }
   if (subtitles)
     await ctx.storage.upload(prefix + "edit.srt", subtitles, "text/plain");
   await ctx.db.patchRender(output.id, {

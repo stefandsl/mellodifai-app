@@ -103,12 +103,16 @@ it("exports a tiny clip and subtitles to its own render and reuses a completed j
       signal: new AbortController().signal,
       storage: { upload },
     } as unknown as StageContext;
+    await expect(
+      videoEdit({ ...ctx, job: { ...ctx.job, owner_id: randomUUID() } }),
+    ).rejects.toThrow("does not belong to this song");
+    expect(upload).not.toHaveBeenCalled();
     let ffmpeg: string;
     try {
       ffmpeg = mediaTool("ffmpeg");
     } catch {
       expect(() => editorEnvironment(root)).toThrow(
-        "missing_media_tool:ffmpeg",
+        "could not find the app's FFmpeg",
       );
       return;
     }

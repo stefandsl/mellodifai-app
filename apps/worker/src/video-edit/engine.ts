@@ -29,12 +29,18 @@ function requireDataDrive(path: string) {
 }
 export function editorEnvironment(workspace: string, env = process.env) {
   requireDataDrive(workspace);
+  let ffmpeg: string;
+  try {
+    ffmpeg = mediaTool("ffmpeg", env);
+  } catch {
+    throw new Error("The worker could not find the app's FFmpeg.");
+  }
   return {
     PATH: env.PATH ?? env.Path,
     SystemRoot: env.SystemRoot,
     MAKEMYCLIP_FALLBACK_FONT: env.MAKEMYCLIP_FALLBACK_FONT,
     MAKEMYCLIP_WORKSPACE: workspace,
-    MAKEMYCLIP_FFMPEG_PATH: mediaTool("ffmpeg", env),
+    MAKEMYCLIP_FFMPEG_PATH: ffmpeg,
     TMP: workspace,
     TEMP: workspace,
     TMPDIR: workspace,
