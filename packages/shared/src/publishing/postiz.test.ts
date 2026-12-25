@@ -44,6 +44,21 @@ it("uploads the render, submits now and checks the accepted post by id", async (
   row.state = "ERROR";
   expect(await provider.status("one", externalId)).toBe("failed");
 });
+it("finds a post on the second page of a window larger than 1 MiB", async () => {
+  for (let i = 0; i < 150; i++)
+    fake.posts.push({
+      id: String(i),
+      state: "QUEUE",
+      releaseURL: "a".repeat(8000),
+    });
+  const externalId = new Date().toISOString() + "|149";
+  expect(await provider.status("one", externalId)).toBe("pending");
+  expect(
+    fake.requests.map((path) =>
+      new URL(path, fake.url).searchParams.get("page"),
+    ),
+  ).toEqual(["0", "1"]);
+});
 it("keeps reflected credentials out of results and errors", async () => {
   fake.control.reflect = true;
   await expect(provider.accounts()).rejects.toMatchObject({

@@ -153,6 +153,7 @@ export function PostizPublish({
       !destinations.some(
         (d) =>
           d.account_id === a.accountId &&
+          !(current?.state === "cancelled" && d.state === "unknown") &&
           !["cancelled", "vetoed", "draft"].includes(d.state),
       ),
   );
@@ -164,8 +165,15 @@ export function PostizPublish({
     setBusy(true);
     try {
       const result = await action();
-      if (!result.ok) setError(result.error);
-      else {
+      if (!result.ok) {
+        const key = "postiz." + result.error;
+        setError(
+          pt(
+            lang,
+            Object.hasOwn(publishingCopy[lang], key) ? key : result.error,
+          ),
+        );
+      } else {
         setError("");
         router.refresh();
       }

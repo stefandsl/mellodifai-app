@@ -1773,6 +1773,41 @@ it("freezes Postiz accounts, deduplicates submits and retries only a refused des
   });
 });
 
+it("re-plans only an unknown Postiz account after the owner cancels its held plan", async () => {
+  await fixture(async (tx) => {
+    const owner = await actor(tx);
+    const { version } = await video(tx, owner.user_id);
+    const unknown = { platform: "threads", account_id: "threads-fixture" };
+    const accepted = { platform: "linkedin", account_id: "linkedin-fixture" };
+    const submit = (...accounts: (typeof unknown)[]) =>
+      op(tx, "publish_postiz", owner, version, accounts, {});
+    const made = await submit(unknown, accepted);
+    const id = made.data.schedule_id;
+    await tx`update public.publish_schedules set slot_at=now() where id=${id}`;
+    await tx`update public.approval_requests set payload_hash=ops._publish_hash(schedule_id) where schedule_id=${id}`;
+    const claims = await claim(tx);
+    expect(claims).toHaveLength(2);
+    for (const c of claims) {
+      expect(await intent(tx, c)).toBe(true);
+      expect(await handoff(tx, c)).toBe(true);
+    }
+    for (const c of claims)
+      await finish(
+        tx,
+        c,
+        c.platform === accepted.platform ? "published" : "unknown",
+      );
+    expect(await state(tx, id)).toBe("held");
+    expect((await submit(unknown)).ok).toBe(false);
+    expect((await op(tx, "publish_cancel", owner, id)).ok).toBe(true);
+    expect((await submit(accepted)).ok).toBe(false);
+    expect(await submit(unknown)).toMatchObject({
+      ok: true,
+      data: { state: "scheduled" },
+    });
+  });
+});
+
 it("a duplicate submit and repeated worker ticks create only one HTTP post per accepted account", async () => {
   const api = await fakePostiz();
   try {
@@ -1888,6 +1923,10 @@ it.each(["expired queue", "missing post"])(
         };
         await check();
         expect(await state(tx, id)).toBe("publishing");
+        const before = await op(tx, "publish_preview", owner, id);
+        await check();
+        const after = await op(tx, "publish_preview", owner, id);
+        expect(after.data.events).toEqual(before.data.events);
         if (scenario === "expired queue")
           await tx`update public.publish_destinations set handoff_at=now()-interval '15 minutes 1 second' where schedule_id=${id}`;
         else api.posts.length = 0;

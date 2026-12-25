@@ -67,8 +67,17 @@ export async function fakePostiz() {
       if (control.stall) return;
       return reply(201, [{ postId, integration: id }]);
     }
-    if (path === "/public/v1/posts" && req.url?.includes("startDate="))
-      return reply(200, { posts });
+    if (path === "/public/v1/posts" && req.url?.includes("startDate=")) {
+      const page = new URL(req.url, "http://localhost").searchParams.get(
+        "page",
+      );
+      if (page === null) return reply(200, { posts });
+      const offset = Number(page) * 100;
+      return reply(200, {
+        posts: posts.slice(offset, offset + 100),
+        hasMore: offset + 100 < posts.length,
+      });
+    }
     reply(404, {});
   });
   await new Promise<void>((resolve, reject) => {

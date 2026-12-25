@@ -78,6 +78,17 @@ function platformFor(name: string) {
   return PLATFORMS.find((platform) => platform === name);
 }
 
+const postsPage = z.object({
+  hasMore: z.boolean().optional(),
+  posts: z.array(
+    z.object({
+      id: z.string(),
+      state: z.string(),
+      releaseURL: z.string().nullish(),
+    }),
+  ),
+});
+
 export class PostizProvider implements PublishingProvider {
   readonly id = "postiz";
   constructor(
@@ -313,32 +324,28 @@ export class PostizProvider implements PublishingProvider {
       startDate: start.toISOString(),
       endDate: new Date(start.getTime() + 3 * 86400000).toISOString(),
     });
-    const result = await this.request(
-      `/posts?${range}`,
-      z.object({
-        posts: z.array(
-          z.object({
-            id: z.string(),
-            state: z.string(),
-            releaseURL: z.string().nullish(),
-          }),
-        ),
-      }),
-    );
-    const post = result.posts.find((row) => row.id === id);
-    const state = post?.state;
-    if (
-      state === "PUBLISHED" &&
-      post?.releaseURL &&
-      z.httpUrl().safeParse(post.releaseURL).success
-    )
-      return { state: "published", url: post.releaseURL };
-    return state === "PUBLISHED"
-      ? "published"
-      : state === "ERROR"
-        ? "failed"
-        : state === "QUEUE"
-          ? "pending"
-          : "unknown";
+    for (let page = 0; ; page++) {
+      range.set("page", String(page));
+      const result = await this.request(`/posts?${range}`, postsPage);
+      const post = result.posts.find((row) => row.id === id);
+      if (!post) {
+        if (result.hasMore && result.posts.length) continue;
+        return "unknown";
+      }
+      const state = post.state;
+      if (
+        state === "PUBLISHED" &&
+        post.releaseURL &&
+        z.httpUrl().safeParse(post.releaseURL).success
+      )
+        return { state: "published", url: post.releaseURL };
+      return state === "PUBLISHED"
+        ? "published"
+        : state === "ERROR"
+          ? "failed"
+          : state === "QUEUE"
+            ? "pending"
+            : "unknown";
+    }
   }
 }
