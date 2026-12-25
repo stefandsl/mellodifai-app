@@ -42,6 +42,15 @@ import {
   tsxLoaderUrl,
 } from "../src/run.mjs";
 
+function runInspector(script, ...args) {
+  const runner = fileURLToPath(new URL("./run-inspector.py", import.meta.url));
+  return execFileSync("python", ["-B", runner, ...args], {
+    input: script,
+    encoding: "utf8",
+    windowsHide: true,
+  });
+}
+
 function crc32(buffer) {
   let crc = ~0;
   for (const byte of buffer) {
@@ -644,10 +653,11 @@ describe("GUI launcher and visible-window poller", () => {
         "    'autoExit': auto_exit,",
         "}))",
       ].join("\n");
-      const uiOut = execFileSync(
-        "python",
-        ["-B", "-c", inspectScript, launcherExe, install, watchScript],
-        { encoding: "utf8", windowsHide: true },
+      const uiOut = runInspector(
+        inspectScript,
+        launcherExe,
+        install,
+        watchScript,
       );
       const ui = JSON.parse(uiOut);
       expect(ui.startExit).toBe(0);
@@ -849,11 +859,7 @@ describe("GUI launcher and visible-window poller", () => {
         "print(json.dumps({'signal': sig_result, 'fallbackOk': ok_result, 'fallbackFail': fail_result}))",
       ].join("\n");
 
-      const raw = execFileSync(
-        "python",
-        ["-B", "-c", inspectScript, launcherExe, install],
-        { encoding: "utf8", windowsHide: true },
-      );
+      const raw = runInspector(inspectScript, launcherExe, install);
       const res = JSON.parse(raw);
 
       expect(res.signal.opened).toBe(true);
@@ -926,12 +932,7 @@ describe("GUI launcher and visible-window poller", () => {
         "        p.kill()",
         "print(json.dumps({'exitCode': exit_code, 'sawDialog': saw_dialog}))",
       ].join("\n");
-      const out = JSON.parse(
-        execFileSync("python", ["-B", "-c", inspectScript, launcherExe], {
-          encoding: "utf8",
-          windowsHide: true,
-        }),
-      );
+      const out = JSON.parse(runInspector(inspectScript, launcherExe));
       expect(out.sawDialog).toBe(true);
       expect(out.exitCode).toBe(1);
       const logPath = join(install, "data", "logs", "launcher.log");
@@ -1214,11 +1215,7 @@ describe("GUI launcher and visible-window poller", () => {
       ].join("\n");
 
       const res = JSON.parse(
-        execFileSync(
-          "python",
-          ["-B", "-c", inspectScript, launcherExe, squatExe, install, testHex],
-          { encoding: "utf8", windowsHide: true },
-        ),
+        runInspector(inspectScript, launcherExe, squatExe, install, testHex),
       );
       expect(res.rc1).toBe(0);
       expect(res.rc2).toBe(0);
@@ -1707,6 +1704,9 @@ describe("GUI launcher and visible-window poller", () => {
         ],
         { windowsHide: true, stdio: "ignore" },
       );
+      const pollerClosed = new Promise((resolve) =>
+        poller.once("close", resolve),
+      );
       try {
         const deadline = Date.now() + 10_000;
         let polls = 0;
@@ -1738,9 +1738,8 @@ describe("GUI launcher and visible-window poller", () => {
           JSON.parse(readFileSync(liveStatus, "utf8")).stoppedCleanly,
         ).toBe(true);
       } finally {
-        try {
-          poller.kill();
-        } catch {}
+        poller.kill();
+        await pollerClosed;
       }
     } finally {
       rmSync(base, { recursive: true, force: true });
