@@ -10,7 +10,7 @@ import {
 } from "node:fs/promises";
 import { join } from "node:path";
 import { mediaTool } from "@mellodifai/shared/media-tools";
-import { expect, it, vi } from "vitest";
+import { beforeAll, expect, it, vi } from "vitest";
 import { authorizeStage } from "../src/authorization.js";
 import { InMemoryDb } from "../src/db.js";
 import type { StageContext } from "../src/loop.js";
@@ -96,6 +96,27 @@ it("passes exactly the editor environment allowlist", () => {
   });
 });
 
+vi.mock("../src/video-edit/engine.js", { spy: true });
+
+let sourceClip: Buffer;
+beforeAll(() =>
+  withFolder(async (root) => {
+    const source = join(root, "fixture.mp4");
+    execFileSync(mediaTool("ffmpeg"), [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "color=size=96x64:duration=1",
+      "-c:v",
+      "libx264",
+      source,
+    ]);
+    sourceClip = await readFile(source);
+  }),
+);
+
 it.each(["fcpxml", "xmeml", "mp4", "upload failure"])(
   "processes a prior edit as %s",
   async (format) => {
@@ -130,11 +151,13 @@ it.each(["fcpxml", "xmeml", "mp4", "upload failure"])(
           owner_id,
           payload: {
             operation:
-              format === "mp4" ? "video_reframe" : "video_export_interchange",
+              format === "mp4" || format === "upload failure"
+                ? "video_reframe"
+                : "video_export_interchange",
             params:
-              format === "mp4"
+              format === "mp4" || format === "upload failure"
                 ? { aspect: "9:16", fit: "fill" }
-                : { format: format === "upload failure" ? "fcpxml" : format },
+                : { format },
             render_id,
             edit_render_id,
             take_id,
@@ -150,18 +173,14 @@ it.each(["fcpxml", "xmeml", "mp4", "upload failure"])(
         videoEdit({ ...ctx, job: { ...ctx.job, owner_id: randomUUID() } }),
       ).rejects.toThrow("does not belong to this song");
       expect(upload).not.toHaveBeenCalled();
-      execFileSync(mediaTool("ffmpeg"), [
-        "-v",
-        "error",
-        "-f",
-        "lavfi",
-        "-i",
-        "color=size=96x64:duration=1",
-        "-c:v",
-        "libx264",
-        source,
-      ]);
+      await writeFile(source, sourceClip);
       if (format === "upload failure") {
+        vi.mocked(editVideo).mockImplementationOnce(async () => {
+          const workspace = await mkdtemp(join(root, "video-edit-"));
+          const path = join(workspace, "main.mp4");
+          await writeFile(path, sourceClip);
+          return { workspace, path, subtitles: undefined };
+        });
         upload.mockRejectedValueOnce(new Error("storage failure"));
         await expect(videoEdit(ctx)).rejects.toThrow("storage failure");
         expect(await readdir(root)).toEqual(["source.mp4"]);
