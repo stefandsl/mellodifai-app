@@ -444,27 +444,27 @@ test("owner connects Postiz, publishes to three accounts and retries only the re
       MASTER,
     );
     await signIn(page, E2E_ADMIN_EMAIL, "/settings/publishing");
-    await page.getByLabel("Postiz public API URL").fill(fake.url);
-    await page.getByLabel("Postiz API key").fill(fake.key);
+    await page.getByLabel("URL dell’API pubblica di Postiz").fill(fake.url);
+    await page.getByLabel("Chiave API di Postiz").fill(fake.key);
     await page
-      .getByRole("button", { name: "Test connection and save" })
+      .getByRole("button", { name: "Verifica la connessione e salva" })
       .click();
     await expect(
-      page.getByText("Connection verified and saved."),
+      page.getByText("Connessione verificata e salvata."),
     ).toBeVisible();
     await page.goto(`/projects/${project}/publish`);
     for (const a of fake.accounts)
       await page.getByRole("checkbox", { name: new RegExp(a.name) }).check();
-    await page.getByLabel("Caption", { exact: true }).fill("One video");
+    await page.getByLabel("Didascalia", { exact: true }).fill("One video");
     fake.control.reject = "threads-fixture";
     process.env.PUBLISH_DISPATCH_INTERVAL_MS = "500";
     worker = await startFakeWorker(await getAdminId(), "postiz-e2e");
     await page
-      .getByRole("button", { name: "Publish to selected accounts" })
+      .getByRole("button", { name: "Pubblica sugli account selezionati" })
       .click();
     await expect.poll(() => fake.calls.length).toBe(3);
     await page.reload();
-    await page.getByRole("button", { name: "Retry Threads" }).click();
+    await page.getByRole("button", { name: "Riprova su Threads" }).click();
     await expect.poll(() => fake.calls.length).toBe(4);
     const sql = oauthSql();
     try {
@@ -480,7 +480,7 @@ test("owner connects Postiz, publishes to three accounts and retries only the re
       await sql.end();
     }
     await page.reload();
-    await expect(page.getByText(/Threads · Published/)).toBeVisible();
+    await expect(page.getByText(/Threads · Pubblicato/)).toBeVisible();
     expect(fake.calls.filter((id) => id === "threads-fixture")).toHaveLength(2);
     expect(fake.posts).toHaveLength(3);
   } finally {
