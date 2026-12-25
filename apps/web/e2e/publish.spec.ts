@@ -1,13 +1,15 @@
 import type { ChildProcess } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   type APIRequestContext,
   expect,
   type Page,
   test,
 } from "@playwright/test";
+import { fakePostiz } from "../../../packages/shared/test/fake-postiz";
 import {
   E2E_ADMIN_EMAIL,
   getAdminId,
@@ -421,5 +423,70 @@ test("a standing rule from the settings approves an agent's request with a long 
   } finally {
     await rules.getByRole("button", { name: "Elimina regola" }).click();
     await expect(rules.getByText("Nessuna regola")).toBeVisible();
+  }
+});
+
+test("owner connects Postiz, publishes to three accounts and retries only the refused account", async ({
+  page,
+}) => {
+  const fake = await fakePostiz();
+  const previous = process.env.PUBLISH_DISPATCH_INTERVAL_MS;
+  let worker: ChildProcess | undefined;
+  try {
+    const { project } = await approvedVideo("Postiz social video");
+    await copyFile(
+      fileURLToPath(
+        new URL(
+          "../public/site/recipes/club-tempo-lift/preview.mp4",
+          import.meta.url,
+        ),
+      ),
+      MASTER,
+    );
+    await signIn(page, E2E_ADMIN_EMAIL, "/settings/publishing");
+    await page.getByLabel("Postiz public API URL").fill(fake.url);
+    await page.getByLabel("Postiz API key").fill(fake.key);
+    await page
+      .getByRole("button", { name: "Test connection and save" })
+      .click();
+    await expect(
+      page.getByText("Connection verified and saved."),
+    ).toBeVisible();
+    await page.goto(`/projects/${project}/publish`);
+    for (const a of fake.accounts)
+      await page.getByRole("checkbox", { name: new RegExp(a.name) }).check();
+    await page.getByLabel("Caption", { exact: true }).fill("One video");
+    fake.control.reject = "threads-fixture";
+    process.env.PUBLISH_DISPATCH_INTERVAL_MS = "500";
+    worker = await startFakeWorker(await getAdminId(), "postiz-e2e");
+    await page
+      .getByRole("button", { name: "Publish to selected accounts" })
+      .click();
+    await expect.poll(() => fake.calls.length).toBe(3);
+    await page.reload();
+    await page.getByRole("button", { name: "Retry Threads" }).click();
+    await expect.poll(() => fake.calls.length).toBe(4);
+    const sql = oauthSql();
+    try {
+      await expect
+        .poll(
+          async () =>
+            (
+              await sql`select s.state from public.publish_schedules s join public.versions v on v.id=s.version_id where v.project_id=${project}`
+            )[0]?.state,
+        )
+        .toBe("published");
+    } finally {
+      await sql.end();
+    }
+    await page.reload();
+    await expect(page.getByText(/Threads · Published/)).toBeVisible();
+    expect(fake.calls.filter((id) => id === "threads-fixture")).toHaveLength(2);
+    expect(fake.posts).toHaveLength(3);
+  } finally {
+    if (worker) await stopWorker(worker);
+    await fake.close();
+    if (previous === undefined) delete process.env.PUBLISH_DISPATCH_INTERVAL_MS;
+    else process.env.PUBLISH_DISPATCH_INTERVAL_MS = previous;
   }
 });

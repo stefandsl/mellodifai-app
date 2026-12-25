@@ -12,6 +12,7 @@ import { mediaUrl } from "@/lib/media";
 import { sessionCtx } from "@/lib/ops/context";
 import { publishStatus } from "@/lib/ops/defs/publishing";
 import { runOp } from "@/lib/ops/run";
+import { inspectPostiz } from "@/lib/postiz-settings";
 import { publishingOff } from "@/lib/publishing-off";
 import { orderedVersions, selectedVersion } from "@/lib/versions";
 
@@ -157,6 +158,7 @@ export default async function PublishPage({
   return (
     <StudioPage title={pt(lang, "title")} eyebrow={songTitle} actions={back}>
       <PublishDashboard
+        accounts={(await inspectPostiz(profile.id)).accounts}
         versionId={current.id}
         songTitle={songTitle}
         canPublish={["approved", "publishing", "published"].includes(

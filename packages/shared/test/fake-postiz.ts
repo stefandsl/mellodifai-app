@@ -1,0 +1,81 @@
+import { randomUUID } from "node:crypto";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+
+export async function fakePostiz() {
+  const key = randomUUID();
+  const accounts = ["threads", "linkedin", "bluesky"].map((identifier) => ({
+    identifier,
+    id: `${identifier}-fixture`,
+    name: `${identifier} fixture`,
+    disabled: false,
+  }));
+  const calls: string[] = [];
+  const posts: { id: string; state: string }[] = [];
+  const control = { reject: "", stall: false, reflect: false };
+  const server = createServer(async (req, res) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) chunks.push(Buffer.from(chunk));
+    const reply = (status: number, data: unknown) => {
+      res.writeHead(status, { "Content-Type": "application/json" });
+      res.end(JSON.stringify(data));
+    };
+    if (req.headers.authorization !== key)
+      return reply(401, { detail: req.headers.authorization });
+    const path = req.url?.split("?")[0];
+    if (path === "/public/v1/integrations")
+      return reply(
+        200,
+        control.reflect ? [{ ...accounts[0], name: key }] : accounts,
+      );
+    if (
+      path === "/public/v1/upload" &&
+      req.headers["content-type"]?.startsWith("multipart/form-data") &&
+      Buffer.concat(chunks).includes('name="file"')
+    )
+      return reply(201, { id: "media", path: "/uploads/video.mp4" });
+    if (path === "/public/v1/posts" && req.method === "POST") {
+      const body = JSON.parse(Buffer.concat(chunks).toString());
+      const [post] = body.posts;
+      const id = post.integration.id;
+      if (
+        body.type !== "now" ||
+        body.posts.length !== 1 ||
+        post.value[0].image[0].id !== "media" ||
+        !accounts.some(
+          (a) => a.id === id && a.identifier === post.settings.__type,
+        )
+      )
+        return reply(400, { error: "invalid" });
+      calls.push(id);
+      if (control.reject === id) {
+        control.reject = "";
+        return reply(422, { detail: key });
+      }
+      const postId = randomUUID();
+      posts.push({ id: postId, state: "PUBLISHED" });
+      if (control.stall) return;
+      return reply(201, [{ postId, integration: id }]);
+    }
+    if (path === "/public/v1/posts" && req.url?.includes("startDate="))
+      return reply(200, { posts });
+    reply(404, {});
+  });
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  return {
+    key,
+    url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+    accounts,
+    calls,
+    posts,
+    control,
+    close: () =>
+      new Promise<void>((resolve) => {
+        server.close(() => resolve());
+        server.closeAllConnections();
+      }),
+  };
+}

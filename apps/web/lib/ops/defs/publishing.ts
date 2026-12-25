@@ -98,6 +98,7 @@ export const ScheduleView = z.object({
       state: z.string(),
       draft: PublishDraft,
       problems: z.array(Issue),
+      retry_allowed: z.boolean().optional(),
       external_url: z.string().nullable(),
       published_at: When.nullable(),
       error: z.string().nullable(),
@@ -360,3 +361,29 @@ export const publishRuleDelete: OpDef<{ ruleId: string }, { rule_id: string }> =
     mutating: true,
     revalidate: () => ["/settings/publishing"],
   };
+
+export const publishPostiz = write(
+  "publish_postiz",
+  z.object({
+    version_id: Id,
+    accounts: z
+      .array(
+        z.object({
+          platform: z.enum(PLATFORMS),
+          account_id: z.string().regex(/^[\w-]{1,160}$/),
+          board: z.string().max(160).optional(),
+        }),
+      )
+      .min(1)
+      .max(9),
+    draft: DraftEdit.optional(),
+  }),
+  (v) => [v.version_id, v.accounts, v.draft ?? {}],
+  "spend",
+);
+export const publishPostizRetry = write(
+  "publish_postiz_retry",
+  z.object({ schedule_id: Id, destination_id: Id }),
+  (v) => [v.schedule_id, v.destination_id],
+  "spend",
+);

@@ -446,6 +446,23 @@ export const apiCases = [
     },
   },
   {
+    name: "publish_postiz",
+    method: "POST",
+    path: "/publish/postiz",
+    body: {
+      version_id: versionId,
+      accounts: [{ platform: "x", account_id: "channel" }],
+    },
+    output: scheduleView,
+  },
+  {
+    name: "publish_postiz_retry",
+    method: "POST",
+    path: "/publish/{schedule_id}/retry",
+    body: { destination_id: jobId },
+    output: scheduleView,
+  },
+  {
     name: "publish_plan",
     method: "POST",
     path: "/publish/plans",

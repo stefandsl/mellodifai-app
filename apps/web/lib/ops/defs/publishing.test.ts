@@ -10,6 +10,8 @@ it("gives agents plan, preview, schedule, request, veto, cancel and status, neve
     ]),
   );
   expect(publishing).toEqual({
+    publish_postiz: "spend",
+    publish_postiz_retry: "spend",
     publish_plan: "create",
     publish_status: "read",
     publish_preview: "read",

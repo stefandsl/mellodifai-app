@@ -1713,3 +1713,59 @@ it("an old approved render without a QA result keeps its approval: its card stil
     }
   });
 });
+
+it("freezes Postiz accounts, deduplicates submits and retries only a refused destination", async () => {
+  await fixture(async (tx) => {
+    const owner = await actor(tx),
+      other = await actor(tx);
+    const { version, render } = await video(tx, owner.user_id);
+    const accounts = ["threads", "linkedin", "bluesky"].map((platform) => ({
+      platform,
+      account_id: platform,
+    }));
+    expect(
+      (await op(tx, "publish_postiz", other, version, accounts, {})).ok,
+    ).toBe(false);
+    const made = await op(tx, "publish_postiz", owner, version, accounts, {});
+    expect(made).toMatchObject({
+      ok: true,
+      data: { state: "scheduled", price_eur: 0 },
+    });
+    const id = made.data.schedule_id;
+    expect(
+      (await op(tx, "publish_postiz", owner, version, accounts, {})).ok,
+    ).toBe(false);
+    expect(await publishJobs(tx, render)).toBe(0);
+    await tx`update public.publish_schedules set slot_at=now() where id=${id}`;
+    await tx`update public.approval_requests set payload_hash=ops._publish_hash(schedule_id) where schedule_id=${id}`;
+    const claims = await claim(tx);
+    expect(claims).toHaveLength(3);
+    for (const c of claims) {
+      expect(await intent(tx, c)).toBe(true);
+      expect(await handoff(tx, c)).toBe(true);
+      await finish(
+        tx,
+        c,
+        c.platform === "threads"
+          ? "definitely_not_accepted"
+          : c.platform === "linkedin"
+            ? "failed"
+            : "unknown",
+      );
+    }
+    for (const c of claims.filter((c) => c.platform !== "threads"))
+      expect(
+        (await op(tx, "publish_postiz_retry", owner, id, c.destination_id)).ok,
+      ).toBe(false);
+    const refused = claims.find((c) => c.platform === "threads");
+    expect(
+      (await op(tx, "publish_postiz_retry", other, id, refused?.destination_id))
+        .ok,
+    ).toBe(false);
+    expect(
+      (await op(tx, "publish_postiz_retry", owner, id, refused?.destination_id))
+        .ok,
+    ).toBe(true);
+    expect((await claim(tx)).map((c) => c.platform)).toEqual(["threads"]);
+  });
+});

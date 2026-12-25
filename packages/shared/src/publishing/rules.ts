@@ -40,3 +40,34 @@ export const PLATFORM_LABELS: Record<Platform, string> = {
   pinterest: "Pinterest",
   bluesky: "Bluesky",
 };
+
+// Conservative video limits for the app's self-hosted Postiz route.
+function videoRules(
+  platform: Platform,
+  captionMax: number,
+  maxDurationSec: number,
+  maxMiB: number,
+  formats: PlatformRules["formats"] = ["vertical", "landscape", "square"],
+): PlatformRules {
+  return {
+    platform,
+    captionMax,
+    maxDurationSec,
+    maxBytes: maxMiB * 1024 ** 2,
+    formats,
+    firstComment: false,
+    customThumbnail: false,
+    checkedAt: "2026-12-25",
+  };
+}
+export const POSTIZ_RULES: Record<Platform, PlatformRules> = {
+  youtube: YOUTUBE_RULES,
+  tiktok: videoRules("tiktok", 2200, 600, 512),
+  instagram: videoRules("instagram", 2200, 900, 300),
+  facebook: videoRules("facebook", 63206, 14400, 1024),
+  linkedin: videoRules("linkedin", 3000, 600, 1024),
+  x: videoRules("x", 280, 140, 512),
+  threads: videoRules("threads", 500, 300, 1024),
+  pinterest: videoRules("pinterest", 500, 900, 1024),
+  bluesky: videoRules("bluesky", 300, 180, 100),
+};

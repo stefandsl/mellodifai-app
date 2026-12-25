@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { pt } from "@/components/studio/publishing/copy";
+import { PostizSettings } from "@/components/studio/publishing/postiz-controls";
 import { PublishSettings } from "@/components/studio/publishing/publish-settings";
 import { PublishingOffNotice } from "@/components/studio/publishing/publishing-off-notice";
 import { StudioPage } from "@/components/studio/studio-shell";
@@ -8,6 +9,7 @@ import { getLocale } from "@/lib/locale";
 import { sessionCtx } from "@/lib/ops/context";
 import { publishRulesList } from "@/lib/ops/defs/publishing";
 import { runOp } from "@/lib/ops/run";
+import { inspectPostiz } from "@/lib/postiz-settings";
 import { publishingOff } from "@/lib/publishing-off";
 
 // Settings > Pubblicazione: standing rules and waiting approval cards. The database refuses
@@ -30,7 +32,7 @@ export default async function PublishingSettingsPage() {
       {pt(lang, "backSettings")}
     </Link>
   );
-  if (publishingOff())
+  if (publishingOff() && !result?.ok)
     return (
       <StudioPage title={pt(lang, "settings")} actions={back}>
         <PublishingOffNotice lang={lang} />
@@ -44,10 +46,15 @@ export default async function PublishingSettingsPage() {
     );
   return (
     <StudioPage title={pt(lang, "settings")} actions={back}>
-      <PublishSettings
-        rules={result.data.rules}
-        approvals={result.data.approvals}
-      />
+      <PostizSettings {...(await inspectPostiz(profile.id))} />
+      {publishingOff() ? (
+        <PublishingOffNotice lang={lang} />
+      ) : (
+        <PublishSettings
+          rules={result.data.rules}
+          approvals={result.data.approvals}
+        />
+      )}
     </StudioPage>
   );
 }

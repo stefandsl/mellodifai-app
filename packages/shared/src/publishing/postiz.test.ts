@@ -1,0 +1,96 @@
+import { randomUUID } from "node:crypto";
+import { fileURLToPath } from "node:url";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { fakePostiz } from "../../test/fake-postiz.js";
+import { PostizProvider } from "./postiz.js";
+import type { PostDraft } from "./provider.js";
+
+let fake: Awaited<ReturnType<typeof fakePostiz>>;
+let provider: PostizProvider;
+beforeEach(async () => {
+  fake = await fakePostiz();
+  provider = new PostizProvider(fake);
+});
+afterEach(() => fake.close());
+const draft: PostDraft = {
+  platform: "threads",
+  accountId: "threads-fixture",
+  renderId: fileURLToPath(
+    new URL(
+      "../../../../apps/web/public/site/recipes/club-tempo-lift/preview.mp4",
+      import.meta.url,
+    ),
+  ),
+  format: "landscape",
+  caption: "A test",
+  hashtags: [],
+  aiGenerated: true,
+  madeForKids: false,
+  platformExtras: {},
+};
+it("uploads the render, submits now and checks the accepted post by id", async () => {
+  expect(await provider.platforms()).toEqual([
+    "threads",
+    "linkedin",
+    "bluesky",
+  ]);
+  const media = await provider.stageMedia(draft);
+  const { externalId } = await provider.postNow(draft, media, "one");
+  expect(await provider.status("one", externalId)).toBe("published");
+  const row = fake.posts[0];
+  if (!row) throw Error("missing post");
+  row.state = "QUEUE";
+  expect(await provider.status("one", externalId)).toBe("pending");
+  row.state = "ERROR";
+  expect(await provider.status("one", externalId)).toBe("failed");
+});
+it("keeps reflected credentials out of results and errors", async () => {
+  fake.control.reflect = true;
+  await expect(provider.accounts()).rejects.toMatchObject({
+    message: "postiz_response",
+  });
+  await expect(
+    new PostizProvider({ ...fake, key: randomUUID() }).accounts(),
+  ).rejects.toMatchObject({ message: "postiz_auth" });
+});
+it("marks an explicit refusal as safe and never treats a lost response as a rejection", async () => {
+  const media = await provider.stageMedia(draft);
+  fake.control.reject = draft.accountId;
+  await expect(provider.postNow(draft, media, "one")).rejects.toMatchObject({
+    message: "postiz_rejected",
+    rejected: true,
+  });
+  fake.control.stall = true;
+  await expect(
+    new PostizProvider(fake, 200).postNow(draft, media, "two"),
+  ).rejects.toMatchObject({ message: "postiz_unavailable", rejected: false });
+  expect(await provider.status("two")).toBe("unknown");
+});
+it("blocks an oversized caption before upload", async () => {
+  expect(
+    await provider.validate({ ...draft, caption: "a".repeat(501) }),
+  ).toEqual(["postiz_rules"]);
+  expect(fake.calls).toEqual([]);
+});
+
+it("never writes the key to server logs when a provider rejects a request", async () => {
+  const spies = [
+    vi.spyOn(console, "log"),
+    vi.spyOn(console, "info"),
+    vi.spyOn(console, "warn"),
+    vi.spyOn(console, "error"),
+    vi.spyOn(console, "debug"),
+  ];
+  for (const spy of spies) spy.mockImplementation(() => {});
+  try {
+    fake.control.reject = draft.accountId;
+    await expect(
+      provider.postNow(draft, await provider.stageMedia(draft), "one"),
+    ).rejects.toMatchObject({ message: "postiz_rejected" });
+    expect(
+      spies.some((spy) => JSON.stringify(spy.mock.calls).includes(fake.key)),
+    ).toBe(false);
+  } finally {
+    for (const spy of spies) spy.mockRestore();
+  }
+});
