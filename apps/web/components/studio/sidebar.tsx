@@ -3,6 +3,7 @@
 import { cn } from "cn";
 import {
   CircleDollarSign,
+  Clapperboard,
   Film,
   Languages,
   Library,
@@ -55,6 +56,7 @@ export function Logo({ compact }: { compact?: boolean }) {
 }
 
 const NAV = [
+  { href: "/studio", key: "nav.studio", icon: Clapperboard },
   { href: "/create", key: "nav.create", icon: Music2 },
   { href: "/library", key: "nav.library", icon: Library },
   { href: "/playlists", key: "nav.playlists", icon: ListMusic },
@@ -384,7 +386,7 @@ export function MobileTopBar() {
   const pathname = usePathname();
   const tab = useSearchParams().get("tab");
   return (
-    <header className="flex h-14 shrink-0 items-center justify-between border-b border-[var(--hairline)] px-4 min-[900px]:hidden">
+    <header className="flex h-14 shrink-0 items-center justify-between border-b border-[var(--hairline)] px-2 sm:px-4 min-[900px]:hidden">
       <Link href="/create" aria-label="mellodifai">
         <span className="sm:hidden">
           <Logo compact />
@@ -395,7 +397,7 @@ export function MobileTopBar() {
       </Link>
       <nav
         aria-label={st(lang, "nav.main")}
-        className="flex items-center gap-1"
+        className="flex min-w-0 items-center overflow-x-auto sm:gap-1"
       >
         {NAV.map((item) => {
           const Icon = item.icon;
@@ -407,7 +409,7 @@ export function MobileTopBar() {
               aria-label={st(lang, item.key)}
               aria-current={active ? "page" : undefined}
               className={cn(
-                "inline-flex size-9 items-center justify-center rounded-full",
+                "inline-flex h-10 w-9 min-w-8 items-center justify-center rounded-full",
                 active
                   ? "bg-[var(--surface-glass-hover)] text-[var(--fg)]"
                   : "text-[var(--fg-muted)]",

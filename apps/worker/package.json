@@ -13,6 +13,7 @@
     "@mellodifai/remake": "workspace:^",
     "@mellodifai/shared": "workspace:^",
     "@supabase/supabase-js": "^2.118.0",
+    "playwright-core": "1.64.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {

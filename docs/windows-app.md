@@ -7,6 +7,10 @@ is not touched by anything here.
 
 ## For the owner
 
+**Regia (Studio).** Open the clapperboard in the sidebar to review versions, lyrics, takes,
+shots and release plans. The [studio guide](unified-studio.md) explains the optional local
+catalog and renderer.
+
 **Install.** Double-click `MellodifAI-Setup-<version>.exe` as your normal user (no administrator,
 no Docker, no WSL). Choose an empty folder. The default uses the non-system fixed drive with the
 most free space, or `%LOCALAPPDATA%\MellodifAI` on a single-drive PC. Setup checks the selected

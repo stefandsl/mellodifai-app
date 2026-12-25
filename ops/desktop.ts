@@ -562,12 +562,18 @@ export async function openBrowser(
         const admin = createClient(API_URL, secrets.service, {
           auth: { persistSession: false, autoRefreshToken: false },
         }).auth.admin;
+        const destination = async () => {
+          const link = new URL(await signInLink(admin, email, SITE_URL));
+          if (existsSync(join(P.root, "studio", "catalog.json")))
+            link.searchParams.set("next", "/api/studio/open");
+          return link.href;
+        };
         try {
-          return await signInLink(admin, email, SITE_URL);
+          return await destination();
         } catch {
           // If the owner account was not seeded yet (e.g. direct `open`), ensure it once and retry.
           await ensureOwner();
-          return await signInLink(admin, email, SITE_URL);
+          return await destination();
         }
       }),
     startBeacon: deps.startBeacon ?? ((timeoutMs) => signInBeacon(timeoutMs)),

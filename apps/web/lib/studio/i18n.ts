@@ -2,6 +2,7 @@
 // which the worker and the v1 screens also use.
 const it = {
   "nav.main": "Navigazione principale",
+  "nav.studio": "Regia",
   "nav.create": "Crea",
   "nav.library": "Libreria",
   "nav.videos": "Video",
@@ -1167,6 +1168,7 @@ export type StudioKey = keyof typeof it;
 
 const en: Record<StudioKey, string> = {
   "nav.main": "Main navigation",
+  "nav.studio": "Studio",
   "nav.create": "Create",
   "nav.library": "Library",
   "nav.videos": "Videos",
