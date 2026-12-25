@@ -44,13 +44,17 @@ export default async function PublishingSettingsPage() {
         <p className="text-muted-foreground">{pt(lang, "notAdmin")}</p>
       </StudioPage>
     );
+  const postiz = await inspectPostiz(profile.id);
   return (
     <StudioPage title={pt(lang, "settings")} actions={back}>
-      <PostizSettings {...(await inspectPostiz(profile.id))} />
+      <PostizSettings {...postiz} />
       {publishingOff() ? (
         <PublishingOffNotice lang={lang} />
       ) : (
         <PublishSettings
+          connectedPlatforms={postiz.accounts
+            .filter((a) => a.healthy)
+            .map((a) => a.platform)}
           rules={result.data.rules}
           approvals={result.data.approvals}
         />

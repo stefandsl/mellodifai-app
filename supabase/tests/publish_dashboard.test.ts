@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { fileURLToPath } from "node:url";
 import type { Sql, TransactionSql } from "postgres";
 import { afterAll, expect, it } from "vitest";
 import {
@@ -9,6 +10,8 @@ import {
   FakeYouTubeClient,
   YouTubeProvider,
 } from "../../apps/worker/src/publishing/youtube";
+import { PostizProvider } from "../../packages/shared/src/publishing/postiz";
+import { fakePostiz } from "../../packages/shared/test/fake-postiz";
 import { ownerSql } from "./helpers/pg";
 import { actor, call, fixture, hash } from "./helpers/token-fixture";
 
@@ -1768,4 +1771,71 @@ it("freezes Postiz accounts, deduplicates submits and retries only a refused des
     ).toBe(true);
     expect((await claim(tx)).map((c) => c.platform)).toEqual(["threads"]);
   });
+});
+
+it("a duplicate submit and repeated worker ticks create only one HTTP post per accepted account", async () => {
+  const api = await fakePostiz();
+  try {
+    await fixture(async (tx) => {
+      const owner = await actor(tx);
+      const { version, render } = await video(tx, owner.user_id);
+      const path = fileURLToPath(
+        new URL(
+          "../../apps/web/public/site/recipes/club-tempo-lift/preview.mp4",
+          import.meta.url,
+        ),
+      );
+      await tx`update public.renders set path=${path} where id=${render}`;
+      const accounts = api.accounts.map((a) => ({
+        platform: a.identifier,
+        account_id: a.id,
+      }));
+      const ctx = {
+        ...owner,
+        idempotency_key: randomUUID(),
+        request_hash: hash(version),
+      };
+      const send = () =>
+        op(tx, "publish_postiz", ctx, version, accounts, {
+          description: "One video",
+        });
+      const first = await send();
+      expect(first.ok).toBe(true);
+      const id = first.data.schedule_id;
+      expect((await send()).data.schedule_id).toBe(id);
+      await tx`update public.publish_schedules set slot_at=now() where id=${id}`;
+      await tx`update public.approval_requests set payload_hash=ops._publish_hash(schedule_id) where schedule_id=${id}`;
+      const provider = new PostizProvider(api);
+      const tick = () =>
+        dispatchTick({
+          db: txDispatchDb(tx),
+          workerId: `wpub-${owner.user_id}`,
+          providers: new Map(
+            accounts.map((a) => ["postiz:" + a.platform, provider]),
+          ),
+        });
+      api.control.reject = "threads-fixture";
+      await tick();
+      await tick();
+      expect(api.calls).toHaveLength(3);
+      const refused = (
+        await tx`select id from public.publish_destinations where schedule_id=${id} and retry_allowed`
+      )[0];
+      expect(refused).toBeDefined();
+      expect(
+        (await op(tx, "publish_postiz_retry", owner, id, refused.id)).ok,
+      ).toBe(true);
+      await tick();
+      await tx`update public.publish_destinations set claim_expires_at=now() where schedule_id=${id} and state='handoff_started'`;
+      await tick();
+      expect(await state(tx, id)).toBe("published");
+      expect(
+        api.calls.filter((account) => account === "threads-fixture"),
+      ).toHaveLength(2);
+      expect(api.posts).toHaveLength(3);
+      expect(api.calls).toHaveLength(4);
+    });
+  } finally {
+    await api.close();
+  }
 });

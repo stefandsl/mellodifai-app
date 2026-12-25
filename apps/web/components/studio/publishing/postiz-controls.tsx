@@ -35,13 +35,14 @@ export function PostizSettings({
   accounts: SocialAccount[];
   error: string;
 }) {
-  const [rows, setRows] = useState(accounts),
-    [notice, setNotice] = useState(messages[error] ?? ""),
-    [busy, setBusy] = useState(false);
+  const [rows, setRows] = useState(accounts);
+  const [notice, setNotice] = useState(messages[error] ?? "");
+  const [busy, setBusy] = useState(false);
   return (
-    <section>
-      <h2>Postiz</h2>
+    <section className="grid gap-3">
+      <h2 className="text-lg font-medium">Postiz</h2>
       <form
+        className="grid max-w-xl gap-3"
         onSubmit={async (e) => {
           e.preventDefault();
           const form = e.currentTarget,
@@ -60,7 +61,8 @@ export function PostizSettings({
             if (response.ok) {
               setRows(result.accounts);
               setNotice("Connection verified and saved.");
-              form.reset();
+              const password = form.elements.namedItem("key");
+              if (password instanceof HTMLInputElement) password.value = "";
             } else setNotice(messages[result.error] ?? "Connection failed.");
           } catch {
             setNotice(messages.postiz_unavailable ?? "Connection failed.");
@@ -69,20 +71,29 @@ export function PostizSettings({
           }
         }}
       >
-        <label>
+        <label className="grid gap-1 text-sm">
           Postiz public API URL
-          <input name="url" type="url" defaultValue={url} required />
+          <input
+            className="rounded-md border bg-background px-3 py-2"
+            name="url"
+            type="url"
+            defaultValue={url}
+            required
+          />
         </label>
-        <label>
+        <label className="grid gap-1 text-sm">
           Postiz API key
           <input
+            className="rounded-md border bg-background px-3 py-2"
             name="key"
             type="password"
             autoComplete="new-password"
             required
           />
         </label>
-        <Button disabled={busy}>Test connection and save</Button>
+        <Button type="submit" disabled={busy}>
+          Test connection and save
+        </Button>
       </form>
       <p role="status">{notice}</p>
       <ul>
@@ -109,14 +120,26 @@ export function PostizPublish({
   current: ScheduleView | null;
   canPublish: boolean;
 }) {
-  const [selected, setSelected] = useState<string[]>([]),
-    [board, setBoard] = useState(""),
-    [busy, setBusy] = useState(false),
-    [error, setError] = useState("");
+  const [selected, setSelected] = useState<string[]>([]);
+  const [board, setBoard] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
   const router = useRouter();
   const [caption, setCaption] = useState(draft.description);
   const destinations =
     current?.destinations.filter((d) => d.provider === "postiz") ?? [];
+  const availableAccounts = accounts.filter(
+    (a) =>
+      !destinations.some(
+        (d) =>
+          d.account_id === a.accountId &&
+          !["cancelled", "vetoed", "draft"].includes(d.state),
+      ),
+  );
+  const chosen = availableAccounts.filter(
+    (a) => a.healthy && selected.includes(a.accountId),
+  );
+  const needsBoard = chosen.some((a) => a.platform === "pinterest");
   async function submit(action: () => ReturnType<typeof publishSocial>) {
     setBusy(true);
     try {
@@ -134,13 +157,13 @@ export function PostizPublish({
   }
   if (!accounts.length && !destinations.length) return null;
   return (
-    <section>
-      <h2>Postiz</h2>
-      {canPublish && !destinations.length && (
-        <fieldset disabled={busy}>
+    <section className="grid gap-3">
+      <h2 className="text-lg font-medium">Postiz</h2>
+      {canPublish && availableAccounts.length > 0 && (
+        <fieldset className="grid gap-3" disabled={busy}>
           <legend>Select accounts</legend>
-          {accounts.map((a) => (
-            <label key={a.accountId}>
+          {availableAccounts.map((a) => (
+            <label className="flex items-center gap-2" key={a.accountId}>
               <input
                 type="checkbox"
                 checked={selected.includes(a.accountId)}
@@ -156,35 +179,32 @@ export function PostizPublish({
               {a.label} ({PLATFORM_LABELS[a.platform]})
             </label>
           ))}
-          <label>
+          <label className="grid gap-1 text-sm">
             Caption
             <textarea
+              className="rounded-md border bg-background px-3 py-2"
               value={caption}
               onChange={(e) => setCaption(e.target.value)}
             />
           </label>
-          {accounts.some(
-            (a) => a.platform === "pinterest" && selected.includes(a.accountId),
-          ) && (
-            <label>
+          {needsBoard && (
+            <label className="grid gap-1 text-sm">
               Pinterest board ID
               <input value={board} onChange={(e) => setBoard(e.target.value)} />
             </label>
           )}
           <Button
-            disabled={!selected.length}
+            disabled={!chosen.length || (needsBoard && !board.trim())}
             onClick={() =>
               submit(() =>
                 publishSocial({
                   version_id: versionId,
                   draft: { ...draft, description: caption },
-                  accounts: accounts
-                    .filter((a) => selected.includes(a.accountId))
-                    .map((a) => ({
-                      platform: a.platform,
-                      account_id: a.accountId,
-                      ...(a.platform === "pinterest" ? { board } : {}),
-                    })),
+                  accounts: chosen.map((a) => ({
+                    platform: a.platform,
+                    account_id: a.accountId,
+                    ...(a.platform === "pinterest" ? { board } : {}),
+                  })),
                 }),
               )
             }

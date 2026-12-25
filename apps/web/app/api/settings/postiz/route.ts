@@ -5,7 +5,10 @@ import { runOp } from "@/lib/ops/run";
 import { connectPostiz } from "@/lib/postiz-settings";
 
 export async function POST(request: Request) {
-  if (request.headers.get("origin") !== new URL(request.url).origin)
+  const target = new URL(request.url);
+  // Next can construct request.url with the internal listener hostname.
+  const host = request.headers.get("host") ?? target.host;
+  if (request.headers.get("origin") !== target.protocol + "//" + host)
     return Response.json({ error: "owner_required" }, { status: 403 });
   const ctx = await sessionCtx().catch(() => null);
   if (

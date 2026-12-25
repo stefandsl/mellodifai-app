@@ -232,6 +232,7 @@ export class PostizProvider implements PublishingProvider {
         title: draft.title,
         type: "public",
         selfDeclaredMadeForKids: false,
+        containsSyntheticMedia: true,
         tags: draft.hashtags.map((value) => ({ value, label: value })),
       });
     if (draft.platform === "x") settings.who_can_reply_post = "everyone";

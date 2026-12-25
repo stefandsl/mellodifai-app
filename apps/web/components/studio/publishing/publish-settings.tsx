@@ -32,9 +32,11 @@ type Rule = {
 
 // Settings > Pubblicazione: the owner's standing rules and every approval card still waiting.
 export function PublishSettings({
+  connectedPlatforms = [],
   rules,
   approvals,
 }: {
+  connectedPlatforms?: Platform[];
   rules: Rule[];
   approvals: ScheduleView[];
 }) {
@@ -209,11 +211,13 @@ export function PublishSettings({
                   setPlatform(event.target.value as Platform)
                 }
               >
-                {ACTIVE_PLATFORMS.map((item) => (
-                  <option key={item} value={item}>
-                    {PLATFORM_LABELS[item]}
-                  </option>
-                ))}
+                {[...new Set([...ACTIVE_PLATFORMS, ...connectedPlatforms])].map(
+                  (item) => (
+                    <option key={item} value={item}>
+                      {PLATFORM_LABELS[item]}
+                    </option>
+                  ),
+                )}
               </select>
             </div>
             <div className="grid gap-2">

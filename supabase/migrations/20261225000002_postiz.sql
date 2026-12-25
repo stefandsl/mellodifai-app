@@ -503,7 +503,13 @@ begin
   if not found then raise exception 'owned destination required'; end if;
   perform 1 from public.publish_destinations where schedule_id=s.id order by id for update;
   select * into d from public.publish_destinations where id=p_destination;
-  if not (d.state='handoff_started' or (d.provider='postiz' and d.state in ('claimed','intent_recorded') and p_outcome='preflight_refused')) or d.claim_token is distinct from p_token then raise exception 'current claim required'; end if;
+  if d.claim_token is distinct from p_token or not (
+    (d.state='handoff_started' and p_outcome<>'preflight_refused')
+    or (d.provider='postiz' and d.state in ('claimed','intent_recorded') and p_outcome='preflight_refused')
+  ) then raise exception 'current claim required'; end if;
+  if d.provider='postiz' and d.external_id is not null and p_outcome='definitely_not_accepted' then
+    raise exception 'post was already accepted';
+  end if;
   if d.provider='postiz' and p_outcome='pending' then
     update public.publish_destinations set external_id=coalesce(external_id,p_external_url),claim_expires_at=now()+interval '5 seconds' where id=d.id;
     return;
