@@ -20,6 +20,7 @@ import { Label } from "@/components/ui/label";
 import { useAction } from "@/components/use-action";
 import type { ScheduleView } from "@/lib/ops/defs/publishing";
 import { pt } from "./copy";
+import { usePostiz } from "./postiz-controls";
 import { romeTime } from "./publish-dashboard";
 
 type Rule = {
@@ -32,15 +33,16 @@ type Rule = {
 
 // Settings > Pubblicazione: the owner's standing rules and every approval card still waiting.
 export function PublishSettings({
-  connectedPlatforms = [],
   rules,
   approvals,
 }: {
-  connectedPlatforms?: Platform[];
   rules: Rule[];
   approvals: ScheduleView[];
 }) {
   const lang = useLocale();
+  const connectedPlatforms = usePostiz()
+    .accounts.filter((a) => a.healthy)
+    .map((a) => a.platform);
   const router = useRouter();
   const { pending, run } = useAction();
   const [platform, setPlatform] = useState<Platform>("youtube");

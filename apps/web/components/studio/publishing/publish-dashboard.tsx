@@ -33,7 +33,7 @@ import { useAction } from "@/components/use-action";
 import type { ActionResult } from "@/lib/action-result";
 import type { LegacySchedule, ScheduleView } from "@/lib/ops/defs/publishing";
 import { pt } from "./copy";
-import { PostizPublish, type SocialAccount } from "./postiz-controls";
+import { PostizPublish, usePostiz } from "./postiz-controls";
 
 const OPEN = ["draft", "awaiting_approval", "scheduled", "publishing", "held"];
 const EDITABLE = ["draft", "awaiting_approval", "rejected", "expired"];
@@ -142,7 +142,7 @@ const toDraft = (
 ): DraftFields => view?.destinations[0]?.draft ?? fallback;
 
 export function PublishDashboard({
-  accounts = [],
+  lang: pageLang,
   versionId,
   songTitle,
   canPublish,
@@ -153,7 +153,7 @@ export function PublishDashboard({
   past,
   legacy = [],
 }: {
-  accounts?: SocialAccount[];
+  lang?: "it" | "en";
   versionId: string;
   songTitle: string;
   canPublish: boolean;
@@ -164,7 +164,9 @@ export function PublishDashboard({
   past: ScheduleView[];
   legacy?: LegacySchedule[];
 }) {
-  const lang = useLocale();
+  const locale = useLocale();
+  const lang = pageLang ?? locale;
+  const { accounts } = usePostiz();
   const router = useRouter();
   const { pending, run } = useAction();
   const saved = toDraft(current, defaults);
@@ -266,6 +268,7 @@ export function PublishDashboard({
   return (
     <div className="grid gap-6">
       <PostizPublish
+        lang={lang}
         accounts={accounts}
         versionId={versionId}
         draft={defaults}
@@ -411,7 +414,15 @@ export function PublishDashboard({
             <CardContent className="grid gap-3">
               {current.held_reason ? (
                 <p className="text-sm">
-                  {pt(lang, `held.${current.held_reason}`)}
+                  {pt(
+                    lang,
+                    current.held_reason === "status_unknown" &&
+                      current.destinations.some(
+                        (d) => d.provider === "postiz" && d.state === "unknown",
+                      )
+                      ? "postiz.held"
+                      : `held.${current.held_reason}`,
+                  )}
                 </p>
               ) : null}
               {current.slot_at && OPEN.includes(current.state) ? (
@@ -440,7 +451,8 @@ export function PublishDashboard({
                   })}
                 </p>
               ) : null}
-              {destination?.external_url ? (
+              {destination?.provider === "native" &&
+              destination.external_url ? (
                 <a
                   className="text-sm text-[var(--brand)] underline-offset-4 hover:underline"
                   href={destination.external_url}
@@ -450,7 +462,7 @@ export function PublishDashboard({
                   {pt(lang, "link")}
                 </a>
               ) : null}
-              {destination?.error ? (
+              {destination?.provider === "native" && destination.error ? (
                 <p
                   className="text-sm text-destructive"
                   data-testid="destination-error"
@@ -474,7 +486,8 @@ export function PublishDashboard({
                     {pt(lang, "vetoConfirm")}
                   </ConfirmDialog>
                 ) : null}
-                {current.state === "held" ? (
+                {current.state === "held" &&
+                current.held_reason !== "status_unknown" ? (
                   <Button
                     variant="outline"
                     disabled={pending}

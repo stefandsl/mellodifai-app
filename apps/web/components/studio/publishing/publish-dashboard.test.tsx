@@ -14,6 +14,7 @@ vi.mock("@/app/actions/publishing", () => actions);
 import { LocaleProvider } from "@/components/locale-provider";
 import type { ScheduleView } from "@/lib/ops/defs/publishing";
 import { scheduleView } from "@/test/api-cases";
+import { PostizConnection, PostizSettings } from "./postiz-controls";
 import { PublishDashboard } from "./publish-dashboard";
 
 const defaults = {
@@ -150,4 +151,41 @@ it("offers the owner a veto on an old-flow YouTube schedule", async () => {
       publication_id: id,
     }),
   );
+});
+
+it("renders native publishing and Italian settings while checking Postiz, then shows the localized account controls", async () => {
+  const account = {
+    platform: "threads" as const,
+    accountId: "account",
+    label: "Canale",
+    healthy: true,
+  };
+  const pending = Promise.withResolvers<{
+    url: string;
+    accounts: (typeof account)[];
+    error: string;
+  }>();
+  render(
+    <PostizConnection inspection={pending.promise}>
+      <PostizSettings lang="it" />
+      {dashboard(view({ state: "cancelled" }))}
+    </PostizConnection>,
+  );
+  expect(
+    screen.getByText("Verifica la connessione e salva"),
+  ).toBeInTheDocument();
+  expect(
+    screen.getAllByText("Verifica della connessione a Postiz in corso…"),
+  ).toHaveLength(2);
+  expect(screen.getByText("Nuovo piano")).toBeInTheDocument();
+  pending.resolve({ url: "", accounts: [account], error: "postiz_auth" });
+  expect(
+    await screen.findByText(
+      "Postiz ha rifiutato la chiave API. Verifica i permessi.",
+    ),
+  ).toBeInTheDocument();
+  expect(screen.getByLabelText("Didascalia")).toBeInTheDocument();
+  expect(
+    screen.getByText("Pubblica sugli account selezionati"),
+  ).toBeInTheDocument();
 });

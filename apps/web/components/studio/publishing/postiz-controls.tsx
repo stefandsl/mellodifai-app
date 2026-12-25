@@ -1,46 +1,62 @@
 "use client";
 import { PLATFORM_LABELS, type Platform } from "@mellodifai/shared";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useState,
+} from "react";
 import { publishSocial, retrySocial } from "@/app/actions/publishing";
 import { Button } from "@/components/ui/button";
 import type { ScheduleView } from "@/lib/ops/defs/publishing";
+import { pt, publishingCopy } from "./copy";
 export type SocialAccount = {
   platform: Platform;
   accountId: string;
   label: string;
   healthy: boolean;
 };
-const messages: Record<string, string> = {
-  postiz_missing: "Configure the Postiz public API URL and key.",
-  postiz_auth: "Postiz refused the API key. Check its permissions.",
-  postiz_url: "Use an HTTPS public API URL, or HTTP on localhost.",
-  postiz_rejected:
-    "Postiz refused this submission. Check the account and post settings.",
-  postiz_media: "The worker could not read the approved video.",
-  postiz_account: "Reconnect this account in Postiz.",
-  postiz_rules: "The video or caption exceeds this platform’s limits.",
-  postiz_unavailable: "Postiz could not be reached. Check the URL and service.",
-  postiz_response: "Postiz returned an unexpected response.",
-  owner_required: "A local owner session is required.",
-  lost_handoff_failed: "Postiz reported that publication failed.",
-  lost_handoff_unknown: "Postiz has not confirmed the outcome.",
-};
-export function PostizSettings({
-  url,
-  accounts,
-  error,
+type Lang = "it" | "en";
+type Summary = { url: string; accounts: SocialAccount[]; error: string };
+const checking: Summary = { url: "", accounts: [], error: "checking" };
+const Connection = createContext<Summary>(checking);
+export const usePostiz = () => useContext(Connection);
+export function PostizConnection({
+  inspection,
+  children,
 }: {
-  url: string;
-  accounts: SocialAccount[];
-  error: string;
+  inspection: Promise<Summary>;
+  children: ReactNode;
 }) {
-  const [rows, setRows] = useState(accounts);
-  const [notice, setNotice] = useState(messages[error] ?? "");
+  const [summary, setSummary] = useState(checking);
+  useEffect(() => {
+    let active = true;
+    inspection.then((result) => {
+      if (active) setSummary(result);
+    });
+    return () => {
+      active = false;
+    };
+  }, [inspection]);
+  return <Connection.Provider value={summary}>{children}</Connection.Provider>;
+}
+function message(lang: Lang, code: string, fallback: string) {
+  const key = "postiz." + code;
+  return pt(
+    lang,
+    Object.hasOwn(publishingCopy[lang], key) ? key : "postiz." + fallback,
+  );
+}
+export function PostizSettings({ lang }: { lang: Lang }) {
+  const { url, accounts, error } = usePostiz();
+  const router = useRouter();
+  const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   return (
     <section className="grid gap-3">
-      <h2 className="text-lg font-medium">Postiz</h2>
+      <h2 className="text-lg font-medium">{pt(lang, "postiz.brand")}</h2>
       <form
         className="grid max-w-xl gap-3"
         onSubmit={async (e) => {
@@ -59,20 +75,20 @@ export function PostizSettings({
             });
             const result = await response.json();
             if (response.ok) {
-              setRows(result.accounts);
-              setNotice("Connection verified and saved.");
+              router.refresh();
+              setNotice(pt(lang, "postiz.saved"));
               const password = form.elements.namedItem("key");
               if (password instanceof HTMLInputElement) password.value = "";
-            } else setNotice(messages[result.error] ?? "Connection failed.");
+            } else setNotice(message(lang, result.error, "failure"));
           } catch {
-            setNotice(messages.postiz_unavailable ?? "Connection failed.");
+            setNotice(pt(lang, "postiz.postiz_unavailable"));
           } finally {
             setBusy(false);
           }
         }}
       >
         <label className="grid gap-1 text-sm">
-          Postiz public API URL
+          {pt(lang, "postiz.url")}
           <input
             className="rounded-md border bg-background px-3 py-2"
             name="url"
@@ -82,7 +98,7 @@ export function PostizSettings({
           />
         </label>
         <label className="grid gap-1 text-sm">
-          Postiz API key
+          {pt(lang, "postiz.key")}
           <input
             className="rounded-md border bg-background px-3 py-2"
             name="key"
@@ -92,15 +108,17 @@ export function PostizSettings({
           />
         </label>
         <Button type="submit" disabled={busy}>
-          Test connection and save
+          {pt(lang, "postiz.save")}
         </Button>
       </form>
-      <p role="status">{notice}</p>
+      <p role="status">
+        {notice || (error && message(lang, error, "failure"))}
+      </p>
       <ul>
-        {rows.map((a) => (
+        {accounts.map((a) => (
           <li key={a.accountId}>
             {a.label} ({PLATFORM_LABELS[a.platform]}) · {a.accountId}{" "}
-            {a.healthy ? "" : " - disconnected"}
+            {a.healthy ? "" : " · " + pt(lang, "postiz.disconnected")}
           </li>
         ))}
       </ul>
@@ -108,12 +126,14 @@ export function PostizSettings({
   );
 }
 export function PostizPublish({
+  lang,
   accounts,
   versionId,
   draft,
   current,
   canPublish,
 }: {
+  lang: Lang;
   accounts: SocialAccount[];
   versionId: string;
   draft: ScheduleView["destinations"][number]["draft"];
@@ -150,18 +170,22 @@ export function PostizPublish({
         router.refresh();
       }
     } catch {
-      setError("Could not confirm the request. Refresh to check its status.");
+      setError(pt(lang, "postiz.confirm"));
     } finally {
       setBusy(false);
     }
   }
-  if (!accounts.length && !destinations.length) return null;
+  const { error: inspectionError } = usePostiz();
+  if (!accounts.length && !destinations.length)
+    return inspectionError === "checking" ? (
+      <p role="status">{pt(lang, "postiz.checking")}</p>
+    ) : null;
   return (
     <section className="grid gap-3">
-      <h2 className="text-lg font-medium">Postiz</h2>
+      <h2 className="text-lg font-medium">{pt(lang, "postiz.brand")}</h2>
       {canPublish && availableAccounts.length > 0 && (
         <fieldset className="grid gap-3" disabled={busy}>
-          <legend>Select accounts</legend>
+          <legend>{pt(lang, "postiz.select")}</legend>
           {availableAccounts.map((a) => (
             <label className="flex items-center gap-2" key={a.accountId}>
               <input
@@ -180,7 +204,7 @@ export function PostizPublish({
             </label>
           ))}
           <label className="text-sm" htmlFor="postiz-caption">
-            Caption
+            {pt(lang, "postiz.caption")}
           </label>
           <textarea
             id="postiz-caption"
@@ -190,7 +214,7 @@ export function PostizPublish({
           />
           {needsBoard && (
             <label className="grid gap-1 text-sm">
-              Pinterest board ID
+              {pt(lang, "postiz.board")}
               <input value={board} onChange={(e) => setBoard(e.target.value)} />
             </label>
           )}
@@ -210,7 +234,7 @@ export function PostizPublish({
               )
             }
           >
-            Publish to selected accounts
+            {pt(lang, "postiz.publish")}
           </Button>
         </fieldset>
       )}
@@ -219,13 +243,16 @@ export function PostizPublish({
           <li key={d.destination_id}>
             {PLATFORM_LABELS[d.platform]} ·{" "}
             {d.state === "published"
-              ? "Published"
+              ? pt(lang, "state.published")
               : d.state === "failed"
-                ? "Failed"
+                ? pt(lang, "state.failed")
                 : d.state === "unknown"
-                  ? "Unconfirmed"
-                  : "Pending"}{" "}
-            {d.error && (messages[d.error] ?? "Check this post in Postiz.")}{" "}
+                  ? pt(lang, "postiz.unknown")
+                  : pt(lang, "postiz.pending")}{" "}
+            {d.error && message(lang, d.error, "check")}{" "}
+            {d.state === "published" && d.external_url && (
+              <a href={d.external_url}>{d.external_url}</a>
+            )}
             {d.retry_allowed && (
               <Button
                 disabled={busy}
@@ -238,14 +265,18 @@ export function PostizPublish({
                   )
                 }
               >
-                Retry {PLATFORM_LABELS[d.platform]}
+                {pt(lang, "postiz.retry", {
+                  platform: PLATFORM_LABELS[d.platform],
+                })}
               </Button>
             )}
           </li>
         ))}
       </ul>
       {destinations.length > 0 && (
-        <Button onClick={() => router.refresh()}>Refresh status</Button>
+        <Button onClick={() => router.refresh()}>
+          {pt(lang, "postiz.refresh")}
+        </Button>
       )}
       <p role="status">{error}</p>
     </section>

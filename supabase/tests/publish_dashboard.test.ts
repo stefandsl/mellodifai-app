@@ -1827,7 +1827,14 @@ it("a duplicate submit and repeated worker ticks create only one HTTP post per a
       ).toBe(true);
       await tick();
       await tx`update public.publish_destinations set claim_expires_at=now() where schedule_id=${id} and state='handoff_started'`;
+      const link = "https://threads.example/post/1";
+      const [post] = api.posts;
+      if (!post) throw Error("missing post");
+      post.releaseURL = link;
       await tick();
+      expect(
+        await tx`select external_url from public.publish_destinations where schedule_id=${id} and external_url=${link}`,
+      ).toHaveLength(1);
       expect(await state(tx, id)).toBe("published");
       expect(
         api.calls.filter((account) => account === "threads-fixture"),
@@ -1839,3 +1846,63 @@ it("a duplicate submit and repeated worker ticks create only one HTTP post per a
     await api.close();
   }
 });
+
+it.each(["expired queue", "missing post"])(
+  "releases a Postiz plan after a %s",
+  async (scenario) => {
+    const api = await fakePostiz();
+    try {
+      await fixture(async (tx) => {
+        const owner = await actor(tx);
+        const { version } = await video(tx, owner.user_id);
+        const made = await op(
+          tx,
+          "publish_postiz",
+          owner,
+          version,
+          [{ platform: "threads", account_id: "threads-fixture" }],
+          {},
+        );
+        const id = made.data.schedule_id;
+        await tx`update public.publish_schedules set slot_at=now() where id=${id}`;
+        await tx`update public.approval_requests set payload_hash=ops._publish_hash(schedule_id) where schedule_id=${id}`;
+        const [c] = await claim(tx);
+        expect(await intent(tx, c)).toBe(true);
+        expect(await handoff(tx, c)).toBe(true);
+        const db = txDispatchDb(tx);
+        await db.finish(
+          c.destination_id,
+          c.claim_token,
+          "pending",
+          new Date().toISOString() + "|post",
+          null,
+        );
+        api.posts.push({ id: "post", state: "QUEUE" });
+        const check = async () => {
+          await tx`update public.publish_destinations set claim_expires_at=now() where schedule_id=${id}`;
+          await dispatchTick({
+            db,
+            workerId: `wpub-${owner.user_id}`,
+            providers: new Map([["postiz:threads", new PostizProvider(api)]]),
+          });
+        };
+        await check();
+        expect(await state(tx, id)).toBe("publishing");
+        if (scenario === "expired queue")
+          await tx`update public.publish_destinations set handoff_at=now()-interval '15 minutes 1 second' where schedule_id=${id}`;
+        else api.posts.length = 0;
+        await check();
+        expect(
+          await tx`select state,held_reason from public.publish_schedules where id=${id}`,
+        ).toMatchObject([{ state: "held", held_reason: "status_unknown" }]);
+        expect(
+          await tx`select state,retry_allowed from public.publish_destinations where schedule_id=${id}`,
+        ).toMatchObject([{ state: "unknown", retry_allowed: false }]);
+        expect((await op(tx, "publish_cancel", owner, id)).ok).toBe(true);
+        await plan(tx, owner, version);
+      });
+    } finally {
+      await api.close();
+    }
+  },
+);

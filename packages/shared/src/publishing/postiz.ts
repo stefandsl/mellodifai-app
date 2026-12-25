@@ -111,7 +111,21 @@ export class PostizProvider implements PublishingProvider {
           refused,
         );
       }
-      const raw: unknown = await response.json();
+      if (!response.body) throw new PostizError("postiz_response");
+      const reader = response.body.getReader();
+      const chunks: Uint8Array[] = [];
+      let size = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.byteLength;
+        if (size > 1024 * 1024) {
+          await reader.cancel();
+          throw new PostizError("postiz_response");
+        }
+        chunks.push(value);
+      }
+      const raw: unknown = JSON.parse(Buffer.concat(chunks).toString("utf8"));
       if (JSON.stringify(raw).includes(this.config.key))
         throw new PostizError("postiz_response");
       return schema.parse(raw);
@@ -302,10 +316,23 @@ export class PostizProvider implements PublishingProvider {
     const result = await this.request(
       `/posts?${range}`,
       z.object({
-        posts: z.array(z.object({ id: z.string(), state: z.string() })),
+        posts: z.array(
+          z.object({
+            id: z.string(),
+            state: z.string(),
+            releaseURL: z.string().nullish(),
+          }),
+        ),
       }),
     );
-    const state = result.posts.find((post) => post.id === id)?.state;
+    const post = result.posts.find((row) => row.id === id);
+    const state = post?.state;
+    if (
+      state === "PUBLISHED" &&
+      post?.releaseURL &&
+      z.httpUrl().safeParse(post.releaseURL).success
+    )
+      return { state: "published", url: post.releaseURL };
     return state === "PUBLISHED"
       ? "published"
       : state === "ERROR"

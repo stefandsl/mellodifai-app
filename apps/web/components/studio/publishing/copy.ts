@@ -1,5 +1,47 @@
 // Interface strings of "Pubblica" (dashboard, approval card, settings), Italian first.
 const it = {
+  "postiz.postiz_missing":
+    "Configura l’URL dell’API pubblica di Postiz e la chiave API.",
+  "postiz.postiz_auth":
+    "Postiz ha rifiutato la chiave API. Verifica i permessi.",
+  "postiz.postiz_url":
+    "Usa un URL HTTPS per l’API pubblica, oppure HTTP su localhost.",
+  "postiz.postiz_rejected":
+    "Postiz ha rifiutato la richiesta. Verifica l’account e le impostazioni del post.",
+  "postiz.postiz_media":
+    "Il worker non è riuscito a leggere il video approvato.",
+  "postiz.postiz_account": "Ricollega questo account in Postiz.",
+  "postiz.postiz_rules":
+    "Il video o la didascalia supera i limiti della piattaforma.",
+  "postiz.postiz_unavailable":
+    "Postiz non è raggiungibile. Verifica l’URL e il servizio.",
+  "postiz.postiz_response": "Postiz ha restituito una risposta imprevista.",
+  "postiz.owner_required": "È richiesta una sessione locale del proprietario.",
+  "postiz.lost_handoff_failed":
+    "Postiz ha segnalato che la pubblicazione non è riuscita.",
+  "postiz.lost_handoff_unknown": "Postiz non ha confermato l’esito.",
+  "postiz.brand": "Postiz",
+  "postiz.held":
+    "Verifica il post in Postiz. Puoi eliminare questo piano prima di crearne un altro.",
+  "postiz.checking": "Verifica della connessione a Postiz in corso…",
+  "postiz.saved": "Connessione verificata e salvata.",
+  "postiz.failure": "Connessione non riuscita.",
+  "postiz.url": "URL dell’API pubblica di Postiz",
+  "postiz.key": "Chiave API di Postiz",
+  "postiz.save": "Verifica la connessione e salva",
+  "postiz.disconnected": "scollegato",
+  "postiz.confirm":
+    "Impossibile confermare la richiesta. Aggiorna per verificarne lo stato.",
+  "postiz.select": "Seleziona gli account",
+  "postiz.caption": "Didascalia",
+  "postiz.board": "ID della bacheca Pinterest",
+  "postiz.publish": "Pubblica sugli account selezionati",
+  "postiz.unknown": "Non confermato",
+  "postiz.pending": "In attesa",
+  "postiz.check": "Verifica questo post in Postiz.",
+  "postiz.retry": "Riprova su {platform}",
+  "postiz.refresh": "Aggiorna lo stato",
+
   open: "Pubblica",
   title: "Pubblica",
   back: "Torna al progetto",
@@ -174,6 +216,42 @@ const it = {
 export type PublishKey = keyof typeof it;
 
 const en: Record<PublishKey, string> = {
+  "postiz.postiz_missing": "Configure the Postiz public API URL and key.",
+  "postiz.postiz_auth": "Postiz refused the API key. Check its permissions.",
+  "postiz.postiz_url": "Use an HTTPS public API URL, or HTTP on localhost.",
+  "postiz.postiz_rejected":
+    "Postiz refused this submission. Check the account and post settings.",
+  "postiz.postiz_media": "The worker could not read the approved video.",
+  "postiz.postiz_account": "Reconnect this account in Postiz.",
+  "postiz.postiz_rules": "The video or caption exceeds this platform’s limits.",
+  "postiz.postiz_unavailable":
+    "Postiz could not be reached. Check the URL and service.",
+  "postiz.postiz_response": "Postiz returned an unexpected response.",
+  "postiz.owner_required": "A local owner session is required.",
+  "postiz.lost_handoff_failed": "Postiz reported that publication failed.",
+  "postiz.lost_handoff_unknown": "Postiz has not confirmed the outcome.",
+  "postiz.brand": "Postiz",
+  "postiz.held":
+    "Check the post in Postiz. You can cancel this plan before creating another.",
+  "postiz.checking": "Checking Postiz connection…",
+  "postiz.saved": "Connection verified and saved.",
+  "postiz.failure": "Connection failed.",
+  "postiz.url": "Postiz public API URL",
+  "postiz.key": "Postiz API key",
+  "postiz.save": "Test connection and save",
+  "postiz.disconnected": "disconnected",
+  "postiz.confirm":
+    "Could not confirm the request. Refresh to check its status.",
+  "postiz.select": "Select accounts",
+  "postiz.caption": "Caption",
+  "postiz.board": "Pinterest board ID",
+  "postiz.publish": "Publish to selected accounts",
+  "postiz.unknown": "Unconfirmed",
+  "postiz.pending": "Pending",
+  "postiz.check": "Check this post in Postiz.",
+  "postiz.retry": "Retry {platform}",
+  "postiz.refresh": "Refresh status",
+
   open: "Publish",
   title: "Publish",
   back: "Back to the project",

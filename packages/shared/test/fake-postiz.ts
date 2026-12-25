@@ -11,9 +11,16 @@ export async function fakePostiz() {
     disabled: false,
   }));
   const calls: string[] = [];
-  const posts: { id: string; state: string }[] = [];
-  const control = { reject: "", stall: false, reflect: false };
+  const posts: { id: string; state: string; releaseURL?: string }[] = [];
+  const requests: string[] = [];
+  const control = { redirect: false, reject: "", stall: false, reflect: false };
   const server = createServer(async (req, res) => {
+    requests.push(req.url ?? "");
+    if (control.redirect && req.url === "/public/v1/integrations") {
+      res.writeHead(302, { Location: "/redirect-target" });
+      res.end();
+      return;
+    }
     const chunks: Buffer[] = [];
     for await (const chunk of req) chunks.push(Buffer.from(chunk));
     const reply = (status: number, data: unknown) => {
@@ -73,6 +80,7 @@ export async function fakePostiz() {
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     accounts,
     calls,
+    requests,
     posts,
     control,
     close: () =>

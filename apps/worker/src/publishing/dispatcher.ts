@@ -28,6 +28,7 @@ export type Claim = {
   platform: string;
   provider: string;
   external_id: string | null;
+  handoff_at?: string;
   // The uploaded render's file; its folder holds the base thumbnail.
   owner_id?: string;
   account_id?: string;
@@ -152,11 +153,13 @@ export function postDraft(claim: Claim): PostDraft {
 }
 
 const outcomeOf = (status: ProviderStatus): Outcome =>
-  status === "published" ||
-  status === "definitely_not_accepted" ||
-  status === "failed"
-    ? status
-    : "unknown";
+  typeof status === "object"
+    ? status.state
+    : status === "published" ||
+        status === "definitely_not_accepted" ||
+        status === "failed"
+      ? status
+      : "unknown";
 
 async function statusOf(
   provider: PublishingProvider | undefined,
@@ -211,22 +214,28 @@ export async function dispatchTick(input: {
   const checks = await db.recover(workerId);
   for (const check of checks) {
     const status = await statusOf(await resolveProvider(check), check);
+    // Use the native 15-minute handoff lease, measured from the original handoff.
     const outcome =
       check.provider === "postiz" &&
       check.external_id &&
-      (status === "pending" || status === "unknown")
+      status === "pending" &&
+      Date.now() < Date.parse(check.handoff_at ?? "") + 15 * 60_000
         ? "pending"
         : outcomeOf(status);
     await db.finish(
       check.destination_id,
       check.claim_token,
       outcome,
-      outcome === "published" &&
-        check.provider === "native" &&
-        check.external_id
-        ? `https://youtu.be/${encodeURIComponent(check.external_id)}`
-        : null,
-      outcome === "published" ? null : `lost_handoff_${status}`,
+      typeof status === "object"
+        ? status.url
+        : outcome === "published" &&
+            check.provider === "native" &&
+            check.external_id
+          ? `https://youtu.be/${encodeURIComponent(check.external_id)}`
+          : null,
+      outcome === "published"
+        ? null
+        : `lost_handoff_${status === "pending" ? outcome : status}`,
     );
     report(`Publish ${check.destination_id}: recovered as ${outcome}`);
   }

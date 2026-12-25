@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { pt } from "@/components/studio/publishing/copy";
-import { PostizSettings } from "@/components/studio/publishing/postiz-controls";
+import {
+  PostizConnection,
+  PostizSettings,
+} from "@/components/studio/publishing/postiz-controls";
 import { PublishSettings } from "@/components/studio/publishing/publish-settings";
 import { PublishingOffNotice } from "@/components/studio/publishing/publishing-off-notice";
 import { StudioPage } from "@/components/studio/studio-shell";
@@ -44,21 +47,20 @@ export default async function PublishingSettingsPage() {
         <p className="text-muted-foreground">{pt(lang, "notAdmin")}</p>
       </StudioPage>
     );
-  const postiz = await inspectPostiz(profile.id);
+  const postiz = inspectPostiz(profile.id);
   return (
     <StudioPage title={pt(lang, "settings")} actions={back}>
-      <PostizSettings {...postiz} />
-      {publishingOff() ? (
-        <PublishingOffNotice lang={lang} />
-      ) : (
-        <PublishSettings
-          connectedPlatforms={postiz.accounts
-            .filter((a) => a.healthy)
-            .map((a) => a.platform)}
-          rules={result.data.rules}
-          approvals={result.data.approvals}
-        />
-      )}
+      <PostizConnection inspection={postiz}>
+        <PostizSettings lang={lang} />
+        {publishingOff() ? (
+          <PublishingOffNotice lang={lang} />
+        ) : (
+          <PublishSettings
+            rules={result.data.rules}
+            approvals={result.data.approvals}
+          />
+        )}
+      </PostizConnection>
     </StudioPage>
   );
 }

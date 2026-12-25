@@ -20,7 +20,10 @@ it("saves a verified key privately for the signed-in owner and keeps a working c
       connectPostiz(owner, api.url, randomUUID()),
     ).rejects.toMatchObject({ code: "postiz_auth" });
     expect((await savedConfig(owner)).key === api.key).toBe(true);
+    const timeout = vi.spyOn(AbortSignal, "timeout");
     const summary = await inspectPostiz(owner);
+    expect(timeout).toHaveBeenCalledWith(3000);
+    timeout.mockRestore();
     expect(summary.accounts).toHaveLength(3);
     expect(JSON.stringify(summary).includes(api.key)).toBe(false);
     await expect(savedConfig(randomUUID())).rejects.toMatchObject({

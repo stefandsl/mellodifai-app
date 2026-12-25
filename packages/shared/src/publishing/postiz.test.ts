@@ -112,3 +112,49 @@ it("sends YouTube's public visibility, audience and AI disclosure through the Po
   await provider.postNow(video, media, "one");
   expect(fake.calls).toEqual(["youtube-fixture"]);
 });
+
+it("rejects remote HTTP before fetching", async () => {
+  vi.stubEnv("WORKER_FAKE", "0");
+  const fetch = vi
+    .spyOn(globalThis, "fetch")
+    .mockRejectedValue(new Error("unexpected request"));
+  try {
+    await expect(
+      new PostizProvider({
+        ...fake,
+        url: "http://postiz.example.invalid",
+      }).accounts(),
+    ).rejects.toMatchObject({ code: "postiz_url" });
+    expect(fetch).not.toHaveBeenCalled();
+  } finally {
+    fetch.mockRestore();
+    vi.unstubAllEnvs();
+  }
+});
+it("never follows an integration redirect", async () => {
+  fake.control.redirect = true;
+  await expect(provider.accounts()).rejects.toMatchObject({
+    code: "postiz_unavailable",
+  });
+  expect(fake.requests).toEqual(["/public/v1/integrations"]);
+});
+it.each(["disabled", "reconnectSuggested"])(
+  "refuses a %s account before upload",
+  async (flag) => {
+    const [account] = fake.accounts;
+    if (!account) throw Error("missing account");
+    Object.assign(account, { [flag]: true });
+    await expect(provider.stageMedia(draft)).rejects.toMatchObject({
+      code: "postiz_account",
+    });
+    expect(fake.requests).toEqual(["/public/v1/integrations"]);
+  },
+);
+it("rejects an oversized integrations response", async () => {
+  const [account] = fake.accounts;
+  if (!account) throw Error("missing account");
+  account.name = "a".repeat(1024 * 1024);
+  await expect(provider.accounts()).rejects.toMatchObject({
+    code: "postiz_response",
+  });
+});

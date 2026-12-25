@@ -16,7 +16,7 @@ export async function inspectPostiz(owner: string) {
     const config = await savedConfig(owner);
     return {
       url: config.url,
-      accounts: await new PostizProvider(config).accounts(),
+      accounts: await new PostizProvider(config, 3000).accounts(),
       error: "",
     };
   } catch (e) {
