@@ -170,6 +170,8 @@ async function run() {
   if (!result || "error" in result) throw new Error("Render failed");
 }
 
-run().catch(() => {
+run().catch((error: unknown) => {
+  if (error instanceof Error && error.message.length <= 200)
+    process.send?.(error.message);
   process.exitCode = 1;
 });

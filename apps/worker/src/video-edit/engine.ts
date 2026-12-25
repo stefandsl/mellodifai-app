@@ -4,11 +4,12 @@ import {
   copyFile,
   link,
   mkdtemp,
+  readdir,
   realpath,
   rm,
   writeFile,
 } from "node:fs/promises";
-import { isAbsolute, join, relative, sep } from "node:path";
+import { basename, isAbsolute, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseLyricTiming, type VideoEdit } from "@mellodifai/shared";
 import { mediaTool } from "@mellodifai/shared/media-tools";
@@ -51,6 +52,15 @@ export function editorEnvironment(workspace: string, env = process.env) {
   };
 }
 
+const publicEditorMessages = new Set([
+  "An end-card needs a name to show.",
+  "A name-tag needs a name to show.",
+  "A hook-card needs the text to show, in the user's words.",
+  "A hook-title needs the text to show, in the user's words.",
+  "The timeline has no picture track to apply a preset to.",
+  "No clip under the range.",
+]);
+
 export async function editVideo(
   root: string,
   source: string,
@@ -79,6 +89,7 @@ export async function editVideo(
   )
     throw new Error("Choose a range within the song's timed lyric lines.");
   const workspace = await mkdtemp(join(base, "video-edit-"));
+  let validation: string | undefined;
   try {
     const env = editorEnvironment(workspace);
     await writeFile(
@@ -98,9 +109,14 @@ export async function editVideo(
         env,
         windowsHide: true,
         detached: process.platform !== "win32",
-        stdio: "ignore",
+        stdio: ["ignore", "ignore", "ignore", "ipc"],
       },
     );
+    child.on("message", (message) => {
+      // Only fixed editor diagnostics may reach the job error. Other errors can contain paths.
+      if (typeof message === "string" && publicEditorMessages.has(message))
+        validation = message;
+    });
     let termination: Promise<void> | undefined;
     const abort = () => {
       termination = killTree(child, undefined, true);
@@ -137,6 +153,15 @@ export async function editVideo(
       const companion = join(workspace, "source.mp4");
       await link(input, companion).catch(() => copyFile(input, companion));
     }
+    const outputs = new Set([basename(path)]);
+    if (subtitles) {
+      outputs.add(basename(subtitles));
+      outputs.add("source.mp4");
+    }
+    for (const entry of await readdir(workspace)) {
+      if (!outputs.has(entry))
+        await rm(join(workspace, entry), { recursive: true, force: true });
+    }
     signal.throwIfAborted();
     return { path, subtitles, workspace };
   } catch {
@@ -144,7 +169,8 @@ export async function editVideo(
     throw new Error(
       signal.aborted
         ? "Video editing was cancelled."
-        : "The edit could not be completed. Check the source video, lyric timings and edit settings.",
+        : (validation ??
+            "The edit could not be completed. Check the source video, lyric timings and edit settings."),
     );
   }
 }

@@ -1,18 +1,22 @@
 import { execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { EventEmitter } from "node:events";
 import {
   mkdir,
   mkdtemp,
   readdir,
   readFile,
   rm,
+  symlink,
   writeFile,
 } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { mediaTool } from "@mellodifai/shared/media-tools";
 import { beforeAll, expect, it, vi } from "vitest";
 import { authorizeStage } from "../src/authorization.js";
 import { InMemoryDb } from "../src/db.js";
+import { killTree } from "../src/engine.js";
 import type { StageContext } from "../src/loop.js";
 import { workerTempDir } from "../src/runtime.js";
 import { videoEdit } from "../src/stages/video-edit.js";
@@ -96,6 +100,8 @@ it("passes exactly the editor environment allowlist", () => {
   });
 });
 
+vi.mock("../src/engine.js", { spy: true });
+vi.mock("node:fs/promises", { spy: true });
 vi.mock("../src/video-edit/engine.js", { spy: true });
 
 let sourceClip: Buffer;
@@ -195,6 +201,12 @@ it.each(["fcpxml", "xmeml", "mp4", "upload failure"])(
           : format === "fcpxml"
             ? "edit.fcpxml"
             : "edit.xml";
+      expect((await readdir(dirname(edited.path!))).sort()).toEqual(
+        (format === "mp4"
+          ? [filename]
+          : [filename, "source.mp4", "edit.srt"]
+        ).sort(),
+      );
       expect(result.edit).toEqual({
         render_id: edit_render_id,
         preview_path: prefix + (format === "mp4" ? filename : "source.mp4"),
@@ -281,29 +293,100 @@ it("rejects a resolved source outside the worker workspace", () =>
       ),
     ).rejects.toThrow("must belong");
   }));
-it("removes the workspace after a child failure", () =>
+it("rejects a link inside the song that resolves outside it", () =>
+  withFolder(async (folder) => {
+    const song = join(folder, "song");
+    const external = join(folder, "external");
+    await mkdir(song);
+    await mkdir(external);
+    await writeFile(join(external, "source.mp4"), sourceClip);
+    let linked = join(song, "link.mp4");
+    try {
+      await symlink(join(external, "source.mp4"), linked, "file");
+    } catch (error) {
+      if (
+        process.platform !== "win32" ||
+        (error as NodeJS.ErrnoException).code !== "EPERM"
+      )
+        throw error;
+      // Exercise the same realpath boundary on Windows without file-symlink privilege.
+      await symlink(external, join(song, "link"), "junction");
+      linked = join(song, "link", "source.mp4");
+    }
+    await expect(
+      editVideo(song, linked, reframe, null, new AbortController().signal),
+    ).rejects.toThrow("must belong");
+  }));
+
+it("returns the editor validation message for an incomplete preset", () =>
+  withFolder(async (root) => {
+    const source = join(root, "fixture.mp4");
+    await writeFile(source, sourceClip);
+    await expect(
+      editVideo(
+        root,
+        source,
+        {
+          operation: "video_preset",
+          version_id: reframe.version_id,
+          preset: "end-card",
+          from_sec: 0,
+          to_sec: 1,
+        },
+        null,
+        new AbortController().signal,
+      ),
+    ).rejects.toThrow(/^An end-card needs a name to show\.$/);
+  }));
+
+it("keeps private child diagnostics out of the agent error", () =>
+  withFolder(async (root) => {
+    const source = join(root, "fixture.mp4");
+    await writeFile(source, sourceClip);
+    vi.mocked(spawn).mockImplementationOnce(() => {
+      const child = new EventEmitter();
+      setImmediate(() => {
+        child.emit("message", "An end-card needs a name to show. " + source);
+        child.emit("close", 1);
+      });
+      return child as ReturnType<typeof spawn>;
+    });
+    await expect(
+      editVideo(root, source, reframe, null, new AbortController().signal),
+    ).rejects.toThrow(
+      /^The edit could not be completed\. Check the source video, lyric timings and edit settings\.$/,
+    );
+  }));
+
+it("spawns with exactly the editor environment and cleans up on failure", () =>
   withFolder(async (root) => {
     const source = join(root, "invalid.mp4");
     await writeFile(source, "invalid video");
     await expect(
       editVideo(root, source, reframe, null, new AbortController().signal),
     ).rejects.toThrow("could not be completed");
+    const options = vi.mocked(spawn).mock.lastCall?.[2];
+    // Compare strictly without exposing the process environment in a failing diff.
+    expect(
+      isDeepStrictEqual(options?.env, editorEnvironment(String(options?.cwd))),
+    ).toBe(true);
     expect(await readdir(root)).toEqual(["invalid.mp4"]);
   }));
-it("denies a foreign render id even on the authorized version", async () => {
-  const db = new InMemoryDb();
-  const version_id = randomUUID(),
-    owner_id = randomUUID(),
-    render_id = randomUUID(),
-    project_id = randomUUID();
-  db.renders.push({
-    id: render_id,
-    version_id,
-    owner_id: randomUUID(),
-    kind: "master",
-  });
-  await expect(
-    authorizeStage(
+it.each([true, false])(
+  "authorizes UUID preset text while checking render ownership (owned=%s)",
+  async (owned) => {
+    const db = new InMemoryDb();
+    const version_id = randomUUID(),
+      owner_id = randomUUID(),
+      render_id = randomUUID(),
+      project_id = randomUUID();
+    db.renders.push({
+      id: render_id,
+      version_id,
+      owner_id: owned ? owner_id : randomUUID(),
+      kind: "master",
+    });
+    const authorization = authorizeStage(
       db,
       {
         id: randomUUID(),
@@ -312,7 +395,11 @@ it("denies a foreign render id even on the authorized version", async () => {
         idempotency_key: "edit",
         stage: "video_edit",
         version_id,
-        payload: { render_id },
+        payload: {
+          render_id,
+          operation: "video_preset",
+          params: { text: randomUUID() },
+        },
       },
       {
         id: version_id,
@@ -322,9 +409,46 @@ it("denies a foreign render id even on the authorized version", async () => {
         owner_id,
       },
       { id: project_id, owner_id, topic: "fixture", theme: "fixture" },
-    ),
-  ).rejects.toThrow("Unauthorized render");
-});
+    );
+    if (owned) await expect(authorization).resolves.toBeUndefined();
+    else await expect(authorization).rejects.toThrow("Unauthorized render");
+  },
+);
+
+it("defers workspace cleanup until termination finishes after child close", () =>
+  withFolder(async (root) => {
+    const source = join(root, "source.mp4");
+    await writeFile(source, sourceClip);
+    const child = new EventEmitter();
+    let announce!: () => void;
+    const spawned = new Promise<void>((resolve) => {
+      announce = resolve;
+    });
+    let finish!: () => void;
+    const termination = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    vi.mocked(killTree).mockReturnValueOnce(termination);
+    vi.mocked(spawn).mockImplementationOnce(() => {
+      announce();
+      return child as ReturnType<typeof spawn>;
+    });
+    const controller = new AbortController();
+    const running = editVideo(root, source, reframe, null, controller.signal);
+    await spawned;
+    controller.abort();
+    vi.mocked(rm).mockClear();
+    child.emit("close", 1);
+    // Drain the close handler while the independent killTree promise is still pending.
+    const rejected = expect(running).rejects.toThrow("cancelled");
+    try {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      expect(rm).not.toHaveBeenCalled();
+    } finally {
+      finish();
+      await rejected;
+    }
+  }));
 
 it.each(["cancel", "deadline"])(
   "waits for the child tree and cleans the workspace on %s",

@@ -57,13 +57,7 @@ export async function authorizeStage(
       for (const [k, v] of Object.entries(value)) await check(v, k);
       return;
     }
-    if (
-      !/(?:id|ids)$/iu.test(key) &&
-      !(
-        typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f-]{27}$/iu.test(value)
-      )
-    )
-      return;
+    if (!/(?:id|ids)$/iu.test(key)) return;
     if (typeof value !== "string")
       throw new AuthorizationDenied("Invalid payload id");
     const name = key.replaceAll("_", "").toLowerCase();
