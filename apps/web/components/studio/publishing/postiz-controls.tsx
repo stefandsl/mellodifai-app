@@ -179,14 +179,15 @@ export function PostizPublish({
               {a.label} ({PLATFORM_LABELS[a.platform]})
             </label>
           ))}
-          <label className="grid gap-1 text-sm">
+          <label className="text-sm" htmlFor="postiz-caption">
             Caption
-            <textarea
-              className="rounded-md border bg-background px-3 py-2"
-              value={caption}
-              onChange={(e) => setCaption(e.target.value)}
-            />
           </label>
+          <textarea
+            id="postiz-caption"
+            className="rounded-md border bg-background px-3 py-2"
+            value={caption}
+            onChange={(e) => setCaption(e.target.value)}
+          />
           {needsBoard && (
             <label className="grid gap-1 text-sm">
               Pinterest board ID
