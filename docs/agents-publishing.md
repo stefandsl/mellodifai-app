@@ -82,7 +82,7 @@ config file. On the owner's PC, set `APPDATA` to the private profile on E: for t
 
 ### Install the CLI from the repository and sign in locally
 
-With Git, Node >= 22.12 and pnpm installed, run these commands in PowerShell 5.1 or a POSIX shell.
+With Git, Node >= 24.24.0 and pnpm installed, run these commands in PowerShell 5.1 or a POSIX shell.
 
 ```sh
 git clone https://github.com/stefandsl/mellodifai-app.git

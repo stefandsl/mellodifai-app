@@ -76,7 +76,7 @@ build:installer`). It carries:
   build fails if a language or its `LICENSES.txt` is missing. The controller points the
   worker's `MELLODIFAI_FONTS` there; without it every song failed at its first stage with
   `ENOENT ... data\fonts`;
-- `node\node.exe`: the Node.js the build ran on (Node 22), so the owner needs no Node;
+- `node\node.exe`: the verified Windows x64 binary for Node.js 24.24.0 LTS, so the owner needs no Node;
 - `pnpm\`: the pinned pnpm package (`packageManager` in package.json);
 - `mellodifai.ico`: built from `apps/web/app/icon.png` with classic DIB entries only, because
   NSIS silently drops PNG-compressed entries (the electron-builder 26 lesson). The build fails

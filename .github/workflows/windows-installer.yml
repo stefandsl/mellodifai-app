@@ -32,7 +32,7 @@ jobs:
           }.GetEnumerator()) { "$($setting.Key)=$($setting.Value)" >> $env:GITHUB_ENV }
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version-file: .nvmrc
       - name: Build smoke installer
         timeout-minutes: 10
         run: |

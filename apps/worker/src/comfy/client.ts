@@ -1,7 +1,7 @@
 import { writeFile } from "node:fs/promises";
 import type { ComfyGraph } from "./graphs.js";
 
-// The part of the WebSocket API the worker uses; Node 22's global WebSocket satisfies it.
+// The part of the WebSocket API the worker uses; Node's global WebSocket satisfies it.
 export type SocketLike = {
   addEventListener(
     type: "message",
