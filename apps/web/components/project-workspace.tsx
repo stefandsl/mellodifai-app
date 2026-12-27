@@ -312,7 +312,10 @@ export function ProjectWorkspace({
         <div className="flex flex-wrap gap-2">
           <Button
             disabled={
-              pending || !gates.length || (failed && reason.trim().length < 3)
+              pending ||
+              activeJob ||
+              !gates.length ||
+              (failed && reason.trim().length < 3)
             }
             onClick={() =>
               run(() =>
