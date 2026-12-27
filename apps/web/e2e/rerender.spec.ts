@@ -256,10 +256,40 @@ test("published song starts a new render and keeps its original publication", as
     "src",
     /\/media\/previews\//u,
   );
-  await page.getByRole("button", { name: "Approva video" }).click();
-  await expect(
-    page.getByRole("button", { name: "Nuovo render" }),
-  ).toBeVisible();
+  const actions: string[] = [];
+  const start = Date.now();
+  page.on("request", (req) => {
+    if (
+      req.method() === "POST" &&
+      new URL(req.url()).pathname === new URL(page.url()).pathname
+    )
+      actions.push(`post@${Date.now() - start}`);
+  });
+  page.on("response", (res) => {
+    if (
+      res.request().method() === "POST" &&
+      new URL(res.url()).pathname === new URL(page.url()).pathname
+    )
+      actions.push(`response${res.status()}@${Date.now() - start}`);
+  });
+  try {
+    await page.getByRole("button", { name: "Approva video" }).click();
+    await expect(
+      page.getByRole("button", { name: "Nuovo render" }),
+    ).toBeVisible();
+  } finally {
+    const { data: row } = await db
+      .from("versions")
+      .select("status")
+      .eq("id", version.id)
+      .single();
+    const { data: audit } = await db
+      .from("audit_log")
+      .select("result,error_code")
+      .eq("owner_id", version.owner_id)
+      .eq("operation", "video_approve");
+    console.log("approval", row?.status, audit, actions);
+  }
   expect(publication.metadata).toMatchObject({ title: expect.any(String) });
   await expect(page.locator("#publish-title")).toHaveValue(
     (publication.metadata as { title: string }).title,
