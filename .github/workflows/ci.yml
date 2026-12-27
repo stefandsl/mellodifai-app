@@ -137,37 +137,34 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        browser: [chromium, firefox, webkit]
+        batch: [1, 2, 3, 4]
+        exclude:
+          - browser: firefox
+            batch: 2
+          - browser: firefox
+            batch: 3
+          - browser: firefox
+            batch: 4
+          - browser: webkit
+            batch: 2
+          - browser: webkit
+            batch: 3
+          - browser: webkit
+            batch: 4
         include:
           - browser: chromium
             port: "3234"
             auth_port: "3235"
             edge_port: "3236"
-            batch: 1
-          - browser: chromium
-            port: "3234"
-            auth_port: "3235"
-            edge_port: "3236"
-            batch: 2
-          - browser: chromium
-            port: "3234"
-            auth_port: "3235"
-            edge_port: "3236"
-            batch: 3
-          - browser: chromium
-            port: "3234"
-            auth_port: "3235"
-            edge_port: "3236"
-            batch: 4
           - browser: firefox
             port: "3244"
             auth_port: "3245"
             edge_port: "3246"
-            batch: 1
           - browser: webkit
             port: "3254"
             auth_port: "3255"
             edge_port: "3256"
-            batch: 1
     defaults:
       run:
         shell: pwsh
@@ -229,6 +226,10 @@ jobs:
       - name: Five independent song-assets runs
         run: |
           & ./.github/scripts/measure-e2e.ps1 { pnpm --filter @mellodifai/web exec playwright test -c playwright.studio.config.ts --project=${{ matrix.browser }} song-assets.spec.ts --repeat-each=5 --retries=0 }
+      - name: Public site checks on ${{ matrix.browser }}
+        if: matrix.batch == 1
+        run: |
+          & ./.github/scripts/measure-e2e.ps1 { pnpm --filter @mellodifai/web exec playwright test -c playwright.site.config.ts --project=${{ matrix.browser }} }
       - name: Prepare credential-free Playwright failure diagnostics
         id: diagnostics
         if: failure()
