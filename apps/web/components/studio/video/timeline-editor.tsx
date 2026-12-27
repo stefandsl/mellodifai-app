@@ -32,7 +32,7 @@ export function TimelineEditor({
   const lang = useLocale();
   const t = (key: StudioKey) => st(lang, key);
   const [draft, setDraft] = useState(initial);
-  const [duration, setDuration] = useState(0);
+  const [duration, setDuration] = useState(initial.history?.duration ?? 0);
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [zoom, setZoom] = useState(1);
@@ -48,6 +48,24 @@ export function TimelineEditor({
     "shorts",
   );
   const player = useRef<HTMLVideoElement>(null);
+  // On a direct visit the native player can load metadata before React hydrates.
+  // Initialize from its current ready state as well as future metadata events.
+  useEffect(() => {
+    const video = player.current;
+    if (!video) return;
+    const start = initial.history
+      ? (timelineState(initial.history).segments[0]?.start ?? 0)
+      : 0;
+    function ready() {
+      if (!video || !Number.isFinite(video.duration) || video.duration <= 0)
+        return;
+      setDuration(Math.round(video.duration * 1000));
+      video.currentTime = start / 1000;
+    }
+    video.addEventListener("loadedmetadata", ready);
+    if (video.readyState >= 1) ready();
+    return () => video.removeEventListener("loadedmetadata", ready);
+  }, [initial.history]);
   const active = useRef(0);
   const history = useMemo(
     () =>
@@ -233,11 +251,6 @@ export function TimelineEditor({
               playsInline
               src={"/media/edit-files/" + draft.source + "?preview=1"}
               onError={() => setError(true)}
-              onLoadedMetadata={(e) => {
-                const el = e.currentTarget;
-                setDuration(Math.round(el.duration * 1000));
-                if (segments[0]) el.currentTime = segments[0].start / 1000;
-              }}
               onPlay={() => setPlaying(true)}
               onPause={() => setPlaying(false)}
               onEnded={() => {
