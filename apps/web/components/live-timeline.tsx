@@ -38,6 +38,14 @@ export type TimelineEvent = {
   message: string;
   progress: number | null;
 };
+// render_again requires every job to have finished, even after art exposes video_review.
+function refreshState(status: VersionStatus | null, jobs: TimelineJob[]) {
+  return status === "video_review" &&
+    jobs.some((job) => job.status === "running" || job.status === "queued")
+    ? "video_review_busy"
+    : status;
+}
+
 export function LiveTimeline({
   versionId,
   status,
@@ -52,13 +60,14 @@ export function LiveTimeline({
   const [jobs, setJobs] = useState(initialJobs);
   const [events, setEvents] = useState(initialEvents);
   const lang = useLocale();
+  const serverState = refreshState(status, initialJobs);
   const lastRefresh = useRef<{
     versionId: string;
-    status: VersionStatus | null;
+    status: ReturnType<typeof refreshState>;
     retryAt: number | null;
   }>({
     versionId,
-    status,
+    status: serverState,
     retryAt: null,
   });
   useEffect(() => {
@@ -71,12 +80,13 @@ export function LiveTimeline({
       lastRefresh.current.versionId !== versionId ||
       lastRefresh.current.status !== null
     )
-      lastRefresh.current = { versionId, status, retryAt: null };
-  }, [status, versionId]);
+      lastRefresh.current = { versionId, status: serverState, retryAt: null };
+  }, [serverState, versionId]);
   const show = useEffectEvent((snapshot: TimelineSnapshot) => {
     if (snapshot.status !== null) setJobs(snapshot.jobs);
     const previous = lastRefresh.current;
-    const retry = snapshot.status === previous.status;
+    const state = refreshState(snapshot.status, snapshot.jobs);
+    const retry = state === previous.status;
     if (
       retry &&
       (previous.retryAt === null ||
@@ -86,7 +96,7 @@ export function LiveTimeline({
       return;
     const delivery: typeof previous = {
       versionId,
-      status: snapshot.status,
+      status: state,
       retryAt: null,
     };
     lastRefresh.current = delivery;
@@ -95,8 +105,7 @@ export function LiveTimeline({
     void refreshStudioConfirmed().then((delivered) => {
       // A settled action can precede the matching server render. Matching
       // props replace this record during the grace period and cancel its retry.
-      const staleAtSend =
-        snapshot.status !== null && snapshot.status !== status;
+      const staleAtSend = state !== null && state !== serverState;
       if (!retry && (!delivered || staleAtSend))
         delivery.retryAt = Date.now() + RETRY_DELAY_MS;
     });

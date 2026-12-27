@@ -196,6 +196,9 @@ for (const journey of [
         "href",
         /^\/media\/edit-files\/[a-f0-9-]+\?download=video\.mp4$/u,
       );
+      // Selecting the interchange export below can replace the Short in the dialog.
+      const shortHref = await short.getAttribute("href");
+      if (!shortHref) throw new Error("Missing download link");
       const download = page.waitForEvent("download");
       await short.click();
       expect((await download).suggestedFilename()).toBe("video.mp4");
@@ -237,10 +240,8 @@ for (const journey of [
             name: "Crea video visualizer: " + title,
           }),
         ).toHaveCount(0);
-        const href = await short.getAttribute("href");
-        if (!href) throw new Error("Missing download link");
         expect(
-          (await visitor.request.get(href, { maxRedirects: 0 })).status(),
+          (await visitor.request.get(shortHref, { maxRedirects: 0 })).status(),
         ).toBe(404);
       } finally {
         await foreign.close();

@@ -171,6 +171,19 @@ function timeline(strict = false, jobs: TimelineJob[] = [queued]) {
   };
 }
 
+it("refreshes the workspace when the last job finishes during video review", async () => {
+  const art: TimelineJob = { ...queued, stage: "art", status: "running" };
+  Object.assign(stored(), art);
+  Object.assign(db.tables.versions?.[0] as object, { status: "video_review" });
+  const view = timeline(false, [art]);
+  view.update([art], "video_review");
+  await advance(0);
+  expect(mock.refresh).not.toHaveBeenCalled();
+  stored().status = "done";
+  await advance(2000);
+  expect(mock.refresh).toHaveBeenCalledTimes(1);
+});
+
 it("recovers a lower event id committed after another job's higher id", async () => {
   const second: TimelineJob = {
     ...queued,
