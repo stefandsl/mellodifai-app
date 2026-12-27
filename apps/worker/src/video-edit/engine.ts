@@ -19,6 +19,7 @@ import {
   timelineState,
   type VideoEdit,
 } from "@mellodifai/shared";
+import { sourceFingerprint } from "@mellodifai/shared/edit-download";
 import { mediaTool } from "@mellodifai/shared/media-tools";
 import { LOCAL_LIMITS } from "../comfy/runtime.js";
 import { killTree } from "../engine.js";
@@ -68,6 +69,12 @@ export async function editVideo(
   const rel = relative(base, input);
   if (!rel || rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel))
     throw new Error("The source video must belong to this song.");
+  if (
+    edit.operation === "video_timeline" &&
+    edit.history.fingerprint &&
+    edit.history.fingerprint !== (await sourceFingerprint(input))
+  )
+    throw Error("Source render changed. Reload the timeline.");
   const lines = timedWords(rawTiming);
   if (
     ["video_captions", "video_export_interchange", "video_short"].includes(

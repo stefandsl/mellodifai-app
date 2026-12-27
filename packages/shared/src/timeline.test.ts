@@ -46,7 +46,9 @@ it("ripples cuts and maps the join to the next surviving source frame", () => {
 it.each<TimelineOp>([
   { type: "split", index: 0, at: 0 },
   { type: "split", index: 0, at: 6000 },
+  { type: "preset", preset: "push-in", from_sec: 2, to_sec: 1 },
   { type: "split", index: 0, at: 6001 },
+  { type: "short", start: 0, end: 6001, layout: "blur", platform: "reels" },
   { type: "trim", index: 0, start: 400, end: 400 },
   { type: "trim", index: 0, start: 100, end: 6100 },
   { type: "delete", index: 1 },
@@ -62,4 +64,31 @@ it("handles an empty edit and refuses undo before the initial state", () => {
       0,
     ),
   ).toBeNull();
+});
+
+it.each<TimelineOp>([
+  ...(
+    [
+      "push-in",
+      "pull-back",
+      "punch-in",
+      "hook-title",
+      "name-tag",
+      "hook-card",
+      "end-card",
+    ] as const
+  ).map((preset) => ({
+    type: "preset" as const,
+    preset,
+    from_sec: 0,
+    to_sec: 2,
+  })),
+  { type: "target", platform: "youtube" },
+  { type: "loudness", lufs: -18 },
+  { type: "reframe", aspect: "4:5", fit: "fill" },
+])("restores %j through undo and redo", (op) => {
+  const applied = changeTimeline(source, op);
+  const undone = changeTimeline(applied, "undo");
+  expect(timelineState(undone).effects).toEqual([]);
+  expect(timelineState(changeTimeline(undone, "redo")).effects).toEqual([op]);
 });

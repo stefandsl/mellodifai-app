@@ -16,15 +16,25 @@ export async function updateTimeline(
   version: string,
   source: string,
   revision: number,
-  duration: number,
+  fingerprint: string,
   operation: z.infer<typeof command>,
 ) {
   if (isRemote(await headers())) return;
   const draft = await timelineDraft(version);
-  if (source !== draft.source || revision !== draft.revision)
+  if (
+    !draft.duration ||
+    fingerprint !== draft.fingerprint ||
+    source !== draft.source ||
+    revision !== draft.revision
+  )
     throw Error("Draft changed");
   const next = changeTimeline(
-    draft.history ?? { duration, operations: [], cursor: 0 },
+    draft.history ?? {
+      duration: draft.duration,
+      fingerprint: draft.fingerprint,
+      operations: [],
+      cursor: 0,
+    },
     command.parse(operation),
   );
   return timelineDraft(version, revision, source, next);

@@ -657,6 +657,8 @@ const it = {
   "timeline.empty": "La sequenza è vuota. Annulla per recuperare una clip.",
   "timeline.hint": "I tagli richiudono lo spazio nella sequenza.",
   "timeline.clip": "Clip",
+  "timeline.sourceChanged":
+    "Il video sorgente è cambiato. Inizia un nuovo montaggio.",
   "timeline.reload": "Ricarica il montaggio",
   "vedit.video": "Video modificato",
   "vedit.style": "Stile dei sottotitoli",
@@ -1901,6 +1903,7 @@ const en: Record<StudioKey, string> = {
   "timeline.empty": "The sequence is empty. Undo to restore a clip.",
   "timeline.hint": "Cuts close the gap in the sequence.",
   "timeline.clip": "Clip",
+  "timeline.sourceChanged": "The source video changed. Start a new draft.",
   "timeline.reload": "Reload timeline",
   "vedit.video": "Edited video",
   "vedit.style": "Caption style",

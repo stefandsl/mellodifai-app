@@ -21,4 +21,5 @@ export * from "./status.js";
 export * from "./suggest-take.js";
 export * from "./timeline.js";
 export * from "./video-edits.js";
+export { videoEffects } from "./video-effects.js";
 export * from "./visualizer/index.js";

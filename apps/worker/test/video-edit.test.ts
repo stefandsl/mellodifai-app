@@ -11,12 +11,18 @@ import {
   rm,
   stat,
   symlink,
+  utimes,
   writeFile,
 } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
-import { editDownload, previewSource } from "@mellodifai/shared/edit-download";
+import { type TimelineOp, videoEffects } from "@mellodifai/shared";
+import {
+  editDownload,
+  previewSource,
+  sourceFingerprint,
+} from "@mellodifai/shared/edit-download";
 import { mediaTool } from "@mellodifai/shared/media-tools";
 import { beforeAll, expect, it, vi } from "vitest";
 import { authorizeStage } from "../src/authorization.js";
@@ -135,7 +141,7 @@ beforeAll(() =>
       "-f",
       "lavfi",
       "-i",
-      "color=size=96x64:duration=1",
+      "color=size=480x320:duration=1",
       "-c:v",
       "libx264",
       source,
@@ -166,6 +172,18 @@ it("serves seekable full-quality preview bytes only inside this song", () =>
     expect((await previewSource(root, song, video, "bytes=9-1")).status).toBe(
       416,
     );
+    const sibling = join(root, "sibling");
+    await mkdir(sibling);
+    const wrongType = join(song, "master.mov");
+    await writeFile(wrongType, sourceClip);
+    for (const [base, path] of [
+      [sibling, video],
+      [root, wrongType],
+    ] as const) {
+      const response = await previewSource(base, song, path, null);
+      await response.arrayBuffer();
+      expect(response.status).toBe(404);
+    }
     const outside = join(root, "outside.mp4");
     await writeFile(outside, sourceClip);
     expect((await previewSource(root, song, outside, null)).status).toBe(404);
@@ -174,6 +192,7 @@ it("renders the surviving source ranges and timed captions through the edit engi
   withFolder(async (root) => {
     const source = join(root, "source.mp4");
     await writeFile(source, sourceClip);
+    const fingerprint = await sourceFingerprint(source);
     const result = await editVideo(
       root,
       source,
@@ -217,7 +236,89 @@ it("renders the surviving source ranges and timed captions through the edit engi
     );
     expect(duration).toBeGreaterThan(0.47);
     expect(duration).toBeLessThan(0.59);
+    // The fixture is solid black. Both retained words must produce visible pixels.
+    for (const second of ["0.08", "0.32"]) {
+      const pixels = execFileSync(mediaTool("ffmpeg"), [
+        "-v",
+        "error",
+        "-ss",
+        second,
+        "-i",
+        result.path,
+        "-frames:v",
+        "1",
+        "-pix_fmt",
+        "gray",
+        "-f",
+        "rawvideo",
+        "pipe:1",
+      ]);
+      expect(pixels.some((v) => v > 100)).toBe(true);
+    }
+    await expect(
+      editVideo(
+        root,
+        source,
+        {
+          operation: "video_timeline",
+          version_id: randomUUID(),
+          history: { duration: 1200, cursor: 0, operations: [] },
+        },
+        null,
+        new AbortController().signal,
+      ),
+    ).rejects.toThrow();
+    await writeFile(source, sourceClip);
+    await utimes(source, 1, 1);
+    await expect(
+      editVideo(
+        root,
+        source,
+        {
+          operation: "video_timeline",
+          version_id: randomUUID(),
+          history: {
+            duration: 1000,
+            fingerprint,
+            cursor: 0,
+            operations: [],
+          },
+        },
+        null,
+        new AbortController().signal,
+      ),
+    ).rejects.toThrow("Source render changed");
   }));
+it.each<TimelineOp>([
+  ...videoEffects.video_preset.shape.preset.options.map((preset) => ({
+    type: "preset" as const,
+    preset,
+    from_sec: 0,
+    to_sec: 1,
+    text: preset.startsWith("hook-") ? "Hook" : undefined,
+    name: preset === "end-card" || preset === "name-tag" ? "Singer" : undefined,
+  })),
+  { type: "target", platform: "youtube" },
+  { type: "reframe", aspect: "1:1", fit: "fill" },
+  { type: "loudness", lufs: -18 },
+])("renders timeline effect %j", (op) =>
+  withFolder(async (root) => {
+    const source = join(root, "source.mp4");
+    await writeFile(source, sourceClip);
+    const result = await editVideo(
+      root,
+      source,
+      {
+        operation: "video_timeline",
+        version_id: randomUUID(),
+        history: { duration: 1000, operations: [op], cursor: 1 },
+      },
+      null,
+      new AbortController().signal,
+    );
+    expect(dimensions(result.path)).toMatch(/^\d+,\d+$/u);
+  }),
+);
 it("renders a styled vertical Short from the chosen lyric line", () =>
   withFolder(async (root) => {
     const source = join(root, "source.mp4");

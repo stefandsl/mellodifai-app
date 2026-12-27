@@ -155,6 +155,13 @@ for (const journey of [
           page.getByRole("button", { name: "Ripeti modifica" }),
         ).toBeDisabled();
         await page.getByRole("button", { name: "Esporta video" }).click();
+        const cancel = page.getByRole("button", {
+          name: "Annulla",
+          exact: true,
+        });
+        await expect(cancel).toBeVisible();
+        await page.reload();
+        await expect(cancel).toBeVisible();
         worker = await startFakeWorker(owner, workerId);
         const timelineDownload = page.waitForEvent("download");
         await page.getByRole("link", { name: "Scarica video" }).click();

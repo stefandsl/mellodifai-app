@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { validPresetRange, videoEffects } from "./video-effects.js";
 export const captionStyle = z.enum([
   "bold-yellow",
   "clean-box",
@@ -10,6 +11,19 @@ export const captionStyle = z.enum([
 
 const ms = z.int().nonnegative();
 export const timelineOp = z.discriminatedUnion("type", [
+  videoEffects.video_preset
+    .omit({ version_id: true, source_render_id: true })
+    .extend({ type: z.literal("preset") })
+    .refine(validPresetRange),
+  videoEffects.video_target
+    .omit({ version_id: true, source_render_id: true })
+    .extend({ type: z.literal("target") }),
+  videoEffects.video_loudness
+    .omit({ version_id: true, source_render_id: true })
+    .extend({ type: z.literal("loudness") }),
+  videoEffects.video_reframe
+    .omit({ version_id: true, source_render_id: true })
+    .extend({ type: z.literal("reframe") }),
   z.object({ type: z.literal("split"), index: ms, at: ms }),
   z.object({ type: z.literal("trim"), index: ms, start: ms, end: ms }),
   z.object({ type: z.literal("delete"), index: ms }),
@@ -26,6 +40,7 @@ export type TimelineOp = z.infer<typeof timelineOp>;
 export const timelineHistory = z
   .object({
     duration: ms.positive(),
+    fingerprint: z.string().optional(),
     operations: z.array(timelineOp).max(500),
     cursor: ms,
   })
@@ -37,7 +52,20 @@ export function timelineState(history: TimelineHistory) {
   let segments: Segment[] = [{ start: 0, end: duration }];
   let style: z.infer<typeof captionStyle> | null = null;
   let short: Extract<TimelineOp, { type: "short" }> | null = null;
+  const effects: Extract<
+    TimelineOp,
+    { type: "preset" | "target" | "reframe" | "loudness" | "short" }
+  >[] = [];
   for (const op of operations.slice(0, cursor)) {
+    if (
+      op.type === "preset" ||
+      op.type === "target" ||
+      op.type === "loudness" ||
+      op.type === "reframe"
+    ) {
+      effects.push(op);
+      continue;
+    }
     if (op.type === "captions") {
       style = op.style;
       continue;
@@ -53,6 +81,7 @@ export function timelineState(history: TimelineHistory) {
         .filter((s) => s.start < s.end);
       if (!segments.length) throw Error("Empty lyric range");
       short = op;
+      effects.push(op);
       continue;
     }
     const s = segments[op.index];
@@ -73,6 +102,7 @@ export function timelineState(history: TimelineHistory) {
   }
   return {
     segments,
+    effects,
     style,
     short,
     length: segments.reduce((n, s) => n + s.end - s.start, 0),

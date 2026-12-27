@@ -354,5 +354,58 @@ it("keeps timeline drafts owner-only and rejects stale revisions", async () => {
     expect((await access(other, true)).ok).toBe(false);
     expect((await access(owner, true)).ok).toBe(false);
     expect((await access(owner, false)).data.history).toEqual(history);
+    await tx`update public.versions set test_run=true where id=${version}`;
+    expect((await access(owner, false)).ok).toBe(false);
+    expect((await access(owner, true)).ok).toBe(false);
+    await tx`update public.versions set test_run=false,render_attempt=2 where id=${version}`;
+    const [replacement] =
+      await tx`insert into public.renders(owner_id,version_id,kind,render_attempt,path) values(${owner.user_id},${version},'master',2,'replacement.mp4') returning id`;
+    expect((await access(owner, false)).data).toMatchObject({
+      source: replacement.id,
+      bound_source: render.id,
+    });
+    const submit = (ctx: Ctx, id: string, h: object) =>
+      call(tx, "mdf_web", "video_timeline", [
+        ctx,
+        version,
+        { source_render_id: id, history: h },
+      ]);
+    expect(await submit(owner, render.id, history)).toMatchObject({
+      ok: false,
+      code: "validation",
+    });
+    expect(await submit(owner, replacement.id, history)).toMatchObject({
+      ok: false,
+      code: "validation",
+    });
+    const pat = await token(tx, owner, ["read", "create"]);
+    expect(await submit(keyed(pat), replacement.id, history)).toMatchObject({
+      ok: false,
+      code: "forbidden_scope",
+    });
+    const save = await call(tx, "mdf_web", "timeline_draft", [
+      owner,
+      version,
+      1,
+      replacement.id,
+      history,
+    ]);
+    expect(save.data).toMatchObject({
+      revision: 2,
+      bound_source: replacement.id,
+    });
+    expect(
+      await submit(owner, replacement.id, { ...history, cursor: 1 }),
+    ).toMatchObject({ ok: false, code: "validation" });
+    const result = await submit(owner, replacement.id, history);
+    expect((await access(owner, false)).data.job).toEqual(
+      result.data.jobs[0].job_id,
+    );
+    await tx`delete from public.renders where id=${replacement.id}`;
+    expect((await access(owner, false)).data).toMatchObject({
+      revision: 2,
+      history,
+      bound_source: null,
+    });
   });
 });

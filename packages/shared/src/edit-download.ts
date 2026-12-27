@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
-import { open, realpath } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { open, realpath, stat } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import { Readable } from "node:stream";
 import { promisify } from "node:util";
@@ -53,38 +54,10 @@ export async function previewSource(
   metadata = false,
 ) {
   try {
-    const [base, directory, file] = await Promise.all([
-      realpath(root),
-      realpath(song),
-      realpath(output),
-    ]);
-    for (const rel of [relative(base, directory), relative(directory, file)]) {
-      if (!rel || rel === ".." || rel.startsWith(".." + sep) || isAbsolute(rel))
-        return new Response(null, { status: 404 });
-    }
-    if (!file.toLowerCase().endsWith(".mp4"))
-      return new Response(null, { status: 404 });
+    const file = await resolvePreview(root, song, output);
     if (metadata) {
-      const { stdout } = await promisify(execFile)(
-        mediaTool("ffprobe"),
-        [
-          "-v",
-          "error",
-          "-f",
-          "mov",
-          "-protocol_whitelist",
-          "file",
-          "-show_entries",
-          "format=duration",
-          "-of",
-          "csv=p=0",
-          file,
-        ],
-        { windowsHide: true, timeout: 10000 },
-      );
-      const duration = Math.round(Number(stdout.trim()) * 1000);
-      if (!Number.isSafeInteger(duration) || duration <= 0)
-        return new Response(null, { status: 422 });
+      const duration = await measureDuration(file);
+      if (!duration) return new Response(null, { status: 422 });
       return Response.json(
         { duration },
         { headers: { "Cache-Control": "private, no-store" } },
@@ -129,4 +102,58 @@ export async function previewSource(
   } catch {
     return new Response(null, { status: 404 });
   }
+}
+
+async function resolvePreview(root: string, song: string, output: string) {
+  const [base, directory, file] = await Promise.all([
+    realpath(root),
+    realpath(song),
+    realpath(output),
+  ]);
+  for (const rel of [relative(base, directory), relative(directory, file)]) {
+    if (!rel || rel === ".." || rel.startsWith(".." + sep) || isAbsolute(rel))
+      throw Error("Unavailable");
+  }
+  if (!file.toLowerCase().endsWith(".mp4")) throw Error("Unavailable");
+  return file;
+}
+async function measureDuration(file: string) {
+  const { stdout } = await promisify(execFile)(
+    mediaTool("ffprobe"),
+    [
+      "-v",
+      "error",
+      "-f",
+      "mov",
+      "-protocol_whitelist",
+      "file",
+      "-show_entries",
+      "format=duration",
+      "-of",
+      "csv=p=0",
+      file,
+    ],
+    { windowsHide: true, timeout: 10000 },
+  );
+  const duration = Math.round(Number(stdout.trim()) * 1000);
+  if (!Number.isSafeInteger(duration) || duration <= 0) return 0;
+  return duration;
+}
+export async function sourceFingerprint(file: string) {
+  const info = await stat(file, { bigint: true });
+  return createHash("sha256")
+    .update([info.ino, info.size, info.mtimeNs, info.ctimeNs].join("/"))
+    .digest("hex");
+}
+export async function previewMetadata(
+  root: string,
+  song: string,
+  output: string,
+) {
+  const file = await resolvePreview(root, song, output);
+  const [duration, fingerprint] = await Promise.all([
+    measureDuration(file),
+    sourceFingerprint(file),
+  ]);
+  return { duration, fingerprint };
 }

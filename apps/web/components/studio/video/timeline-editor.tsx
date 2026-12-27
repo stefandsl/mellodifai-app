@@ -14,10 +14,13 @@ import type { Clip } from "@/lib/studio/clips";
 import { type StudioKey, st } from "@/lib/studio/i18n";
 import type { timelineDraft } from "@/lib/studio/timeline";
 import { EditVersion } from "./edit-tab";
+import { TimelineEffects } from "./timeline-effects";
 
 type Draft = Awaited<ReturnType<typeof timelineDraft>>;
 const button =
   "min-h-10 rounded-xl bg-[var(--surface-2)] px-3 text-sm font-semibold disabled:opacity-40";
+const field =
+  "min-h-10 max-w-full rounded-xl bg-[var(--surface-2)] px-2 text-sm text-[var(--fg)]";
 const stamp = (ms: number) => (ms / 1000).toFixed(2) + " s";
 
 export function TimelineEditor({
@@ -32,7 +35,7 @@ export function TimelineEditor({
   const lang = useLocale();
   const t = (key: StudioKey) => st(lang, key);
   const [draft, setDraft] = useState(initial);
-  const [duration, setDuration] = useState(initial.history?.duration ?? 0);
+  const duration = draft.duration;
   const [time, setTime] = useState(0);
   const [playable, setPlayable] = useState(false);
   const [mediaError, setMediaError] = useState(false);
@@ -42,7 +45,7 @@ export function TimelineEditor({
   const [busy, setBusy] = useState(false);
   const locked = useRef(false);
   const [error, setError] = useState(false);
-  const [job, setJob] = useState("");
+  const [job, setJob] = useState(initial.job);
   const [first, setFirst] = useState(0),
     [last, setLast] = useState(0);
   const [layout, setLayout] = useState<"blur" | "crop">("blur");
@@ -63,31 +66,12 @@ export function TimelineEditor({
         return;
       setPlayable(true);
       setMediaError(false);
-      setDuration(Math.round(video.duration * 1000));
       video.currentTime = start / 1000;
     }
     video.addEventListener("loadedmetadata", ready);
     if (video.readyState >= 1) ready();
     return () => video.removeEventListener("loadedmetadata", ready);
   }, [initial.history]);
-  // Keep the edit controls usable on browsers without a decoder for this source.
-  useEffect(() => {
-    if (duration || !initial.source) return;
-    const controller = new AbortController();
-    fetch(`/media/edit-files/${initial.source}?preview=metadata`, {
-      signal: controller.signal,
-    })
-      .then(async (response) => {
-        if (!response.ok) throw Error();
-        const { duration: measured } = await response.json();
-        if (!Number.isSafeInteger(measured) || measured <= 0) throw Error();
-        if (!controller.signal.aborted) setDuration(measured);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setError(true);
-      });
-    return () => controller.abort();
-  }, [duration, initial.source]);
   const active = useRef(0);
   const history = useMemo(
     () =>
@@ -183,7 +167,7 @@ export function TimelineEditor({
           version,
           draft.source,
           draft.revision,
-          duration,
+          draft.fingerprint,
           op,
         );
         if (!next?.history) throw Error();
@@ -253,6 +237,7 @@ export function TimelineEditor({
       eyebrow={t("timeline.title")}
       subtitle={t("timeline.hint")}
     >
+      {draft.changed && <p role="status">{t("timeline.sourceChanged")}</p>}
       {!draft.source ? (
         <p>{t("vedit.missingSource")}</p>
       ) : (
@@ -316,7 +301,7 @@ export function TimelineEditor({
             )}
           </figure>
           {mediaError && <p role="status">{t("timeline.codec")}</p>}
-          {!duration && !error && <p role="status">{t("vedit.loading")}</p>}
+          {!duration && <p role="status">{t("vedit.missingSource")}</p>}
           <section aria-label={t("timeline.track")} className="space-y-2">
             <header className="flex flex-wrap items-center gap-3">
               <button
@@ -332,7 +317,11 @@ export function TimelineEditor({
               </output>
               <label>
                 {t("timeline.zoom")}{" "}
-                <select value={zoom} onChange={(e) => setZoom(+e.target.value)}>
+                <select
+                  className={field}
+                  value={zoom}
+                  onChange={(e) => setZoom(+e.target.value)}
+                >
                   {[1, 2, 4, 8].map((n) => (
                     <option key={n} value={n}>
                       {n}×
@@ -342,6 +331,7 @@ export function TimelineEditor({
               </label>
               <label>
                 <input
+                  className="rounded border-[var(--hairline)] bg-[var(--surface-2)] accent-[var(--fg)]"
                   type="checkbox"
                   checked={snap}
                   onChange={(e) => setSnap(e.target.checked)}
@@ -354,7 +344,7 @@ export function TimelineEditor({
                 <input
                   aria-label={t("timeline.time")}
                   disabled={!enabled || !segments.length}
-                  className="w-full"
+                  className="w-full rounded-xl bg-[var(--surface-2)] accent-[var(--fg)]"
                   type="range"
                   min={0}
                   max={length}
@@ -458,6 +448,7 @@ export function TimelineEditor({
             <label>
               {t("vedit.style")}{" "}
               <select
+                className={field}
                 disabled={!enabled || !lines.length}
                 value={style ?? ""}
                 onChange={(e) =>
@@ -485,7 +476,7 @@ export function TimelineEditor({
                     <label className="min-w-0 max-w-full" key={k}>
                       {t(`vedit.${k}`)}{" "}
                       <select
-                        className="max-w-full"
+                        className={field}
                         value={k === "first" ? first : last}
                         onChange={(e) => {
                           const i = +e.target.value;
@@ -510,6 +501,7 @@ export function TimelineEditor({
                   <label>
                     {t("vedit.layout")}{" "}
                     <select
+                      className={field}
                       value={layout}
                       onChange={(e) =>
                         setLayout(e.target.value as typeof layout)
@@ -525,6 +517,7 @@ export function TimelineEditor({
                   <label>
                     {t("vedit.platform")}{" "}
                     <select
+                      className={field}
                       value={platform}
                       onChange={(e) =>
                         setPlatform(e.target.value as typeof platform)
@@ -558,6 +551,13 @@ export function TimelineEditor({
               </details>
             )}
           </section>
+          {segment && (
+            <TimelineEffects
+              disabled={!enabled}
+              segment={segment}
+              apply={act}
+            />
+          )}
           <button
             type="button"
             className={button}
@@ -566,16 +566,16 @@ export function TimelineEditor({
           >
             {t("timeline.export")}
           </button>
-          {job && (
-            <ul>
-              <EditVersion
-                key={job}
-                job={{ id: job, status: "queued", operation: "video_timeline" }}
-                created
-              />
-            </ul>
-          )}
         </>
+      )}
+      {job && (
+        <ul>
+          <EditVersion
+            key={job}
+            job={{ id: job, status: "queued", operation: "video_timeline" }}
+            created
+          />
+        </ul>
       )}
       {error && (
         <p role="alert">

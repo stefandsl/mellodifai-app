@@ -20,9 +20,41 @@ import {
   type VerbContext,
   writeComposition,
 } from "@makemyclip/editor";
-import type { timelineState, VideoEdit } from "@mellodifai/shared";
+import type { TimelineOp, timelineState, VideoEdit } from "@mellodifai/shared";
 
 import type { timedWords } from "./engine.js";
+
+function effectVerb(
+  edit: Extract<
+    TimelineOp,
+    { type: "preset" | "target" | "loudness" | "reframe" }
+  >,
+): CompositionVerb {
+  switch (edit.type) {
+    case "reframe":
+      return {
+        verb: "reframe",
+        aspect: edit.aspect,
+        fit: edit.fit === "fill" ? "cover" : "blur",
+      };
+    case "target":
+      return { verb: "set_target", target: edit.platform };
+    case "loudness":
+      return { verb: "set_loudness", targetLufs: edit.lufs };
+    case "preset":
+      return {
+        verb: "apply_preset",
+        preset: edit.preset,
+        fromSec: edit.from_sec,
+        toSec: edit.to_sec,
+        text: edit.text,
+        name: edit.name,
+        role: edit.role,
+        handle: edit.handle,
+        cta: edit.cta,
+      };
+  }
+}
 
 function targetWarning(message: string) {
   if (message.includes("TikTok takes uploads")) return "tiktokDuration";
@@ -128,7 +160,7 @@ export async function renderEdit() {
   switch (edit.operation) {
     case "video_timeline": {
       if (!timelineCuts) throw Error("Missing timeline");
-      const { segments, style, short } = timelineCuts;
+      const { segments, style, effects } = timelineCuts;
       if (
         !segments.length ||
         segments.some((s) => s.end > Math.ceil(ref.durationSec * 1000))
@@ -155,7 +187,33 @@ export async function renderEdit() {
           verbs.push({ verb: "caption_speech", clipId: id, style });
         offset += s.end - s.start;
       }
-      if (short)
+      let pictureEnd = offset / 1000;
+      for (const effect of effects) {
+        if (effect.type !== "short") {
+          if (effect.type === "preset") {
+            if (effect.preset === "end-card") {
+              const end = pictureEnd + (effect.to_sec - effect.from_sec);
+              verbs.push(
+                effectVerb({ ...effect, from_sec: pictureEnd, to_sec: end }),
+              );
+              pictureEnd = end;
+              continue;
+            }
+            // Project the source range onto the clips that survived later cuts.
+            const project = (sec: number) =>
+              segments.reduce(
+                (n, s) =>
+                  n + Math.max(0, Math.min(sec, s.end / 1000) - s.start / 1000),
+                0,
+              );
+            const from_sec = project(effect.from_sec),
+              to_sec = project(effect.to_sec);
+            if (to_sec > from_sec)
+              verbs.push(effectVerb({ ...effect, from_sec, to_sec }));
+          } else verbs.push(effectVerb(effect));
+          continue;
+        }
+        const short = effect;
         verbs.push(
           { verb: "set_target", target: short.platform },
           {
@@ -165,6 +223,7 @@ export async function renderEdit() {
           },
           { verb: "set_loudness", targetLufs: -14 },
         );
+      }
       reportWarnings((await applyVerbs(verbs, ctx)).warnings);
       break;
     }
@@ -224,30 +283,16 @@ export async function renderEdit() {
       verb = { verb: "caption_speech", style: edit.style, clipId };
       break;
     case "video_reframe":
-      verb = {
-        verb: "reframe",
-        aspect: edit.aspect,
-        fit: edit.fit === "fill" ? "cover" : "blur",
-      };
+      verb = effectVerb({ ...edit, type: "reframe" });
       break;
     case "video_target":
-      verb = { verb: "set_target", target: edit.platform };
+      verb = effectVerb({ ...edit, type: "target" });
       break;
     case "video_loudness":
-      verb = { verb: "set_loudness", targetLufs: edit.lufs };
+      verb = effectVerb({ ...edit, type: "loudness" });
       break;
     case "video_preset":
-      verb = {
-        verb: "apply_preset",
-        preset: edit.preset,
-        fromSec: edit.from_sec,
-        toSec: edit.to_sec,
-        text: edit.text,
-        name: edit.name,
-        role: edit.role,
-        handle: edit.handle,
-        cta: edit.cta,
-      };
+      verb = effectVerb({ ...edit, type: "preset" });
       break;
   }
   if (verb) {

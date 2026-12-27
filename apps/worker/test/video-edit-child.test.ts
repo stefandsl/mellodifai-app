@@ -1,3 +1,4 @@
+import { type TimelineOp, timelineState } from "@mellodifai/shared";
 import { expect, it, vi } from "vitest";
 import { renderEdit } from "../src/video-edit/child.js";
 
@@ -6,6 +7,7 @@ const fixture = vi.hoisted(() => ({
   style: "none",
   platform: "tiktok",
 }));
+let cuts: ReturnType<typeof timelineState> | undefined;
 const apply = vi.hoisted(() =>
   vi.fn(async (verbs: { verb: string }[]) => ({
     warnings: verbs.some((v) => v.verb === "set_target")
@@ -23,6 +25,7 @@ vi.mock("node:fs/promises", async (importOriginal) => ({
     JSON.stringify({
       input: "fixture.mp4",
       edit: fixture,
+      timelineCuts: cuts,
       range: { fromIndex: 0, toIndex: 0 },
       lines: [],
     }),
@@ -41,7 +44,7 @@ vi.mock("@makemyclip/editor", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@makemyclip/editor")>()),
   ingest: async () => ({
     mediaId: "source",
-    ref: { video: { width: 1280, height: 720, fps: 30 } },
+    ref: { durationSec: 10, video: { width: 1280, height: 720, fps: 30 } },
   }),
   appendOp: vi.fn(),
   writeComposition: vi.fn(),
@@ -104,3 +107,59 @@ function deferred() {
   });
   return { resolve, promise };
 }
+
+it("exports every timeline effect through the E2 verbs in history order", async () => {
+  const names = [
+    "push-in",
+    "pull-back",
+    "punch-in",
+    "hook-title",
+    "name-tag",
+    "hook-card",
+    "end-card",
+  ] as const;
+  const operations: TimelineOp[] = [
+    { type: "trim", index: 0, start: 1000, end: 4000 },
+    ...names.map((preset) => ({
+      type: "preset" as const,
+      preset,
+      from_sec: 2,
+      to_sec: 3,
+      text: preset.startsWith("hook-") ? "Hello" : undefined,
+      name: preset === "end-card" || preset === "name-tag" ? "Name" : undefined,
+    })),
+    { type: "preset", preset: "push-in", from_sec: 4, to_sec: 5 },
+    { type: "reframe", aspect: "1:1", fit: "fill" },
+    { type: "loudness", lufs: -18 },
+    { type: "target", platform: "youtube" },
+  ];
+  cuts = timelineState({
+    duration: 5000,
+    operations,
+    cursor: operations.length,
+  });
+  fixture.operation = "video_timeline";
+  apply.mockClear();
+  try {
+    await renderEdit();
+    expect(apply.mock.calls.flatMap(([verbs]) => verbs).slice(1)).toEqual([
+      ...names.map((preset) =>
+        expect.objectContaining({
+          verb: "apply_preset",
+          preset,
+          fromSec: preset === "end-card" ? 3 : 1,
+          toSec: preset === "end-card" ? 4 : 2,
+          text: preset.startsWith("hook-") ? "Hello" : undefined,
+          name:
+            preset === "end-card" || preset === "name-tag" ? "Name" : undefined,
+        }),
+      ),
+      { verb: "reframe", aspect: "1:1", fit: "cover" },
+      { verb: "set_loudness", targetLufs: -18 },
+      { verb: "set_target", target: "youtube" },
+    ]);
+  } finally {
+    cuts = undefined;
+    fixture.operation = "video_short";
+  }
+});
