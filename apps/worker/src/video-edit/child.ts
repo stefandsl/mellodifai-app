@@ -25,8 +25,13 @@ async function run() {
     input,
     edit,
     lines,
-  }: { input: string; edit: VideoEdit; lines: ReturnType<typeof timedWords> } =
-    JSON.parse(await readFile("edit.json", "utf8"));
+    range,
+  }: {
+    input: string;
+    edit: VideoEdit;
+    range: { fromIndex: number; toIndex: number } | null;
+    lines: ReturnType<typeof timedWords>;
+  } = JSON.parse(await readFile("edit.json", "utf8"));
   const { mediaId, ref } = await ingest({ path: input });
   if (!ref.video) throw new Error("Missing video");
   await appendOp({
@@ -76,7 +81,10 @@ async function run() {
           requestedLanguage: "auto",
           sourceSize: file.size,
           sourceMtimeMs: file.mtimeMs,
-          words,
+          words:
+            range && id !== clipId
+              ? words.slice(range.fromIndex, range.toIndex + 1)
+              : words,
         },
       };
     },
@@ -125,13 +133,16 @@ async function run() {
       return;
     }
     case "video_short": {
-      const fromIndex = lines.slice(0, edit.first_line - 1).flat().length;
-      const toIndex = lines.slice(0, edit.last_line).flat().length - 1;
+      if (!range) throw new Error("Invalid lyric range");
       timeline = "short";
       verb = {
         verb: "make_short",
         source: "main",
-        ranges: [{ clipId, fromIndex, toIndex }],
+        aspect: "9:16",
+        layout: edit.layout,
+        targetLufs: -14,
+        captions: !edit.style,
+        ranges: [{ clipId, ...range }],
       };
       break;
     }
@@ -166,6 +177,35 @@ async function run() {
       break;
   }
   await applyVerbs([verb], ctx, timeline);
+  if (edit.operation === "video_short") {
+    if (edit.platform) {
+      await applyVerbs(
+        [
+          { verb: "set_target", target: edit.platform },
+          {
+            verb: "reframe",
+            aspect: "9:16",
+            fit: edit.layout === "blur" ? "blur" : "cover",
+          },
+          { verb: "set_loudness", targetLufs: -14 },
+        ],
+        ctx,
+        timeline,
+      );
+    }
+    if (edit.style) {
+      const comp = await readComposition(timeline);
+      const picture = comp.tracks
+        .flatMap((track) => track.clips)
+        .find((clip) => clip.kind === "media");
+      if (!picture) throw new Error("Missing short video");
+      await applyVerbs(
+        [{ verb: "caption_speech", clipId: picture.id, style: edit.style }],
+        ctx,
+        timeline,
+      );
+    }
+  }
   const [result] = await exportTimelines([timeline], process.cwd());
   if (!result || "error" in result) throw new Error("Render failed");
 }

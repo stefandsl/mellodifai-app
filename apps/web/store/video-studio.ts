@@ -9,7 +9,7 @@ import { persist } from "zustand/middleware";
 import type { Clip, VisualizerVideo } from "@/lib/studio/clips";
 import { useKnownClips } from "./details";
 
-export type StudioTab = "preset" | "style" | "text" | "effects";
+export type StudioTab = "preset" | "style" | "text" | "effects" | "edit";
 
 export type SettledAttempt = {
   requestedAt?: string | null;

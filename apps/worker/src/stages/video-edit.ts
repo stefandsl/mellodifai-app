@@ -65,6 +65,7 @@ export const videoEdit: StageHandler = async (ctx) => {
       output.interchange_path ?? null,
     );
   const edit = { operation, ...options.data } as VideoEdit;
+  await ctx.progress(10);
   const { path, subtitles, workspace } = await editVideo(
     ctx.ws.root,
     source.path,
@@ -74,6 +75,7 @@ export const videoEdit: StageHandler = async (ctx) => {
   );
   try {
     ctx.signal.throwIfAborted();
+    await ctx.progress(85);
     const media = subtitles ? source.path : path;
     let preview = subtitles ? source.preview_path : null;
     if (!preview) {

@@ -1,19 +1,21 @@
 import { z } from "zod";
+import { parseLyricTiming } from "./rewrite.js";
 
 const version_id = z.string().uuid();
 const label = z.string().trim().min(1).max(200);
 const source = { version_id, source_render_id: version_id.optional() };
+export const captionStyle = z.enum([
+  "bold-yellow",
+  "clean-box",
+  "one-word",
+  "sentence-highlight",
+  "word-box",
+  "word-highlight",
+]);
 export const videoEditInputs = {
   video_captions: z.strictObject({
     ...source,
-    style: z.enum([
-      "bold-yellow",
-      "clean-box",
-      "one-word",
-      "sentence-highlight",
-      "word-box",
-      "word-highlight",
-    ]),
+    style: captionStyle,
   }),
   video_reframe: z.strictObject({
     ...source,
@@ -31,6 +33,9 @@ export const videoEditInputs = {
   video_short: z
     .strictObject({
       ...source,
+      platform: z.enum(["shorts", "reels", "tiktok"]).optional(),
+      layout: z.enum(["blur", "crop"]).optional(),
+      style: captionStyle.optional(),
       first_line: z.number().int().positive(),
       last_line: z.number().int().positive(),
     })
@@ -66,3 +71,42 @@ export type VideoEdit = {
     (typeof videoEditInputs)[K]
   >;
 }[keyof typeof videoEditInputs];
+
+export function timedWords(raw: unknown) {
+  return (parseLyricTiming(raw)?.lines ?? []).map((line) => {
+    if (line.words?.length)
+      return line.words.map((w) => ({
+        text: w.word,
+        startSec: w.start,
+        endSec: w.end,
+      }));
+    const tokens = line.text.trim().split(/\s+/u).filter(Boolean);
+    return tokens.map((text, i) => ({
+      text,
+      startSec: line.start + ((line.end - line.start) * i) / tokens.length,
+      endSec: line.start + ((line.end - line.start) * (i + 1)) / tokens.length,
+    }));
+  });
+}
+
+// The editor uses inclusive word indices. Studio line numbers start at one.
+export function lyricWordRange(
+  lines: readonly (readonly unknown[])[],
+  first: number,
+  last: number,
+) {
+  if (
+    !Number.isInteger(first) ||
+    !Number.isInteger(last) ||
+    first < 1 ||
+    last < first ||
+    last > lines.length ||
+    !lines[first - 1]?.length ||
+    !lines[last - 1]?.length
+  )
+    return null;
+  return {
+    fromIndex: lines.slice(0, first - 1).flat().length,
+    toIndex: lines.slice(0, last).flat().length - 1,
+  };
+}

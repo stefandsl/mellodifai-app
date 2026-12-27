@@ -36,6 +36,7 @@ import {
 import { trackFor } from "../feed/clip-card";
 import { Segmented } from "../ui";
 import { useMissingMedia } from "../worker-state";
+import { EditTab } from "./edit-tab";
 import { EffectsTab } from "./effects-tab";
 import { PresetTab } from "./preset-tab";
 import { StyleTab } from "./style-tab";
@@ -54,7 +55,7 @@ const TABS: { id: StudioTab; label: StudioKey }[] = [
   { id: "effects", label: "vs.tabEffects" },
 ];
 
-function Tabs() {
+function Tabs({ editable }: { editable: boolean }) {
   const lang = useLocale();
   const tab = useVideoStudio((s) => s.tab);
   const setTab = useVideoStudio((s) => s.setTab);
@@ -64,8 +65,12 @@ function Tabs() {
       aria-label={st(lang, "vs.tabs")}
       className="flex shrink-0 border-b border-[var(--hairline)] px-4"
     >
-      {TABS.map((item) => {
-        const selected = item.id === tab;
+      {(editable
+        ? [...TABS, { id: "edit", label: "vedit.tab" } as const]
+        : TABS
+      ).map((item) => {
+        const selected =
+          item.id === (!editable && tab === "edit" ? "preset" : tab);
         return (
           <button
             key={item.id}
@@ -90,8 +95,10 @@ function Tabs() {
   );
 }
 
-function Panel() {
-  const tab = useVideoStudio((s) => s.tab);
+function Panel({ editClip }: { editClip: Clip | null }) {
+  const tab = useVideoStudio((s) =>
+    !editClip && s.tab === "edit" ? "preset" : s.tab,
+  );
   return (
     <div
       id="vs-panel"
@@ -99,7 +106,9 @@ function Panel() {
       aria-labelledby={`vs-tab-${tab}`}
       className="min-h-0 flex-1 overflow-y-auto px-4 py-4 scrollbar-thin"
     >
-      {tab === "preset" ? (
+      {tab === "edit" && editClip ? (
+        <EditTab key={editClip.id} clip={editClip} />
+      ) : tab === "preset" ? (
         <PresetTab />
       ) : tab === "style" ? (
         <StyleTab />
@@ -337,6 +346,11 @@ export function VideoStudio() {
     snapshot ? s.known[snapshot.id] : undefined,
   );
   const clip = setup ? null : (fresh ?? snapshot);
+  const editable = Boolean(
+    clip &&
+      !clip.trashedAt &&
+      (clip.videoUrl || clip.visualizers?.some((v) => v.url)),
+  );
   const currentTitle = usePlayer((s) => s.queue[s.index]?.title ?? "");
   const title = clip ? clip.title || st(lang, "clip.untitled") : currentTitle;
   return (
@@ -387,8 +401,8 @@ export function VideoStudio() {
               </div>
             </div>
             <div className="flex min-h-0 flex-1 flex-col border-[var(--hairline)] lg:w-[380px] lg:flex-none lg:border-r">
-              <Tabs />
-              <Panel />
+              <Tabs editable={editable} />
+              <Panel editClip={editable ? clip : null} />
             </div>
           </div>
 

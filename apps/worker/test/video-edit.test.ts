@@ -123,6 +123,52 @@ beforeAll(() =>
   }),
 );
 
+it("renders a styled vertical Short from the chosen lyric line", () =>
+  withFolder(async (root) => {
+    const source = join(root, "source.mp4");
+    await writeFile(source, sourceClip);
+    const result = await editVideo(
+      root,
+      source,
+      {
+        operation: "video_short",
+        version_id: randomUUID(),
+        first_line: 2,
+        last_line: 2,
+        platform: "reels",
+        layout: "blur",
+        style: "word-highlight",
+      },
+      {
+        source: "timing",
+        lines: [
+          { text: "First line", start: 0, end: 0.3 },
+          { text: "Second line", start: 0.4, end: 0.95 },
+        ],
+      },
+      new AbortController().signal,
+    );
+    const probe = JSON.parse(
+      execFileSync(
+        mediaTool("ffprobe"),
+        [
+          "-v",
+          "error",
+          "-select_streams",
+          "v:0",
+          "-show_entries",
+          "stream=width,height,duration",
+          "-of",
+          "json",
+          result.path,
+        ],
+        { encoding: "utf8" },
+      ),
+    ).streams[0];
+    expect(probe.width / probe.height).toBe(9 / 16);
+    // The engine keeps a short lead-in before the first selected word.
+    expect(Number(probe.duration)).toBeCloseTo(0.73, 1);
+  }));
 it.each(["fcpxml", "xmeml", "mp4", "upload failure"])(
   "processes a prior edit as %s",
   async (format) => {
@@ -172,6 +218,7 @@ it.each(["fcpxml", "xmeml", "mp4", "upload failure"])(
         version: { id: version_id, lang: "en" },
         project: { id: randomUUID() },
         ws: { root },
+        progress: vi.fn(),
         signal: new AbortController().signal,
         storage: { upload },
       } as unknown as StageContext;

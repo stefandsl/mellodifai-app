@@ -44,6 +44,13 @@ const mock = vi.hoisted(() => ({
   refresh: vi.fn(),
   toast: { success: vi.fn(), error: vi.fn() },
 }));
+const edits = vi.hoisted(() => ({
+  requestVideoEdit: vi.fn(),
+  listVideoEdits: vi.fn(),
+  readVideoEdit: vi.fn(),
+  cancelVideoEdit: vi.fn(),
+}));
+vi.mock("@/app/actions/video-edits", () => edits);
 vi.mock("@/app/actions/visualizer", () => ({
   requestVisualizer: mock.requestVisualizer,
   keepAudioWithVisualizer: vi.fn(),
@@ -1172,4 +1179,74 @@ it("blocks an otherwise renderable video without Chrome", () => {
   expect(
     within(dialog).getByRole("button", { name: /Renderizza video/u }),
   ).toBeDisabled();
+});
+
+describe("owner edit controls", () => {
+  it("explains absent timing while keeping failed and cancelled versions visible", async () => {
+    edits.listVideoEdits.mockResolvedValue([
+      { id: "a", operation: "video_short" },
+      { id: "b", operation: "video_captions" },
+    ]);
+    edits.readVideoEdit.mockImplementation(async (id) => ({
+      status: id === "a" ? "failed" : "cancelled",
+      progress: null,
+      files: null,
+    }));
+    const view = within(studio({ ...clip, videoUrl: "/media/source.mp4" }));
+    fireEvent.click(view.getByRole("tab", { name: "Modifica" }));
+    expect(view.getByRole("button", { name: "Crea Short" })).toBeDisabled();
+    expect(view.getByText(/Servono i tempi/)).toBeVisible();
+    expect(await view.findByText(/Modifica non riuscita/)).toBeVisible();
+    expect(await view.findByText("Annullato")).toBeVisible();
+  });
+  it("submits the selected lines, framing and style and can cancel the running job", async () => {
+    edits.listVideoEdits
+      .mockResolvedValueOnce([])
+      .mockResolvedValue([{ id: "j", operation: "video_short" }]);
+    edits.readVideoEdit.mockResolvedValue({
+      status: "running",
+      progress: 0.85,
+      files: null,
+    });
+    edits.requestVideoEdit.mockResolvedValue({ ok: true, id: "j" });
+    edits.cancelVideoEdit.mockResolvedValue({ ok: true });
+    const view = within(
+      studio({
+        ...clip,
+        videoUrl: "/media/source.mp4",
+        takes: [
+          {
+            ...clip.takes[0]!,
+            timing: {
+              source: "timing",
+              lines: [
+                { text: "Una", start: 0, end: 1 },
+                { text: "Due", start: 1, end: 3 },
+              ],
+            },
+          },
+        ],
+      }),
+    );
+    fireEvent.click(view.getByRole("tab", { name: "Modifica" }));
+    await view.findByText("Le versioni create appariranno qui.");
+    fireEvent.change(view.getByLabelText("Dalla riga"), {
+      target: { value: "2" },
+    });
+    fireEvent.change(view.getByLabelText("Piattaforma"), {
+      target: { value: "tiktok" },
+    });
+    fireEvent.click(view.getByRole("button", { name: "Crea Short" }));
+    expect(edits.requestVideoEdit).toHaveBeenCalledWith("video_short", {
+      version_id: clip.id,
+      first_line: 2,
+      last_line: 2,
+      platform: "tiktok",
+      layout: "blur",
+      style: "clean-box",
+    });
+    expect(await view.findByText(/Elaborazione 85%/)).toBeVisible();
+    fireEvent.click(view.getByRole("button", { name: "Annulla" }));
+    expect(edits.cancelVideoEdit).toHaveBeenCalledWith("j");
+  });
 });
