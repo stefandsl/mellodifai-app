@@ -150,6 +150,9 @@ it("serves seekable full-quality preview bytes only inside this song", () =>
     await mkdir(song);
     const video = join(song, "master.mp4");
     await writeFile(video, sourceClip);
+    expect(
+      await (await previewSource(root, song, video, null, true)).json(),
+    ).toEqual({ duration: 1000 });
     for (const [range, start, end] of [
       ["bytes=0-31", 0, 32],
       ["bytes=-24", sourceClip.length - 24, sourceClip.length],

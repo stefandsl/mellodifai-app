@@ -40,6 +40,7 @@ export async function GET(
       join(root, "projects", version.project_id, version.lang),
       data.path,
       _request.headers.get("range"),
+      new URL(_request.url).searchParams.get("preview") === "metadata",
     );
   return editDownload(
     join(root, "projects", version.project_id, version.lang),

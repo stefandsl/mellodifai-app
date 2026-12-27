@@ -34,6 +34,8 @@ export function TimelineEditor({
   const [draft, setDraft] = useState(initial);
   const [duration, setDuration] = useState(initial.history?.duration ?? 0);
   const [time, setTime] = useState(0);
+  const [playable, setPlayable] = useState(false);
+  const [mediaError, setMediaError] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [snap, setSnap] = useState(true);
@@ -59,6 +61,8 @@ export function TimelineEditor({
     function ready() {
       if (!video || !Number.isFinite(video.duration) || video.duration <= 0)
         return;
+      setPlayable(true);
+      setMediaError(false);
       setDuration(Math.round(video.duration * 1000));
       video.currentTime = start / 1000;
     }
@@ -66,6 +70,24 @@ export function TimelineEditor({
     if (video.readyState >= 1) ready();
     return () => video.removeEventListener("loadedmetadata", ready);
   }, [initial.history]);
+  // Keep the edit controls usable on browsers without a decoder for this source.
+  useEffect(() => {
+    if (duration || !initial.source) return;
+    const controller = new AbortController();
+    fetch(`/media/edit-files/${initial.source}?preview=metadata`, {
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        if (!response.ok) throw Error();
+        const { duration: measured } = await response.json();
+        if (!Number.isSafeInteger(measured) || measured <= 0) throw Error();
+        if (!controller.signal.aborted) setDuration(measured);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setError(true);
+      });
+    return () => controller.abort();
+  }, [duration, initial.source]);
   const active = useRef(0);
   const history = useMemo(
     () =>
@@ -107,7 +129,7 @@ export function TimelineEditor({
   }
   function toggle() {
     const video = player.current;
-    if (!video || !length || !duration) return;
+    if (!video || !length || !playable) return;
     if (video.paused) {
       if (time >= length) seek(0);
       void video.play().catch(() => setError(true));
@@ -250,7 +272,7 @@ export function TimelineEditor({
               preload="auto"
               playsInline
               src={"/media/edit-files/" + draft.source + "?preview=1"}
-              onError={() => setError(true)}
+              onError={() => setMediaError(true)}
               onPlay={() => setPlaying(true)}
               onPause={() => setPlaying(false)}
               onEnded={() => {
@@ -293,13 +315,14 @@ export function TimelineEditor({
               </figcaption>
             )}
           </figure>
+          {mediaError && <p role="status">{t("timeline.codec")}</p>}
           {!duration && !error && <p role="status">{t("vedit.loading")}</p>}
           <section aria-label={t("timeline.track")} className="space-y-2">
             <header className="flex flex-wrap items-center gap-3">
               <button
                 type="button"
                 className={button}
-                disabled={!enabled || !segments.length}
+                disabled={!enabled || !segments.length || !playable}
                 onClick={toggle}
               >
                 {t(playing ? "timeline.pause" : "timeline.play")}
@@ -330,6 +353,7 @@ export function TimelineEditor({
               <section style={{ width: zoom * 100 + "%" }}>
                 <input
                   aria-label={t("timeline.time")}
+                  disabled={!enabled || !segments.length}
                   className="w-full"
                   type="range"
                   min={0}

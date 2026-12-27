@@ -638,6 +638,8 @@ const it = {
   "vedit.captions": "Applica sottotitoli",
   "vedit.history": "Le tue versioni video",
   "timeline.title": "Montaggio video",
+  "timeline.codec":
+    "Questo browser non riesce a riprodurre il video. Puoi comunque modificarlo ed esportarlo.",
   "timeline.play": "Riproduci",
   "timeline.pause": "Pausa",
   "timeline.split": "Dividi",
@@ -1880,6 +1882,8 @@ const en: Record<StudioKey, string> = {
   "vedit.captions": "Apply captions",
   "vedit.history": "Your video versions",
   "timeline.title": "Video timeline",
+  "timeline.codec":
+    "This browser cannot play the source video. You can still edit and export it.",
   "timeline.play": "Play",
   "timeline.pause": "Pause",
   "timeline.split": "Split",

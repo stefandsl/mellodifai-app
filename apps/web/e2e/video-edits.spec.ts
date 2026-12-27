@@ -116,14 +116,21 @@ for (const journey of [
       await dialog.getByRole("tab", { name: "Modifica", exact: true }).click();
       if (journey.startsWith("owner splits")) {
         await dialog.getByRole("link", { name: "Montaggio video" }).click();
-        await expect(
-          page
-            .getByRole("region", { name: "Sequenza" })
-            .getByRole("button", { name: "Riproduci" }),
-        ).toBeEnabled();
         const playhead = page
           .getByRole("region", { name: "Sequenza" })
           .getByRole("slider", { name: "Posizione" });
+        await expect(playhead).toBeEnabled();
+        const preview = await page
+          .locator("video[aria-label]")
+          .getAttribute("src");
+        if (!preview) throw Error("Missing source");
+        const response = await page.request.get(preview, {
+          headers: { Range: "bytes=0-63" },
+        });
+        expect(response.status()).toBe(206);
+        expect(await response.body()).toEqual(
+          (await readFile(source)).subarray(0, 64),
+        );
         // Click the midpoint of the two-second source, a timed lyric boundary.
         const box = await playhead.boundingBox();
         if (!box) throw Error("Missing playhead");

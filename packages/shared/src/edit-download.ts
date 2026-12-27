@@ -1,6 +1,9 @@
+import { execFile } from "node:child_process";
 import { open, realpath } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import { Readable } from "node:stream";
+import { promisify } from "node:util";
+import { mediaTool } from "./media-tools.js";
 
 // Render rows name the edited video or XML. Only serve a media file inside
 // this song's edit workspace, including after resolving filesystem links.
@@ -47,6 +50,7 @@ export async function previewSource(
   song: string,
   output: string,
   range: string | null,
+  metadata = false,
 ) {
   try {
     const [base, directory, file] = await Promise.all([
@@ -60,6 +64,32 @@ export async function previewSource(
     }
     if (!file.toLowerCase().endsWith(".mp4"))
       return new Response(null, { status: 404 });
+    if (metadata) {
+      const { stdout } = await promisify(execFile)(
+        mediaTool("ffprobe"),
+        [
+          "-v",
+          "error",
+          "-f",
+          "mov",
+          "-protocol_whitelist",
+          "file",
+          "-show_entries",
+          "format=duration",
+          "-of",
+          "csv=p=0",
+          file,
+        ],
+        { windowsHide: true, timeout: 10000 },
+      );
+      const duration = Math.round(Number(stdout.trim()) * 1000);
+      if (!Number.isSafeInteger(duration) || duration <= 0)
+        return new Response(null, { status: 422 });
+      return Response.json(
+        { duration },
+        { headers: { "Cache-Control": "private, no-store" } },
+      );
+    }
     const handle = await open(file, "r");
     try {
       const { size } = await handle.stat();
