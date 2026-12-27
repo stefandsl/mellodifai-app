@@ -16,6 +16,7 @@ import {
   editWarning,
   lyricWordRange,
   timedWords,
+  timelineState,
   type VideoEdit,
 } from "@mellodifai/shared";
 import { mediaTool } from "@mellodifai/shared/media-tools";
@@ -97,7 +98,16 @@ export async function editVideo(
     const env = editorEnvironment(workspace);
     await writeFile(
       join(workspace, "edit.json"),
-      JSON.stringify({ input: editorInput, edit, lines, range }),
+      JSON.stringify({
+        input: editorInput,
+        edit,
+        lines,
+        range,
+        timelineCuts:
+          edit.operation === "video_timeline"
+            ? timelineState(edit.history)
+            : undefined,
+      }),
     );
     const bounded = AbortSignal.any([
       signal,

@@ -20,7 +20,7 @@ import {
   type VerbContext,
   writeComposition,
 } from "@makemyclip/editor";
-import type { VideoEdit } from "@mellodifai/shared";
+import type { timelineState, VideoEdit } from "@mellodifai/shared";
 
 import type { timedWords } from "./engine.js";
 
@@ -55,7 +55,9 @@ export async function renderEdit() {
     edit,
     lines,
     range,
+    timelineCuts,
   }: {
+    timelineCuts?: ReturnType<typeof timelineState>;
     input: string;
     edit: VideoEdit;
     range: { fromIndex: number; toIndex: number } | null;
@@ -119,10 +121,53 @@ export async function renderEdit() {
     },
   };
   const clipId = "source";
-  await applyVerbs([{ verb: "add_media", path: input, id: clipId }], ctx);
-  let verb: CompositionVerb;
+  if (edit.operation !== "video_timeline")
+    await applyVerbs([{ verb: "add_media", path: input, id: clipId }], ctx);
+  let verb: CompositionVerb | undefined;
   let timeline = "main";
   switch (edit.operation) {
+    case "video_timeline": {
+      if (!timelineCuts) throw Error("Missing timeline");
+      const { segments, style, short } = timelineCuts;
+      if (
+        !segments.length ||
+        segments.some((s) => s.end > Math.ceil(ref.durationSec * 1000))
+      )
+        throw Error("Invalid source range");
+      let offset = 0;
+      const verbs: CompositionVerb[] = [];
+      for (const [index, s] of segments.entries()) {
+        const id = "segment-" + index;
+        verbs.push({
+          verb: "add_media",
+          path: input,
+          id,
+          startSec: offset / 1000,
+          sourceInSec: s.start / 1000,
+          sourceOutSec: Math.min(ref.durationSec, s.end / 1000),
+        });
+        if (
+          style &&
+          words.some(
+            (w) => w.startSec < s.end / 1000 && w.endSec > s.start / 1000,
+          )
+        )
+          verbs.push({ verb: "caption_speech", clipId: id, style });
+        offset += s.end - s.start;
+      }
+      if (short)
+        verbs.push(
+          { verb: "set_target", target: short.platform },
+          {
+            verb: "reframe",
+            aspect: "9:16",
+            fit: short.layout === "blur" ? "blur" : "cover",
+          },
+          { verb: "set_loudness", targetLufs: -14 },
+        );
+      reportWarnings((await applyVerbs(verbs, ctx)).warnings);
+      break;
+    }
     case "video_export_interchange": {
       const xml = edit.format === "fcpxml" ? "edit.fcpxml" : "edit.xml";
       const cli = join(
@@ -205,8 +250,10 @@ export async function renderEdit() {
       };
       break;
   }
-  const applied = await applyVerbs([verb], ctx, timeline);
-  if (verb.verb === "set_target") reportWarnings(applied.warnings);
+  if (verb) {
+    const applied = await applyVerbs([verb], ctx, timeline);
+    if (verb.verb === "set_target") reportWarnings(applied.warnings);
+  }
   if (edit.operation === "video_short") {
     if (edit.platform) {
       const target = await applyVerbs(

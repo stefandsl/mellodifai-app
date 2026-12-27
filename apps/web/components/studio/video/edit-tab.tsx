@@ -1,5 +1,6 @@
 "use client";
 import { captionStyle, lyricWordRange, timedWords } from "@mellodifai/shared";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import {
   cancelVideoEdit,
@@ -20,7 +21,7 @@ type EditState = NonNullable<Awaited<ReturnType<typeof readVideoEdit>>>;
 function download(path: string, name: string) {
   return mediaUrl(path) + "?download=" + encodeURIComponent(name);
 }
-function Version({ job, created }: { job: Job; created: boolean }) {
+export function EditVersion({ job, created }: { job: Job; created: boolean }) {
   const lang = useLocale();
   const [state, setState] = useState<EditState | null>(null);
   const [error, setError] = useState<StudioKey | null>(null);
@@ -270,6 +271,12 @@ export function EditTab({ clip }: { clip: Clip }) {
   }
   return (
     <section className="space-y-5">
+      <Link
+        className={button + " inline-flex items-center"}
+        href={`/timeline/${clip.id}`}
+      >
+        {st(lang, "timeline.title")}
+      </Link>
       {error && <p role="alert">{error}</p>}
       <Section title={st(lang, "vedit.style")}>
         <Choice
@@ -406,7 +413,11 @@ export function EditTab({ clip }: { clip: Clip }) {
         {jobs?.length ? (
           <ul>
             {jobs.map((job) => (
-              <Version key={job.id} job={job} created={job.id === created} />
+              <EditVersion
+                key={job.id}
+                job={job}
+                created={job.id === created}
+              />
             ))}
           </ul>
         ) : (

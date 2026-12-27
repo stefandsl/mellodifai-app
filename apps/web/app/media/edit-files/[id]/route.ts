@@ -1,6 +1,8 @@
 import { join } from "node:path";
-import { editDownload } from "@mellodifai/shared/edit-download";
+import { editDownload, previewSource } from "@mellodifai/shared/edit-download";
+import { headers } from "next/headers";
 import { z } from "zod";
+import { isRemote } from "@/lib/remote";
 import { createClient, getSessionClaims } from "@/lib/supabase/server";
 
 export async function GET(
@@ -13,13 +15,18 @@ export async function GET(
   const claims = await getSessionClaims();
   if (!claims) return new Response(null, { status: 404 });
   const db = await createClient();
-  const { data } = await db
+  const preview = new URL(_request.url).searchParams.has("preview");
+  if (preview && isRemote(await headers()))
+    return new Response(null, { status: 404 });
+  const query = db
     .from("renders")
     .select("path,interchange_path,versions!inner(project_id,lang)")
     .eq("id", id)
-    .eq("owner_id", claims.sub)
-    .eq("kind", "edit")
-    .maybeSingle();
+    .eq("owner_id", claims.sub);
+  const { data } = await (preview
+    ? query.in("kind", ["master", "visualizer"])
+    : query.eq("kind", "edit")
+  ).maybeSingle();
   if (!data?.path) return new Response(null, { status: 404 });
   const version = Array.isArray(data.versions)
     ? data.versions[0]
@@ -27,6 +34,13 @@ export async function GET(
   if (!version) return new Response(null, { status: 404 });
   const root =
     process.env.RUNNER_TEMP ?? process.env.MELLODIFAI_ROOT ?? "E:/mellodifai";
+  if (preview)
+    return previewSource(
+      root,
+      join(root, "projects", version.project_id, version.lang),
+      data.path,
+      _request.headers.get("range"),
+    );
   return editDownload(
     join(root, "projects", version.project_id, version.lang),
     data.path,

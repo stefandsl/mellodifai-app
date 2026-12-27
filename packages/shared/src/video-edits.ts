@@ -1,18 +1,15 @@
 import { z } from "zod";
 import { parseLyricTiming } from "./rewrite.js";
 
+import { captionStyle, timelineHistory } from "./timeline.js";
+
+export { captionStyle } from "./timeline.js";
+
 const version_id = z.string().uuid();
 const label = z.string().trim().min(1).max(200);
 const source = { version_id, source_render_id: version_id.optional() };
-export const captionStyle = z.enum([
-  "bold-yellow",
-  "clean-box",
-  "one-word",
-  "sentence-highlight",
-  "word-box",
-  "word-highlight",
-]);
 export const videoEditInputs = {
+  video_timeline: z.strictObject({ ...source, history: timelineHistory }),
   video_captions: z.strictObject({
     ...source,
     style: captionStyle,

@@ -144,6 +144,54 @@ beforeAll(() =>
   }),
 );
 
+it("renders the surviving source ranges and timed captions through the edit engine", () =>
+  withFolder(async (root) => {
+    const source = join(root, "source.mp4");
+    await writeFile(source, sourceClip);
+    const result = await editVideo(
+      root,
+      source,
+      {
+        operation: "video_timeline",
+        version_id: randomUUID(),
+        history: {
+          duration: 1000,
+          cursor: 4,
+          operations: [
+            { type: "split", index: 0, at: 400 },
+            { type: "trim", index: 0, start: 0, end: 160 },
+            { type: "trim", index: 1, start: 600, end: 960 },
+            { type: "captions", style: "word-box" },
+          ],
+        },
+      },
+      {
+        source: "timing",
+        lines: [
+          { text: "First", start: 0, end: 0.14 },
+          { text: "Last", start: 0.68, end: 0.94 },
+        ],
+      },
+      new AbortController().signal,
+    );
+    const duration = Number(
+      execFileSync(
+        mediaTool("ffprobe"),
+        [
+          "-v",
+          "error",
+          "-show_entries",
+          "format=duration",
+          "-of",
+          "csv=p=0",
+          result.path,
+        ],
+        { encoding: "utf8" },
+      ),
+    );
+    expect(duration).toBeGreaterThan(0.47);
+    expect(duration).toBeLessThan(0.59);
+  }));
 it("renders a styled vertical Short from the chosen lyric line", () =>
   withFolder(async (root) => {
     const source = join(root, "source.mp4");

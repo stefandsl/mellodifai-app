@@ -325,3 +325,34 @@ it("allocates separate video edits for the owner and replays the original reques
     ).toMatchObject({ ok: false });
   });
 });
+
+it("keeps timeline drafts owner-only and rejects stale revisions", async () => {
+  await fixture(async (tx) => {
+    const owner = await actor(tx),
+      other = await actor(tx);
+    const { version } = await song(tx, owner);
+    const [render] =
+      await tx`insert into public.renders(owner_id,version_id,kind,render_attempt,path) values(${owner.user_id},${version},'master',1,'fixture.mp4') returning id`;
+    const history = {
+      duration: 2000,
+      cursor: 0,
+      operations: [{ type: "split", index: 0, at: 1000 }],
+    };
+    const access = (ctx: Ctx, write: boolean) =>
+      call(tx, "mdf_web", "timeline_draft", [
+        ctx,
+        version,
+        write ? 0 : null,
+        render.id,
+        write ? history : null,
+      ]);
+    expect((await access(owner, true)).data).toMatchObject({
+      revision: 1,
+      history,
+    });
+    expect((await access(other, false)).ok).toBe(false);
+    expect((await access(other, true)).ok).toBe(false);
+    expect((await access(owner, true)).ok).toBe(false);
+    expect((await access(owner, false)).data.history).toEqual(history);
+  });
+});
