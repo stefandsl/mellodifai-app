@@ -107,6 +107,17 @@ function git(...args) {
   return execFileSync("git", args, { cwd: repo, encoding: "utf8" }).trim();
 }
 
+export function verifyNodeBinary(nodeBinary) {
+  // nodejs.org/dist/v24.24.0/SHASUMS256.txt, win-x64/node.exe
+  if (
+    createHash("sha256").update(nodeBinary).digest("hex") !==
+    "48d1892809ac34d21aed7b21b3fbf6d6a4273b34a6637215e02f2d8fcefcb38e"
+  )
+    throw new Error(
+      "Build with the official Node.js 24.24.0 Windows x64 binary",
+    );
+}
+
 function main(argv) {
   const at = argv.indexOf("--out");
   const out = resolve(
@@ -161,15 +172,8 @@ function main(argv) {
   );
   for (const dll of ["msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll"])
     cpSync(join(crt, dll), join(stage, "node", dll));
-  // nodejs.org/dist/v24.24.0/SHASUMS256.txt, win-x64/node.exe
   const nodeBinary = readFileSync(process.execPath);
-  if (
-    createHash("sha256").update(nodeBinary).digest("hex") !==
-    "48d1892809ac34d21aed7b21b3fbf6d6a4273b34a6637215e02f2d8fcefcb38e"
-  )
-    throw new Error(
-      "Build with the official Node.js 24.24.0 Windows x64 binary",
-    );
+  verifyNodeBinary(nodeBinary);
   writeFileSync(join(stage, "node", "node.exe"), nodeBinary);
   const { packageManager } = JSON.parse(
     readFileSync(join(repo, "package.json"), "utf8"),

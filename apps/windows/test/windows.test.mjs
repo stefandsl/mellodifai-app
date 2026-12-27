@@ -16,7 +16,12 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { deflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { LAUNCHER_READY_PIPE_ENV } from "../../../ops/lib/desktop.ts";
-import { findMakensis, fontsSource, versionName } from "../src/build.mjs";
+import {
+  findMakensis,
+  fontsSource,
+  verifyNodeBinary,
+  versionName,
+} from "../src/build.mjs";
 import { decodePng, ICON_SIZES, pngToIco, resize } from "../src/icon.mjs";
 import {
   buildLauncher,
@@ -1748,6 +1753,11 @@ describe("GUI launcher and visible-window poller", () => {
 });
 
 describe("installer build", () => {
+  it("rejects a node.exe with the wrong SHA-256 hash", () => {
+    expect(() => verifyNodeBinary(Buffer.from("modified node.exe"))).toThrow(
+      "Build with the official Node.js 24.24.0 Windows x64 binary",
+    );
+  });
   it("makes a file-safe version name", () => {
     expect(versionName("agent-remake-20261110-r1-5-gabc1234")).toBe(
       "agent-remake-20261110-r1-5-gabc1234",
