@@ -12,6 +12,7 @@ import { useLocale } from "@/components/locale-provider";
 import { mediaUrl } from "@/lib/media";
 import type { Clip } from "@/lib/studio/clips";
 import { type StudioKey, st } from "@/lib/studio/i18n";
+import { useVideoStudio } from "@/store/video-studio";
 import { Section } from "./style-tab";
 
 const button =
@@ -192,6 +193,7 @@ function Choice({
 
 export function EditTab({ clip }: { clip: Clip }) {
   const lang = useLocale();
+  const close = useVideoStudio((s) => s.close);
   const timing = clip.takes.find((t) => t.id === clip.chosenTakeId)?.timing;
   const words = timedWords(timing);
   const lines = (timing?.lines ?? []).flatMap((line, i) =>
@@ -273,6 +275,7 @@ export function EditTab({ clip }: { clip: Clip }) {
     <section className="space-y-5">
       <Link
         className={button + " inline-flex items-center"}
+        onClick={close}
         href={`/timeline/${clip.id}`}
       >
         {st(lang, "timeline.title")}

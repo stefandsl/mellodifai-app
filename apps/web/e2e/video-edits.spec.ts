@@ -126,7 +126,7 @@ for (const journey of [
         await playhead.click({
           position: { x: box.width / 2, y: box.height / 2 },
         });
-        await page.getByRole("button", { name: "Dividi", exact: true }).click();
+        await playhead.press("s");
         const clips = page.getByRole("button", { name: /^Clip \d+$/u });
         await expect(clips).toHaveCount(2);
         await page.getByRole("button", { name: "Elimina clip" }).click();

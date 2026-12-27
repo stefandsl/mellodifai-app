@@ -16,7 +16,7 @@ import {
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
-import { editDownload } from "@mellodifai/shared/edit-download";
+import { editDownload, previewSource } from "@mellodifai/shared/edit-download";
 import { mediaTool } from "@mellodifai/shared/media-tools";
 import { beforeAll, expect, it, vi } from "vitest";
 import { authorizeStage } from "../src/authorization.js";
@@ -144,6 +144,29 @@ beforeAll(() =>
   }),
 );
 
+it("serves seekable full-quality preview bytes only inside this song", () =>
+  withFolder(async (root) => {
+    const song = join(root, "song");
+    await mkdir(song);
+    const video = join(song, "master.mp4");
+    await writeFile(video, sourceClip);
+    for (const [range, start, end] of [
+      ["bytes=0-31", 0, 32],
+      ["bytes=-24", sourceClip.length - 24, sourceClip.length],
+    ] as const) {
+      const result = await previewSource(root, song, video, range);
+      expect(result.status).toBe(206);
+      expect(Buffer.from(await result.arrayBuffer())).toEqual(
+        sourceClip.subarray(start, end),
+      );
+    }
+    expect((await previewSource(root, song, video, "bytes=9-1")).status).toBe(
+      416,
+    );
+    const outside = join(root, "outside.mp4");
+    await writeFile(outside, sourceClip);
+    expect((await previewSource(root, song, outside, null)).status).toBe(404);
+  }));
 it("renders the surviving source ranges and timed captions through the edit engine", () =>
   withFolder(async (root) => {
     const source = join(root, "source.mp4");

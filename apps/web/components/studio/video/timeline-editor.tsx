@@ -3,11 +3,14 @@ import {
   captionStyle,
   locateTime,
   type TimelineOp,
+  timedWords,
   timelineState,
 } from "@mellodifai/shared";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { exportTimeline, updateTimeline } from "@/app/actions/timeline";
 import { useLocale } from "@/components/locale-provider";
+import { ToolPage } from "@/components/studio/tool-page";
+import type { Clip } from "@/lib/studio/clips";
 import { type StudioKey, st } from "@/lib/studio/i18n";
 import type { timelineDraft } from "@/lib/studio/timeline";
 import { EditVersion } from "./edit-tab";
@@ -20,9 +23,11 @@ const stamp = (ms: number) => (ms / 1000).toFixed(2) + " s";
 export function TimelineEditor({
   version,
   initial,
+  clip,
 }: {
   version: string;
   initial: Draft;
+  clip: Pick<Clip, "title" | "art">;
 }) {
   const lang = useLocale();
   const t = (key: StudioKey) => st(lang, key);
@@ -44,18 +49,23 @@ export function TimelineEditor({
   );
   const player = useRef<HTMLVideoElement>(null);
   const active = useRef(0);
-  const history = draft.history ?? {
-    duration: duration || 1,
-    cursor: 0,
-    operations: [],
-  };
-  const { segments, length, style, short } = timelineState(history);
+  const history = useMemo(
+    () =>
+      draft.history ?? { duration: duration || 1, cursor: 0, operations: [] },
+    [draft.history, duration],
+  );
+  const { segments, length, style, short } = useMemo(
+    () => timelineState(history),
+    [history],
+  );
+  const words = useMemo(() => timedWords(draft.timing), [draft.timing]);
   const pos = locateTime(segments, time);
   const segment = pos && segments[pos.index];
   const lines = draft.timing?.lines ?? [];
-  const line = lines.find(
+  const lineIndex = lines.findIndex(
     (l) => pos && l.start * 1000 <= pos.source && l.end * 1000 > pos.source,
   );
+  const captionWords = words[lineIndex] ?? [];
   function seek(value: number, magnet = false) {
     let target = Math.max(0, Math.min(value, length));
     const point = locateTime(segments, target);
@@ -174,7 +184,7 @@ export function TimelineEditor({
         e.repeat ||
         (e.target instanceof HTMLElement &&
           (e.target.isContentEditable ||
-            e.target.closest("input,select,textarea")))
+            e.target.closest("input:not([type=range]),select,textarea")))
       )
         return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
@@ -198,8 +208,11 @@ export function TimelineEditor({
   });
   const enabled = duration > 0 && !busy;
   return (
-    <main className="mx-auto w-full max-w-5xl space-y-4 p-4">
-      <h1 className="text-2xl font-semibold">{t("timeline.title")}</h1>
+    <ToolPage
+      clip={clip}
+      eyebrow={t("timeline.title")}
+      subtitle={t("timeline.hint")}
+    >
       {!draft.source ? (
         <p>{t("vedit.missingSource")}</p>
       ) : (
@@ -234,21 +247,33 @@ export function TimelineEditor({
             >
               <track kind="captions" />
             </video>
-            {line && style && (
+            {pos && style && captionWords.length > 0 && (
               <figcaption
-                className={
-                  "absolute bottom-3 rounded bg-black/80 px-2 font-semibold " +
-                  (style === "bold-yellow" ? "text-yellow-300" : "text-white")
-                }
+                className={`absolute bottom-3 rounded px-2 text-center font-semibold ${style === "clean-box" ? "bg-black/80 text-white" : style === "bold-yellow" ? "text-yellow-300 drop-shadow" : "text-white drop-shadow"}`}
               >
-                {style === "one-word"
-                  ? (line.words?.find(
-                      (w) =>
-                        pos &&
-                        w.start * 1000 <= pos.source &&
-                        w.end * 1000 > pos.source,
-                    )?.word ?? line.text)
-                  : line.text}
+                {captionWords.map((word, index) => {
+                  const current =
+                    word.startSec * 1000 <= pos.source &&
+                    word.endSec * 1000 > pos.source;
+                  if (style === "one-word" && !current) return null;
+                  const highlight =
+                    style === "sentence-highlight"
+                      ? word.startSec * 1000 <= pos.source
+                      : current;
+                  const color =
+                    highlight && style === "word-box"
+                      ? "rounded bg-black/80"
+                      : highlight &&
+                          (style === "word-highlight" ||
+                            style === "sentence-highlight")
+                        ? "text-yellow-300"
+                        : "";
+                  return (
+                    <span key={word.startSec + "-" + index} className={color}>
+                      {word.text}{" "}
+                    </span>
+                  );
+                })}
               </figcaption>
             )}
           </figure>
@@ -300,11 +325,17 @@ export function TimelineEditor({
                     seek(+e.target.value, true);
                   }}
                 />
-                <section className="flex gap-px">
+                <section className="relative flex gap-px">
+                  <i
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-y-0 z-10 border-l-2 border-current"
+                    style={{ left: `${length ? (100 * time) / length : 0}%` }}
+                  />
                   {segments.map((s, i) => (
                     <button
                       type="button"
                       key={s.start}
+                      title={stamp(s.start) + " / " + stamp(s.end)}
                       aria-pressed={i === pos?.index}
                       className={
                         button +
@@ -325,9 +356,7 @@ export function TimelineEditor({
                 </section>
               </section>
             </section>
-            <p className="text-xs">
-              {t(segments.length ? "timeline.hint" : "timeline.empty")}
-            </p>
+            {!segments.length && <p role="status">{t("timeline.empty")}</p>}
             <section className="flex flex-wrap gap-2">
               <button
                 type="button"
@@ -413,7 +442,7 @@ export function TimelineEditor({
                 <summary>{t("vedit.shortTitle")}</summary>
                 <section className="flex flex-wrap items-center gap-3">
                   {(["first", "last"] as const).map((k) => (
-                    <label key={k}>
+                    <label className="min-w-0 max-w-full" key={k}>
                       {t(`vedit.${k}`)}{" "}
                       <select
                         className="max-w-full"
@@ -516,6 +545,6 @@ export function TimelineEditor({
           </button>
         </p>
       )}
-    </main>
+    </ToolPage>
   );
 }
