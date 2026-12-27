@@ -606,6 +606,10 @@ const it = {
   "create.visualizerLook": "Look",
   "next.makeVisualizer": "Crea video visualizer",
   "next.visualizerStarted": "Video visualizer in coda sul PC",
+  "vedit.missingSource":
+    "Il video sorgente non è disponibile sul PC di render. Rigenera il video e riprova.",
+  "vedit.invalidRange":
+    "Scegli un intervallo tra le righe con tempi della take selezionata.",
   "vedit.tab": "Modifica",
   "vedit.short": "Crea Short",
   "vedit.export": "Esporta per DaVinci / Premiere",
@@ -1805,6 +1809,10 @@ const en: Record<StudioKey, string> = {
   "create.visualizerLook": "Look",
   "next.makeVisualizer": "Create visualizer video",
   "next.visualizerStarted": "Visualizer video queued on the PC",
+  "vedit.missingSource":
+    "The source video is missing on the render PC. Render the source video again.",
+  "vedit.invalidRange":
+    "Choose a range within the selected take's timed lines.",
   "vedit.tab": "Edit",
   "vedit.short": "Create Short",
   "vedit.export": "Export for DaVinci / Premiere",

@@ -56,8 +56,17 @@ export async function readVideoEdit(jobId: string) {
     result.data.job.stage !== "video_edit"
   )
     throw new Error("Unavailable");
-  const { status, progress } = result.data.job;
-  if (status !== "done") return { status, progress, files: null };
+  const { status, progress, error } = result.data.job;
+  if (status !== "done") {
+    const reason = error?.includes("source video is missing")
+      ? "missingSource"
+      : error?.includes("needs timed lyrics")
+        ? "needTiming"
+        : error?.includes("range within")
+          ? "invalidRange"
+          : null;
+    return { status, progress, reason, files: null } as const;
+  }
   const output = await runOp(tokenOps.edit_get, ctx, input);
   if (!output.ok || "committed" in output) throw new Error("Unavailable");
   const { edit } = z.object({ edit: EditResult }).parse(output.data);

@@ -63,7 +63,12 @@ function Version({ job }: { job: Job }) {
       <strong>{title}</strong>
       {(!state || state.status !== "done") && (
         <p role="status">
-          {st(lang, state ? `vedit.${state.status}` : "vedit.loading")}{" "}
+          {st(
+            lang,
+            state
+              ? `vedit.${state.status === "failed" && state.reason ? state.reason : state.status}`
+              : "vedit.loading",
+          )}{" "}
           {state?.status === "running" && state.progress !== null
             ? Math.round(state.progress * 100) + "%"
             : null}

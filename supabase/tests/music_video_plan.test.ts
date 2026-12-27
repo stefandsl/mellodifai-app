@@ -310,5 +310,16 @@ it("allocates separate video edits for the owner and replays the original reques
     expect(
       await tx`select render_attempt from public.renders where version_id=${version} and kind='edit' order by render_attempt`,
     ).toEqual([{ render_attempt: 1 }, { render_attempt: 2 }]);
+    const runningId = chained.data.jobs[0].job_id;
+    await tx`update public.jobs set status='running' where id=${runningId}`;
+    expect(
+      await call(tx, "mdf_web", "job_cancel", [other, runningId]),
+    ).toMatchObject({ ok: false, code: "not_found" });
+    expect(
+      await call(tx, "mdf_web", "job_cancel", [owner, runningId]),
+    ).toMatchObject({ ok: true, data: { job: { status: "cancelled" } } });
+    expect(
+      await call(tx, "mdf_web", "job_cancel", [owner, jobId]),
+    ).toMatchObject({ ok: false });
   });
 });

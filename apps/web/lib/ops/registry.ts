@@ -203,7 +203,7 @@ export const tokenOps = {
   job_cancel: http(
     jobCancel,
     "/jobs/{job_id}/cancel",
-    "Cancels a queued job and closes its reservation (scope create); read the result with job_status.",
+    "Cancels a queued job or a running video edit (scope create). Read the result with job_status.",
   ),
   stems_request: http(
     {
