@@ -16,7 +16,7 @@ export function ToolPage({
   subtitle,
   children,
 }: {
-  clip: Clip;
+  clip: Pick<Clip, "title" | "art">;
   eyebrow: string;
   subtitle: string;
   children: ReactNode;

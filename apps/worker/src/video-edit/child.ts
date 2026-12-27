@@ -20,9 +20,41 @@ import {
   type VerbContext,
   writeComposition,
 } from "@makemyclip/editor";
-import type { VideoEdit } from "@mellodifai/shared";
+import type { TimelineOp, timelineState, VideoEdit } from "@mellodifai/shared";
 
 import type { timedWords } from "./engine.js";
+
+function effectVerb(
+  edit: Extract<
+    TimelineOp,
+    { type: "preset" | "target" | "loudness" | "reframe" }
+  >,
+): CompositionVerb {
+  switch (edit.type) {
+    case "reframe":
+      return {
+        verb: "reframe",
+        aspect: edit.aspect,
+        fit: edit.fit === "fill" ? "cover" : "blur",
+      };
+    case "target":
+      return { verb: "set_target", target: edit.platform };
+    case "loudness":
+      return { verb: "set_loudness", targetLufs: edit.lufs };
+    case "preset":
+      return {
+        verb: "apply_preset",
+        preset: edit.preset,
+        fromSec: edit.from_sec,
+        toSec: edit.to_sec,
+        text: edit.text,
+        name: edit.name,
+        role: edit.role,
+        handle: edit.handle,
+        cta: edit.cta,
+      };
+  }
+}
 
 function targetWarning(message: string) {
   if (message.includes("TikTok takes uploads")) return "tiktokDuration";
@@ -55,7 +87,11 @@ export async function renderEdit() {
     edit,
     lines,
     range,
+    timelineCuts,
   }: {
+    timelineCuts?: ReturnType<typeof timelineState> & {
+      sourceDurationMs: number;
+    };
     input: string;
     edit: VideoEdit;
     range: { fromIndex: number; toIndex: number } | null;
@@ -63,6 +99,9 @@ export async function renderEdit() {
   } = JSON.parse(await readFile("edit.json", "utf8"));
   const { mediaId, ref } = await ingest({ path: input });
   if (!ref.video) throw new Error("Missing video");
+  // MakeMyClip parses FFmpeg’s centisecond display. Use the preview probe's
+  // millisecond duration for both timeline validation and editor verbs.
+  if (timelineCuts) ref.durationSec = timelineCuts.sourceDurationMs / 1000;
   await appendOp({
     tool: "ingest",
     args: { path: input },
@@ -119,10 +158,77 @@ export async function renderEdit() {
     },
   };
   const clipId = "source";
-  await applyVerbs([{ verb: "add_media", path: input, id: clipId }], ctx);
-  let verb: CompositionVerb;
+  if (edit.operation !== "video_timeline")
+    await applyVerbs([{ verb: "add_media", path: input, id: clipId }], ctx);
+  let verb: CompositionVerb | undefined;
   let timeline = "main";
   switch (edit.operation) {
+    case "video_timeline": {
+      if (!timelineCuts) throw Error("Missing timeline");
+      const { segments, style, effects, sourceDurationMs } = timelineCuts;
+      if (!segments.length || segments.some((s) => s.end > sourceDurationMs))
+        throw Error("Invalid source range");
+      let offset = 0;
+      const verbs: CompositionVerb[] = [];
+      for (const [index, s] of segments.entries()) {
+        const id = "segment-" + index;
+        verbs.push({
+          verb: "add_media",
+          path: input,
+          id,
+          startSec: offset / 1000,
+          sourceInSec: s.start / 1000,
+          sourceOutSec: s.end / 1000,
+        });
+        if (
+          style &&
+          words.some(
+            (w) => w.startSec < s.end / 1000 && w.endSec > s.start / 1000,
+          )
+        )
+          verbs.push({ verb: "caption_speech", clipId: id, style });
+        offset += s.end - s.start;
+      }
+      let pictureEnd = offset / 1000;
+      for (const effect of effects) {
+        if (effect.type !== "short") {
+          if (effect.type === "preset") {
+            if (effect.preset === "end-card") {
+              const end = pictureEnd + (effect.to_sec - effect.from_sec);
+              verbs.push(
+                effectVerb({ ...effect, from_sec: pictureEnd, to_sec: end }),
+              );
+              pictureEnd = end;
+              continue;
+            }
+            // Project the source range onto the clips that survived later cuts.
+            const project = (sec: number) =>
+              segments.reduce(
+                (n, s) =>
+                  n + Math.max(0, Math.min(sec, s.end / 1000) - s.start / 1000),
+                0,
+              );
+            const from_sec = project(effect.from_sec),
+              to_sec = project(effect.to_sec);
+            if (to_sec > from_sec)
+              verbs.push(effectVerb({ ...effect, from_sec, to_sec }));
+          } else verbs.push(effectVerb(effect));
+          continue;
+        }
+        const short = effect;
+        verbs.push(
+          { verb: "set_target", target: short.platform },
+          {
+            verb: "reframe",
+            aspect: "9:16",
+            fit: short.layout === "blur" ? "blur" : "cover",
+          },
+          { verb: "set_loudness", targetLufs: -14 },
+        );
+      }
+      reportWarnings((await applyVerbs(verbs, ctx)).warnings);
+      break;
+    }
     case "video_export_interchange": {
       const xml = edit.format === "fcpxml" ? "edit.fcpxml" : "edit.xml";
       const cli = join(
@@ -140,11 +246,14 @@ export async function renderEdit() {
           { windowsHide: true },
         );
       // XMEML writes its caption track to edit.srt. FCPXML embeds that track instead.
-      await exportFile("edit.xml", "xmeml");
-      if (edit.format === "fcpxml") {
-        await exportFile(xml, "fcpxml");
-        await unlink("edit.xml");
+      const exports = [exportFile("edit.xml", "xmeml")];
+      if (edit.format === "fcpxml") exports.push(exportFile(xml, "fcpxml"));
+      // Both exporters read the saved composition and write disjoint outputs.
+      // Let both children exit before the caller can clean up their workspace.
+      for (const result of await Promise.allSettled(exports)) {
+        if (result.status === "rejected") throw result.reason;
       }
+      if (edit.format === "fcpxml") await unlink("edit.xml");
       // The export has one media asset. Its companion file is named source.mp4.
       const document = await readFile(xml, "utf8");
       await writeFile(
@@ -179,34 +288,22 @@ export async function renderEdit() {
       verb = { verb: "caption_speech", style: edit.style, clipId };
       break;
     case "video_reframe":
-      verb = {
-        verb: "reframe",
-        aspect: edit.aspect,
-        fit: edit.fit === "fill" ? "cover" : "blur",
-      };
+      verb = effectVerb({ ...edit, type: "reframe" });
       break;
     case "video_target":
-      verb = { verb: "set_target", target: edit.platform };
+      verb = effectVerb({ ...edit, type: "target" });
       break;
     case "video_loudness":
-      verb = { verb: "set_loudness", targetLufs: edit.lufs };
+      verb = effectVerb({ ...edit, type: "loudness" });
       break;
     case "video_preset":
-      verb = {
-        verb: "apply_preset",
-        preset: edit.preset,
-        fromSec: edit.from_sec,
-        toSec: edit.to_sec,
-        text: edit.text,
-        name: edit.name,
-        role: edit.role,
-        handle: edit.handle,
-        cta: edit.cta,
-      };
+      verb = effectVerb({ ...edit, type: "preset" });
       break;
   }
-  const applied = await applyVerbs([verb], ctx, timeline);
-  if (verb.verb === "set_target") reportWarnings(applied.warnings);
+  if (verb) {
+    const applied = await applyVerbs([verb], ctx, timeline);
+    if (verb.verb === "set_target") reportWarnings(applied.warnings);
+  }
   if (edit.operation === "video_short") {
     if (edit.platform) {
       const target = await applyVerbs(

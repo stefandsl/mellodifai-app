@@ -11,12 +11,19 @@ import {
   rm,
   stat,
   symlink,
+  utimes,
   writeFile,
 } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
-import { editDownload } from "@mellodifai/shared/edit-download";
+import { type TimelineOp, videoEffects } from "@mellodifai/shared";
+import {
+  editDownload,
+  previewMetadata,
+  previewSource,
+  sourceFingerprint,
+} from "@mellodifai/shared/edit-download";
 import { mediaTool } from "@mellodifai/shared/media-tools";
 import { beforeAll, expect, it, vi } from "vitest";
 import { authorizeStage } from "../src/authorization.js";
@@ -126,24 +133,278 @@ const dimensions = (file: string) =>
     { encoding: "utf8" },
   ).trim();
 let sourceClip: Buffer;
+let fullSizeClip: Buffer;
 beforeAll(() =>
   withFolder(async (root) => {
     const source = join(root, "fixture.mp4");
-    execFileSync(mediaTool("ffmpeg"), [
-      "-v",
-      "error",
-      "-f",
-      "lavfi",
-      "-i",
-      "color=size=96x64:duration=1",
-      "-c:v",
-      "libx264",
-      source,
-    ]);
-    sourceClip = await readFile(source);
+    async function fixture(size: string) {
+      execFileSync(mediaTool("ffmpeg"), [
+        "-v",
+        "error",
+        "-y",
+        "-f",
+        "lavfi",
+        "-i",
+        `color=size=${size}:duration=1`,
+        "-c:v",
+        "libx264",
+        source,
+      ]);
+      return readFile(source);
+    }
+    sourceClip = await fixture("96x64");
+    fullSizeClip = await fixture("1280x720");
   }),
 );
 
+it("serves seekable full-quality preview bytes only inside this song", () =>
+  withFolder(async (root) => {
+    const song = join(root, "song");
+    await mkdir(song);
+    const video = join(song, "master.mp4");
+    await writeFile(video, sourceClip);
+    expect(
+      await (await previewSource(root, song, video, null, true)).json(),
+    ).toEqual({ duration: 1000 });
+    for (const [range, start, end] of [
+      ["bytes=0-31", 0, 32],
+      ["bytes=-24", sourceClip.length - 24, sourceClip.length],
+    ] as const) {
+      const result = await previewSource(root, song, video, range);
+      expect(result.status).toBe(206);
+      expect(Buffer.from(await result.arrayBuffer())).toEqual(
+        sourceClip.subarray(start, end),
+      );
+    }
+    expect((await previewSource(root, song, video, "bytes=9-1")).status).toBe(
+      416,
+    );
+    const sibling = join(root, "sibling");
+    await mkdir(sibling);
+    const wrongType = join(song, "master.mov");
+    await writeFile(wrongType, sourceClip);
+    for (const [base, path] of [
+      [sibling, video],
+      [root, wrongType],
+    ] as const) {
+      const response = await previewSource(base, song, path, null);
+      await response.arrayBuffer();
+      expect(response.status).toBe(404);
+    }
+    const outside = join(root, "outside.mp4");
+    await writeFile(outside, sourceClip);
+    expect((await previewSource(root, song, outside, null)).status).toBe(404);
+  }));
+it.each(["untouched", "trimmed", "past end"])(
+  "exports against the measured audio/video end: %s",
+  (scenario) =>
+    withFolder(async (root) => {
+      const song = join(root, "song");
+      await mkdir(song);
+      const source = join(song, "source.mp4");
+      execFileSync(mediaTool("ffmpeg"), [
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "color=size=96x64:duration=3",
+        "-f",
+        "lavfi",
+        "-i",
+        "sine=sample_rate=44100:duration=3.301",
+        "-c:v",
+        "libx264",
+        "-c:a",
+        "aac",
+        source,
+      ]);
+      const { duration, fingerprint } = await previewMetadata(
+        root,
+        song,
+        source,
+      );
+      expect(duration).toBe(3301);
+      const operations: TimelineOp[] =
+        scenario === "trimmed"
+          ? [{ type: "trim", index: 0, start: 0, end: 2700 }]
+          : [];
+      const result = editVideo(
+        song,
+        source,
+        {
+          operation: "video_timeline",
+          version_id: randomUUID(),
+          history: {
+            duration: scenario === "past end" ? duration + 1 : duration,
+            fingerprint,
+            operations,
+            cursor: operations.length,
+          },
+        },
+        null,
+        new AbortController().signal,
+      );
+      if (scenario === "past end")
+        await expect(result).rejects.toThrow("Invalid source range");
+      else expect(dimensions((await result).path)).toBe("96,64");
+    }),
+);
+
+it("recognizes the same render across filesystem copies and detects changed head bytes", () =>
+  withFolder(async (root) => {
+    const source = join(root, "source.mp4");
+    const replica = join(root, "replica.mp4");
+    for (const file of [source, replica]) {
+      await writeFile(file, sourceClip);
+      await utimes(file, 1, 1);
+    }
+    const original = await sourceFingerprint(source);
+    expect(await sourceFingerprint(replica)).toBe(original);
+    const changed = Buffer.from(sourceClip);
+    changed[0] = 255;
+    await writeFile(replica, changed);
+    await utimes(replica, 1, 1);
+    expect(await sourceFingerprint(replica)).not.toBe(original);
+  }));
+
+it("renders the surviving source ranges and timed captions through the edit engine", () =>
+  withFolder(async (root) => {
+    const source = join(root, "source.mp4");
+    await writeFile(source, sourceClip);
+    const fingerprint = await sourceFingerprint(source);
+    const result = await editVideo(
+      root,
+      source,
+      {
+        operation: "video_timeline",
+        version_id: randomUUID(),
+        history: {
+          duration: 1000,
+          fingerprint,
+          cursor: 4,
+          operations: [
+            { type: "split", index: 0, at: 400 },
+            { type: "trim", index: 0, start: 0, end: 160 },
+            { type: "trim", index: 1, start: 600, end: 960 },
+            { type: "captions", style: "word-box" },
+          ],
+        },
+      },
+      {
+        source: "timing",
+        lines: [
+          { text: "First", start: 0, end: 0.14 },
+          { text: "Last", start: 0.68, end: 0.94 },
+        ],
+      },
+      new AbortController().signal,
+    );
+    const duration = Number(
+      execFileSync(
+        mediaTool("ffprobe"),
+        [
+          "-v",
+          "error",
+          "-show_entries",
+          "format=duration",
+          "-of",
+          "csv=p=0",
+          result.path,
+        ],
+        { encoding: "utf8" },
+      ),
+    );
+    expect(duration).toBeGreaterThan(0.47);
+    expect(duration).toBeLessThan(0.59);
+    // The fixture is solid black. Both retained words must produce visible pixels.
+    for (const second of ["0.08", "0.32"]) {
+      const pixels = execFileSync(mediaTool("ffmpeg"), [
+        "-v",
+        "error",
+        "-ss",
+        second,
+        "-i",
+        result.path,
+        "-frames:v",
+        "1",
+        "-pix_fmt",
+        "gray",
+        "-f",
+        "rawvideo",
+        "pipe:1",
+      ]);
+      expect(pixels.some((v) => v > 100)).toBe(true);
+    }
+    await expect(
+      editVideo(
+        root,
+        source,
+        {
+          operation: "video_timeline",
+          version_id: randomUUID(),
+          history: { fingerprint, duration: 1200, cursor: 0, operations: [] },
+        },
+        null,
+        new AbortController().signal,
+      ),
+    ).rejects.toThrow();
+    await writeFile(source, sourceClip);
+    await utimes(source, 1, 1);
+    await expect(
+      editVideo(
+        root,
+        source,
+        {
+          operation: "video_timeline",
+          version_id: randomUUID(),
+          history: {
+            duration: 1000,
+            fingerprint,
+            cursor: 0,
+            operations: [],
+          },
+        },
+        null,
+        new AbortController().signal,
+      ),
+    ).rejects.toThrow("Source render changed");
+  }));
+it.each<TimelineOp>([
+  ...videoEffects.video_preset.shape.preset.options.map((preset) => ({
+    type: "preset" as const,
+    preset,
+    from_sec: 0,
+    to_sec: 1,
+    text: preset.startsWith("hook-") ? "Hook" : undefined,
+    name: preset === "end-card" || preset === "name-tag" ? "Singer" : undefined,
+  })),
+  { type: "target", platform: "youtube" },
+  { type: "reframe", aspect: "1:1", fit: "fill" },
+  { type: "loudness", lufs: -18 },
+])("renders timeline effect %j", (op) =>
+  withFolder(async (root) => {
+    const source = join(root, "source.mp4");
+    await writeFile(source, fullSizeClip);
+    const result = await editVideo(
+      root,
+      source,
+      {
+        operation: "video_timeline",
+        version_id: randomUUID(),
+        history: {
+          fingerprint: await sourceFingerprint(source),
+          duration: 1000,
+          operations: [op],
+          cursor: 1,
+        },
+      },
+      null,
+      new AbortController().signal,
+    );
+    expect(dimensions(result.path)).toMatch(/^\d+,\d+$/u);
+  }),
+);
 it("renders a styled vertical Short from the chosen lyric line", () =>
   withFolder(async (root) => {
     const source = join(root, "source.mp4");
@@ -255,18 +516,7 @@ it.each(["fcpxml", "xmeml", "mp4", "large mp4", "upload failure"])(
         const padding = Buffer.alloc(16 * 1024 * 1024);
         padding.writeUInt32BE(padding.length);
         padding.write("free", 4);
-        execFileSync(mediaTool("ffmpeg"), [
-          "-v",
-          "error",
-          "-f",
-          "lavfi",
-          "-i",
-          "color=size=1280x720:duration=1",
-          "-c:v",
-          "libx264",
-          source,
-        ]);
-        await writeFile(source, padding, { flag: "a" });
+        await writeFile(source, Buffer.concat([fullSizeClip, padding]));
         db.renders[0]!.preview_path = "previews/master-480p.mp4";
       } else await writeFile(source, sourceClip);
       if (format === "upload failure") {
@@ -420,7 +670,7 @@ it.each(["fcpxml", "xmeml", "mp4", "large mp4", "upload failure"])(
           const saved = join(root, "download.mp4");
           await writeFile(saved, bytes);
 
-          expect(dimensions(saved)).toBe(dimensions(source));
+          expect(dimensions(saved)).toBe("1280,720");
           expect(bytes.equals(await readFile(source))).toBe(true);
           expect((await stat(source)).nlink).toBeGreaterThan(1);
           await writeFile(source + ".part", "replaced master");

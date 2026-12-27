@@ -16,8 +16,13 @@ import {
   editWarning,
   lyricWordRange,
   timedWords,
+  timelineState,
   type VideoEdit,
 } from "@mellodifai/shared";
+import {
+  measureDuration,
+  sourceFingerprint,
+} from "@mellodifai/shared/edit-download";
 import { mediaTool } from "@mellodifai/shared/media-tools";
 import { LOCAL_LIMITS } from "../comfy/runtime.js";
 import { killTree } from "../engine.js";
@@ -50,6 +55,7 @@ const publicEditorMessages = new Set([
   "A hook-title needs the text to show, in the user's words.",
   "The timeline has no picture track to apply a preset to.",
   "No clip under the range.",
+  "Invalid source range",
 ]);
 
 export async function editVideo(
@@ -67,6 +73,11 @@ export async function editVideo(
   const rel = relative(base, input);
   if (!rel || rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel))
     throw new Error("The source video must belong to this song.");
+  if (
+    edit.operation === "video_timeline" &&
+    edit.history.fingerprint !== (await sourceFingerprint(input))
+  )
+    throw Error("Source render changed. Reload the timeline.");
   const lines = timedWords(rawTiming);
   if (
     ["video_captions", "video_export_interchange", "video_short"].includes(
@@ -97,7 +108,19 @@ export async function editVideo(
     const env = editorEnvironment(workspace);
     await writeFile(
       join(workspace, "edit.json"),
-      JSON.stringify({ input: editorInput, edit, lines, range }),
+      JSON.stringify({
+        input: editorInput,
+        edit,
+        lines,
+        range,
+        timelineCuts:
+          edit.operation === "video_timeline"
+            ? {
+                ...timelineState(edit.history),
+                sourceDurationMs: await measureDuration(input),
+              }
+            : undefined,
+      }),
     );
     const bounded = AbortSignal.any([
       signal,

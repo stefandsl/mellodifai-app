@@ -1,5 +1,6 @@
 "use client";
 import { captionStyle, lyricWordRange, timedWords } from "@mellodifai/shared";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import {
   cancelVideoEdit,
@@ -11,6 +12,7 @@ import { useLocale } from "@/components/locale-provider";
 import { mediaUrl } from "@/lib/media";
 import type { Clip } from "@/lib/studio/clips";
 import { type StudioKey, st } from "@/lib/studio/i18n";
+import { useVideoStudio } from "@/store/video-studio";
 import { Section } from "./style-tab";
 
 const button =
@@ -20,7 +22,7 @@ type EditState = NonNullable<Awaited<ReturnType<typeof readVideoEdit>>>;
 function download(path: string, name: string) {
   return mediaUrl(path) + "?download=" + encodeURIComponent(name);
 }
-function Version({ job, created }: { job: Job; created: boolean }) {
+export function EditVersion({ job, created }: { job: Job; created: boolean }) {
   const lang = useLocale();
   const [state, setState] = useState<EditState | null>(null);
   const [error, setError] = useState<StudioKey | null>(null);
@@ -191,6 +193,7 @@ function Choice({
 
 export function EditTab({ clip }: { clip: Clip }) {
   const lang = useLocale();
+  const close = useVideoStudio((s) => s.close);
   const timing = clip.takes.find((t) => t.id === clip.chosenTakeId)?.timing;
   const words = timedWords(timing);
   const lines = (timing?.lines ?? []).flatMap((line, i) =>
@@ -270,6 +273,13 @@ export function EditTab({ clip }: { clip: Clip }) {
   }
   return (
     <section className="space-y-5">
+      <Link
+        className={button + " inline-flex items-center"}
+        onClick={close}
+        href={`/timeline/${clip.id}`}
+      >
+        {st(lang, "timeline.title")}
+      </Link>
       {error && <p role="alert">{error}</p>}
       <Section title={st(lang, "vedit.style")}>
         <Choice
@@ -406,7 +416,11 @@ export function EditTab({ clip }: { clip: Clip }) {
         {jobs?.length ? (
           <ul>
             {jobs.map((job) => (
-              <Version key={job.id} job={job} created={job.id === created} />
+              <EditVersion
+                key={job.id}
+                job={job}
+                created={job.id === created}
+              />
             ))}
           </ul>
         ) : (
