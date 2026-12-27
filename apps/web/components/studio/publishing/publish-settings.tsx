@@ -20,6 +20,7 @@ import { Label } from "@/components/ui/label";
 import { useAction } from "@/components/use-action";
 import type { ScheduleView } from "@/lib/ops/defs/publishing";
 import { pt } from "./copy";
+import { usePostiz } from "./postiz-controls";
 import { romeTime } from "./publish-dashboard";
 
 type Rule = {
@@ -39,6 +40,9 @@ export function PublishSettings({
   approvals: ScheduleView[];
 }) {
   const lang = useLocale();
+  const connectedPlatforms = usePostiz()
+    .accounts.filter((a) => a.healthy)
+    .map((a) => a.platform);
   const router = useRouter();
   const { pending, run } = useAction();
   const [platform, setPlatform] = useState<Platform>("youtube");
@@ -209,11 +213,13 @@ export function PublishSettings({
                   setPlatform(event.target.value as Platform)
                 }
               >
-                {ACTIVE_PLATFORMS.map((item) => (
-                  <option key={item} value={item}>
-                    {PLATFORM_LABELS[item]}
-                  </option>
-                ))}
+                {[...new Set([...ACTIVE_PLATFORMS, ...connectedPlatforms])].map(
+                  (item) => (
+                    <option key={item} value={item}>
+                      {PLATFORM_LABELS[item]}
+                    </option>
+                  ),
+                )}
               </select>
             </div>
             <div className="grid gap-2">

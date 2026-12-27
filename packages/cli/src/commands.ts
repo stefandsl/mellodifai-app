@@ -33,6 +33,8 @@ export const commands = [
   "remake-accept",
   "remake-cancel",
   "remake-retry",
+  "publish-postiz",
+  "publish-postiz-retry",
   "publish-plan",
   "publish-status",
   "publish-preview",
@@ -89,6 +91,8 @@ const arity: Record<string, number> = {
   "remake-retry": 1,
   call: 1,
   pick: 2,
+  "publish-postiz": 1,
+  "publish-postiz-retry": 2,
   "publish-plan": 1,
   "publish-status": 1,
   "publish-preview": 1,
@@ -252,8 +256,14 @@ export async function run(args: string[], io: CommandIO): Promise<void> {
       body = {};
       break;
     // "Pubblica": plan, check, slot, ask; only the owner approves, in the app.
+    case "publish-postiz-retry":
+      path = `/publish/${first}/retry`;
+      body = { destination_id: ids[1] };
+      break;
+    case "publish-postiz":
     case "publish-plan":
-      path = "/publish/plans";
+      path =
+        command === "publish-postiz" ? "/publish/postiz" : "/publish/plans";
       body = {
         ...((values.input ? await io.input(values.input) : {}) as object),
         version_id: ids[0],

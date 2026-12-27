@@ -1,11 +1,18 @@
 import { access } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import {
+  type Platform,
+  POSTIZ_RULES,
   type PostDraft,
   type ProviderStatus,
   type PublishingProvider,
   YOUTUBE_RULES,
 } from "@mellodifai/shared";
+import {
+  PostizError,
+  PostizProvider,
+  savedConfig,
+} from "@mellodifai/shared/publishing/postiz";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 // The app's publishing clock (design 2026-11-19 section 6). Every tick: settle handoffs whose
@@ -21,7 +28,10 @@ export type Claim = {
   platform: string;
   provider: string;
   external_id: string | null;
+  handoff_at?: string;
   // The uploaded render's file; its folder holds the base thumbnail.
+  owner_id?: string;
+  account_id?: string;
   render_path?: string | null;
   draft?: {
     title: string;
@@ -30,6 +40,7 @@ export type Claim = {
     thumbnail_text: string;
     // The picked cover candidate (cover-1..3 of the render attempt); empty for the default.
     cover?: string;
+    board?: string;
   };
 };
 // A failure the worker stores and the dashboard shows: a short code, never raw provider text.
@@ -47,6 +58,8 @@ export const errorCode = (error: unknown) =>
     : "provider_error";
 
 export type Outcome =
+  | "preflight_refused"
+  | "pending"
   | "published"
   | "definitely_not_accepted"
   | "failed"
@@ -111,9 +124,9 @@ const key = (provider: string, platform: string) => `${provider}:${platform}`;
 
 export function postDraft(claim: Claim): PostDraft {
   return {
-    platform: "youtube",
-    accountId: "default",
-    renderId: "",
+    platform: claim.platform as Platform,
+    accountId: claim.account_id ?? "default",
+    renderId: claim.render_path ?? "",
     format: "landscape",
     title: claim.draft?.title ?? "",
     caption: claim.draft?.description ?? "",
@@ -122,6 +135,7 @@ export function postDraft(claim: Claim): PostDraft {
     aiGenerated: true,
     madeForKids: false,
     platformExtras: {
+      board: claim.draft?.board,
       videoId: claim.external_id,
       cover: /^cover-[1-3]$/u.test(claim.draft?.cover ?? "")
         ? claim.draft?.cover
@@ -139,11 +153,13 @@ export function postDraft(claim: Claim): PostDraft {
 }
 
 const outcomeOf = (status: ProviderStatus): Outcome =>
-  status === "published" ||
-  status === "definitely_not_accepted" ||
-  status === "failed"
-    ? status
-    : "unknown";
+  typeof status === "object"
+    ? status.state
+    : status === "published" ||
+        status === "definitely_not_accepted" ||
+        status === "failed"
+      ? status
+      : "unknown";
 
 async function statusOf(
   provider: PublishingProvider | undefined,
@@ -183,21 +199,43 @@ export async function dispatchTick(input: {
       ));
   let published = 0;
   let skipped = 0;
+  async function resolveProvider(
+    claim: Claim,
+  ): Promise<PublishingProvider | undefined> {
+    const registered = providers.get(key(claim.provider, claim.platform));
+    if (registered || claim.provider !== "postiz" || !claim.owner_id)
+      return registered;
+    try {
+      return new PostizProvider(await savedConfig(claim.owner_id));
+    } catch {
+      return undefined;
+    }
+  }
   const checks = await db.recover(workerId);
   for (const check of checks) {
-    const status = await statusOf(
-      providers.get(key(check.provider, check.platform)),
-      check,
-    );
-    const outcome = outcomeOf(status);
+    const status = await statusOf(await resolveProvider(check), check);
+    // Use the native 15-minute handoff lease, measured from the original handoff.
+    const outcome =
+      check.provider === "postiz" &&
+      check.external_id &&
+      status === "pending" &&
+      Date.now() < Date.parse(check.handoff_at ?? "") + 15 * 60_000
+        ? "pending"
+        : outcomeOf(status);
     await db.finish(
       check.destination_id,
       check.claim_token,
       outcome,
-      outcome === "published" && check.external_id
-        ? `https://youtu.be/${encodeURIComponent(check.external_id)}`
-        : null,
-      outcome === "published" ? null : `lost_handoff_${status}`,
+      typeof status === "object"
+        ? status.url
+        : outcome === "published" &&
+            check.provider === "native" &&
+            check.external_id
+          ? `https://youtu.be/${encodeURIComponent(check.external_id)}`
+          : null,
+      outcome === "published"
+        ? null
+        : `lost_handoff_${status === "pending" ? outcome : status}`,
     );
     report(`Publish ${check.destination_id}: recovered as ${outcome}`);
   }
@@ -205,10 +243,28 @@ export async function dispatchTick(input: {
   if (input.healthy && !input.healthy())
     return { checked: checks.length, published, skipped };
   for (const claim of await db.claim(workerId, 5)) {
-    const provider = providers.get(key(claim.provider, claim.platform));
+    const provider = await resolveProvider(claim);
     const draft = postDraft(claim);
     // Unknown provider or a draft the provider refuses: no intent, the lease runs out.
-    if (!provider || (await provider.validate(draft, YOUTUBE_RULES)).length) {
+    if (
+      !provider ||
+      (
+        await provider.validate(
+          draft,
+          claim.provider === "postiz"
+            ? POSTIZ_RULES[draft.platform]
+            : YOUTUBE_RULES,
+        )
+      ).length
+    ) {
+      if (claim.provider === "postiz")
+        await db.finish(
+          claim.destination_id,
+          claim.claim_token,
+          "preflight_refused",
+          null,
+          provider ? "postiz_rules" : "postiz_missing",
+        );
       skipped++;
       report(
         `Publish ${claim.destination_id}: skipped, provider or draft not valid`,
@@ -219,6 +275,7 @@ export async function dispatchTick(input: {
     // before the intent, never three refused attempts.
     const base = draft.platformExtras.thumbnail;
     if (
+      claim.provider === "native" &&
       (draft.thumbnailText?.trim() || draft.platformExtras.cover) &&
       !(typeof base === "string" && base && (await exists(base)))
     ) {
@@ -238,7 +295,15 @@ export async function dispatchTick(input: {
     let media: { mediaRef: string };
     try {
       media = await provider.stageMedia(draft);
-    } catch {
+    } catch (error) {
+      if (claim.provider === "postiz")
+        await db.finish(
+          claim.destination_id,
+          claim.claim_token,
+          "preflight_refused",
+          null,
+          error instanceof PostizError ? error.code : "postiz_media",
+        );
       skipped++;
       continue;
     }
@@ -247,32 +312,53 @@ export async function dispatchTick(input: {
       skipped++;
       continue;
     }
+    let result: Awaited<ReturnType<PublishingProvider["postNow"]>>;
     try {
-      const result = await provider.postNow(draft, media, claim.attempt_id);
-      await db.finish(
-        claim.destination_id,
-        claim.claim_token,
-        "published",
-        result.url ?? null,
-        null,
-      );
-      published++;
-      report(`Publish ${claim.destination_id}: published`);
+      result = await provider.postNow(draft, media, claim.attempt_id);
     } catch (error) {
       // The call may or may not have reached the provider: only its status decides.
-      const outcome = outcomeOf(await statusOf(provider, claim));
+      const outcome =
+        error instanceof PostizError && error.rejected
+          ? "definitely_not_accepted"
+          : outcomeOf(await statusOf(provider, claim));
       await db.finish(
         claim.destination_id,
         claim.claim_token,
         outcome,
-        outcome === "published" && claim.external_id
+        outcome === "published" &&
+          claim.provider === "native" &&
+          claim.external_id
           ? `https://youtu.be/${encodeURIComponent(claim.external_id)}`
           : null,
-        outcome === "published" ? null : errorCode(error),
+        outcome === "published"
+          ? null
+          : error instanceof PostizError
+            ? error.code
+            : errorCode(error),
       );
       if (outcome === "published") published++;
       report(`Publish ${claim.destination_id}: ${outcome}`);
+      continue;
     }
+    if (claim.provider === "postiz") {
+      await db.finish(
+        claim.destination_id,
+        claim.claim_token,
+        "pending",
+        result.externalId,
+        null,
+      );
+      continue;
+    }
+    await db.finish(
+      claim.destination_id,
+      claim.claim_token,
+      "published",
+      result.url ?? null,
+      null,
+    );
+    published++;
+    report(`Publish ${claim.destination_id}: published`);
   }
   return { checked: checks.length, published, skipped };
 }

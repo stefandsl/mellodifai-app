@@ -13,6 +13,8 @@ export function publishingOffMessage(lang: "it" | "en"): string {
 }
 
 export const PUBLISHING_OPS: ReadonlySet<string> = new Set([
+  "publish_postiz",
+  "publish_postiz_retry",
   "publish_plan",
   "publish_draft_edit",
   "publish_schedule",

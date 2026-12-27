@@ -5,6 +5,8 @@ import {
   publishDraftEdit,
   publishLegacyVeto,
   publishPlan,
+  publishPostiz,
+  publishPostizRetry,
   publishReopen,
   publishRequestApproval,
   publishRuleDelete,
@@ -61,4 +63,11 @@ export async function savePublishRule(input: unknown) {
 
 export async function deletePublishRule(input: unknown) {
   return runAction(publishRuleDelete, input);
+}
+
+export async function publishSocial(input: unknown) {
+  return runAction(publishPostiz, input);
+}
+export async function retrySocial(input: unknown) {
+  return runAction(publishPostizRetry, input);
 }

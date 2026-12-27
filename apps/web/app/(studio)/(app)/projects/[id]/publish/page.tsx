@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { pt } from "@/components/studio/publishing/copy";
+import { PostizConnection } from "@/components/studio/publishing/postiz-controls";
 import { PublishDashboard } from "@/components/studio/publishing/publish-dashboard";
 import { PublishingOffNotice } from "@/components/studio/publishing/publishing-off-notice";
 import { StudioPage } from "@/components/studio/studio-shell";
@@ -12,6 +13,7 @@ import { mediaUrl } from "@/lib/media";
 import { sessionCtx } from "@/lib/ops/context";
 import { publishStatus } from "@/lib/ops/defs/publishing";
 import { runOp } from "@/lib/ops/run";
+import { inspectPostiz } from "@/lib/postiz-settings";
 import { publishingOff } from "@/lib/publishing-off";
 import { orderedVersions, selectedVersion } from "@/lib/versions";
 
@@ -156,27 +158,30 @@ export default async function PublishPage({
   );
   return (
     <StudioPage title={pt(lang, "title")} eyebrow={songTitle} actions={back}>
-      <PublishDashboard
-        versionId={current.id}
-        songTitle={songTitle}
-        canPublish={["approved", "publishing", "published"].includes(
-          current.status,
-        )}
-        thumbnailUrl={thumbnailUrl}
-        covers={covers}
-        defaults={{
-          title: defaults.title,
-          description: defaults.description,
-          tags: defaults.tags
-            .split(",")
-            .map((tag) => tag.trim())
-            .filter(Boolean),
-          thumbnail_text: "",
-        }}
-        current={shown}
-        past={past}
-        legacy={status.data.legacy}
-      />
+      <PostizConnection inspection={inspectPostiz(profile.id)}>
+        <PublishDashboard
+          lang={lang}
+          versionId={current.id}
+          songTitle={songTitle}
+          canPublish={["approved", "publishing", "published"].includes(
+            current.status,
+          )}
+          thumbnailUrl={thumbnailUrl}
+          covers={covers}
+          defaults={{
+            title: defaults.title,
+            description: defaults.description,
+            tags: defaults.tags
+              .split(",")
+              .map((tag) => tag.trim())
+              .filter(Boolean),
+            thumbnail_text: "",
+          }}
+          current={shown}
+          past={past}
+          legacy={status.data.legacy}
+        />
+      </PostizConnection>
     </StudioPage>
   );
 }
