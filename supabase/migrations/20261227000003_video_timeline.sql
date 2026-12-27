@@ -10,7 +10,7 @@ revoke all on public.timeline_drafts from public, anon, authenticated, service_r
 -- Serialize updates with the same version lock used to allocate edit renders.
 create function ops.timeline_draft(p_ctx jsonb, p_version uuid, p_revision integer,
  p_source uuid, p_history jsonb) returns jsonb
-language plpgsql security definer set search_path='' as $$
+language plpgsql security definer set search_path='' set timezone='UTC' as $$
 declare a record; v public.versions%rowtype; d public.timeline_drafts%rowtype; source uuid; source_path text; latest_job uuid; timing jsonb;
 begin
  perform ops._enter();
@@ -49,7 +49,7 @@ begin
 end; $$;
 
 create function ops.video_timeline(p_ctx jsonb,p_version uuid,params jsonb) returns jsonb
-language plpgsql security definer set search_path='' as $$
+language plpgsql security definer set search_path='' set timezone='UTC' as $$
 declare draft jsonb;
 begin
  -- Recheck the binding under the allocator's version lock.
