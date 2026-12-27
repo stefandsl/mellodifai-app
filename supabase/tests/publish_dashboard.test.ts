@@ -1471,7 +1471,7 @@ it("the approval hash covers each cover's content, and a plan without covers kee
       from public.publish_schedules s where s.id=${id}`;
     expect(r2?.same).toBe(true);
     const covers = await withCovers(tx, owner.user_id, render);
-    await tx`update public.renders set qa_results=jsonb_set(qa_results,'{assets,title}',to_jsonb('Caffè'::text)) where id=${render}`;
+    await tx`update public.renders set qa_results=jsonb_set(qa_results,'{assets,title}',to_jsonb('CaffÃ¨'::text)) where id=${render}`;
     await op(tx, "publish_draft_edit", owner, id, "youtube", {
       cover: "cover-2",
     });
@@ -1486,7 +1486,7 @@ it("the approval hash covers each cover's content, and a plan without covers kee
     await tx`update public.renders set qa_results=jsonb_set(qa_results,'{assets,cover_candidates,1,frame_sec}','21'::jsonb) where id=${render}`;
     const frame = await hashOf();
     expect(frame).not.toBe(etag);
-    await tx`update public.renders set qa_results=jsonb_set(qa_results,'{assets,title}',to_jsonb('Caffè!'::text)) where id=${render}`;
+    await tx`update public.renders set qa_results=jsonb_set(qa_results,'{assets,title}',to_jsonb('CaffÃ¨!'::text)) where id=${render}`;
     expect(await hashOf()).not.toBe(frame);
   });
 });
@@ -1773,40 +1773,53 @@ it("freezes Postiz accounts, deduplicates submits and retries only a refused des
   });
 });
 
-it("re-plans only an unknown Postiz account after the owner cancels its held plan", async () => {
-  await fixture(async (tx) => {
-    const owner = await actor(tx);
-    const { version } = await video(tx, owner.user_id);
-    const unknown = { platform: "threads", account_id: "threads-fixture" };
-    const accepted = { platform: "linkedin", account_id: "linkedin-fixture" };
-    const submit = (...accounts: (typeof unknown)[]) =>
-      op(tx, "publish_postiz", owner, version, accounts, {});
-    const made = await submit(unknown, accepted);
-    const id = made.data.schedule_id;
-    await tx`update public.publish_schedules set slot_at=now() where id=${id}`;
-    await tx`update public.approval_requests set payload_hash=ops._publish_hash(schedule_id) where schedule_id=${id}`;
-    const claims = await claim(tx);
-    expect(claims).toHaveLength(2);
-    for (const c of claims) {
-      expect(await intent(tx, c)).toBe(true);
-      expect(await handoff(tx, c)).toBe(true);
-    }
-    for (const c of claims)
-      await finish(
-        tx,
-        c,
-        c.platform === accepted.platform ? "published" : "unknown",
+it.each(["session", "token"])(
+  "checks unknown Postiz re-planning after %s cancellation",
+  async (kind) => {
+    await fixture(async (tx) => {
+      const owner = await actor(tx);
+      const { version } = await video(tx, owner.user_id);
+      const unknown = { platform: "threads", account_id: "threads-fixture" };
+      const accepted = { platform: "linkedin", account_id: "linkedin-fixture" };
+      const canceller =
+        kind === "session"
+          ? owner
+          : await agent(tx, owner, ["read", "create", "spend"]);
+      const submit = (ctx: Ctx, ...accounts: (typeof unknown)[]) =>
+        op(tx, "publish_postiz", ctx, version, accounts, {});
+      const made = await submit(owner, unknown, accepted);
+      const id = made.data.schedule_id;
+      await tx`update public.publish_schedules set slot_at=now() where id=${id}`;
+      await tx`update public.approval_requests set payload_hash=ops._publish_hash(schedule_id) where schedule_id=${id}`;
+      const claims = await claim(tx);
+      expect(claims).toHaveLength(2);
+      for (const c of claims) {
+        expect(await intent(tx, c)).toBe(true);
+        expect(await handoff(tx, c)).toBe(true);
+      }
+      for (const c of claims)
+        await finish(
+          tx,
+          c,
+          c.platform === accepted.platform ? "published" : "unknown",
+        );
+      expect(
+        await tx`select state, held_reason from public.publish_schedules where id=${id}`,
+      ).toMatchObject([{ state: "held", held_reason: "status_unknown" }]);
+      expect((await submit(canceller, unknown)).ok).toBe(false);
+      expect((await op(tx, "publish_cancel", canceller, id)).ok).toBe(true);
+      expect(await submit(canceller, accepted)).toMatchObject({
+        ok: false,
+        code: "conflict",
+      });
+      expect(await submit(canceller, unknown)).toMatchObject(
+        kind === "session"
+          ? { ok: true, data: { state: "scheduled" } }
+          : { ok: false, code: "conflict" },
       );
-    expect(await state(tx, id)).toBe("held");
-    expect((await submit(unknown)).ok).toBe(false);
-    expect((await op(tx, "publish_cancel", owner, id)).ok).toBe(true);
-    expect((await submit(accepted)).ok).toBe(false);
-    expect(await submit(unknown)).toMatchObject({
-      ok: true,
-      data: { state: "scheduled" },
     });
-  });
-});
+  },
+);
 
 it("a duplicate submit and repeated worker ticks create only one HTTP post per accepted account", async () => {
   const api = await fakePostiz();

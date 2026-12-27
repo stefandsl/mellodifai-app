@@ -77,7 +77,9 @@ begin
       if exists (select 1 from public.publish_schedules prior join public.publish_destinations dest on dest.schedule_id=prior.id
         join jsonb_array_elements(p_args->'accounts') a on a->>'account_id'=dest.account_id
         where prior.render_id=r.id and dest.provider='postiz' and dest.handoff_at is not null
-          and not (dest.state='unknown' and prior.state='cancelled'))
+          and not (dest.state='unknown' and prior.state='cancelled'
+            and exists (select 1 from public.publish_events e
+              where e.schedule_id=prior.id and e.kind='cancelled' and e.actor='session')))
         then raise exception 'destination already submitted'; end if;
     else
     if jsonb_typeof(p_args->'platforms') is distinct from 'array' or jsonb_array_length(p_args->'platforms') = 0 then
