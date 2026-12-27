@@ -8,6 +8,7 @@ const mock = vi.hoisted(() => ({
 }));
 
 vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(window.location.search),
   usePathname: () => mock.pathname,
 }));
 vi.mock("@/app/actions/refresh-studio", () => ({
