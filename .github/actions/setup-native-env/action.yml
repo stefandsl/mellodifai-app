@@ -73,7 +73,7 @@ runs:
           'ops/lib/native/**', 'ops/native/**', 'ops/lib/auth-origins.ts',
           'ops/lib/envs.ts', 'ops/lib/private-file.ts', 'ops/lib/run.ts',
           'ops/lib/runtime.ts', 'ops/stack.ts', 'ops/package.json',
-          'package.json', 'pnpm-lock.yaml', '.github/actions/setup-native-env/action.yml') }}
+          'package.json', 'pnpm-lock.yaml', '.nvmrc', '.github/actions/setup-native-env/action.yml') }}
       run: '"key=$env:NATIVE_BUILD_KEY" >> $env:GITHUB_OUTPUT'
 
     - name: Cache built native artifacts (prepare)

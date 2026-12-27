@@ -217,6 +217,8 @@ for (const journey of [
         await link.click();
         expect((await downloaded).suggestedFilename()).toBe(filename);
       }
+      // In the WebKit trace this assertion passed after SRT, then the second href
+      // lookup hung. The open export must survive library refreshes between reads.
       const companion = dialog.locator(
         'a[download][href*="download=source.mp4"]',
       );
@@ -224,9 +226,9 @@ for (const journey of [
         "href",
         /^\/media\/edit-files\//u,
       );
-      const fullSource = await page.request.get(
-        (await companion.getAttribute("href"))!,
-      );
+      const sourceHref = await companion.getAttribute("href");
+      if (!sourceHref) throw new Error("Missing interchange source link");
+      const fullSource = await page.request.get(sourceHref);
       expect(fullSource.ok()).toBe(true);
       expect((await fullSource.body()).equals(await readFile(source))).toBe(
         true,

@@ -16,7 +16,12 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { deflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { LAUNCHER_READY_PIPE_ENV } from "../../../ops/lib/desktop.ts";
-import { findMakensis, fontsSource, versionName } from "../src/build.mjs";
+import {
+  findMakensis,
+  fontsSource,
+  verifyNodeBinary,
+  versionName,
+} from "../src/build.mjs";
 import { decodePng, ICON_SIZES, pngToIco, resize } from "../src/icon.mjs";
 import {
   buildLauncher,
@@ -1748,6 +1753,44 @@ describe("GUI launcher and visible-window poller", () => {
 });
 
 describe("installer build", () => {
+  it("rejects a node.exe with the wrong SHA-256 hash", () => {
+    expect(() => verifyNodeBinary(Buffer.from("modified node.exe"))).toThrow(
+      "Build with the official Node.js 24.24.0 Windows x64 binary",
+    );
+  });
+  it("rejects a modified runtime at the installer entry point before staging", () => {
+    const dir = mkdtempSync(join(tmpdir(), "installer-runtime-"));
+    try {
+      const binary = join(dir, "node.exe");
+      writeFileSync(binary, "modified node.exe");
+      const preload = `
+        import childProcess from "node:child_process";
+        import { syncBuiltinESMExports } from "node:module";
+        childProcess.execFileSync = () => { throw new Error("Installer reached staging prerequisites"); };
+        syncBuiltinESMExports();
+        Object.defineProperty(process, "execPath", { value: ${JSON.stringify(binary)} });
+      `;
+      const result = spawnSync(
+        process.execPath,
+        [
+          "--import",
+          `data:text/javascript,${encodeURIComponent(preload)}`,
+          fileURLToPath(new URL("../src/build.mjs", import.meta.url)),
+          "--allow-dirty",
+          "--out",
+          join(dir, "out"),
+        ],
+        { encoding: "utf8" },
+      );
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(
+        "Build with the official Node.js 24.24.0 Windows x64 binary",
+      );
+      expect(existsSync(join(dir, "out"))).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
   it("makes a file-safe version name", () => {
     expect(versionName("agent-remake-20261110-r1-5-gabc1234")).toBe(
       "agent-remake-20261110-r1-5-gabc1234",

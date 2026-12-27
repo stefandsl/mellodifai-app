@@ -157,7 +157,7 @@ function timeline(strict = false, jobs: TimelineJob[] = [queued]) {
         <LiveTimeline
           versionId="v1"
           status={status}
-          initialJobs={shown}
+          initialJobs={shown.map((job) => ({ ...job }))}
           initialEvents={[]}
         />
       </LocaleProvider>
@@ -182,6 +182,48 @@ it("refreshes the workspace when the last job finishes during video review", asy
   stored().status = "done";
   await advance(2000);
   expect(mock.refresh).toHaveBeenCalledTimes(1);
+});
+
+it("reconciles an older review response that lands after approval with unchanged jobs", async () => {
+  const jobs: TimelineJob[] = [{ ...queued, stage: "art", status: "done" }];
+  Object.assign(stored(), jobs[0]);
+  Object.assign(db.tables.versions?.[0] as object, { status: "approved" });
+  const view = timeline(false, jobs);
+  view.update(jobs, "approved");
+  await advance(0);
+  expect(mock.refresh).not.toHaveBeenCalled();
+  view.update(jobs, "video_review");
+  await advance(0);
+  expect(mock.refresh).toHaveBeenCalledOnce();
+  view.update(jobs, "approved");
+  await advance(15_000);
+  expect(mock.refresh).toHaveBeenCalledOnce();
+});
+
+it("reconciles a late review render after the approval delivery has settled", async () => {
+  const jobs: TimelineJob[] = [{ ...queued, stage: "art", status: "done" }];
+  Object.assign(stored(), jobs[0]);
+  const version = db.tables.versions?.[0] as { status: VersionStatus };
+  version.status = "video_review";
+  const view = timeline(false, jobs);
+  view.update(jobs, "video_review");
+  await advance(0);
+  expect(mock.refresh).not.toHaveBeenCalled();
+
+  version.status = "approved";
+  await advance(15_000);
+  expect(mock.refresh).toHaveBeenCalledOnce();
+  await advance(15_000);
+  expect(mock.refresh).toHaveBeenCalledTimes(2);
+
+  // The RSC payload commits after the action promises settled. Its jobs are
+  // freshly deserialized, but the page still has its earlier review status.
+  view.update(jobs, "video_review");
+  await advance(60_000);
+  expect(mock.refresh).toHaveBeenCalledTimes(3);
+  view.update(jobs, "approved");
+  await advance(60_000);
+  expect(mock.refresh).toHaveBeenCalledTimes(3);
 });
 
 it("recovers a lower event id committed after another job's higher id", async () => {

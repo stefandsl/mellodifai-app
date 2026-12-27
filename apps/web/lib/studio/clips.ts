@@ -489,31 +489,42 @@ export async function loadClips(
     if (take?.cover_path) takeCover.set(row.id, take.cover_path);
   }
 
+  // These paths came from stored media rows. /media checks access when requested.
+  const recorded = new Set([
+    ...takeCover.values(),
+    ...audioPath.values(),
+    ...[...currentTakes.values()]
+      .flat()
+      .flatMap((take) => (take.path ? [take.path] : [])),
+    ...renderPath.values(),
+    ...(renders ?? []).flatMap((render) =>
+      render.kind === "visualizer" && render.preview_path
+        ? [render.preview_path]
+        : [],
+    ),
+  ]);
   const paths = [
     ...new Set([
-      ...takeCover.values(),
-      ...audioPath.values(),
-      ...[...currentTakes.values()]
-        .flat()
-        .flatMap((take) => (take.path ? [take.path] : [])),
-      ...renderPath.values(),
+      ...recorded,
       ...[...coverCandidates.values()].flat(),
       ...(renders ?? []).flatMap((render) =>
         render.kind === "visualizer" && render.preview_path
-          ? [render.preview_path, posterPath(render.preview_path)]
+          ? [posterPath(render.preview_path)]
           : [],
       ),
     ]),
   ];
-  // Signing in one batch tells which files exist and are readable; the page links them through
-  // /media so the links outlive the signature.
-  const readable = new Set<string>();
+  let readable = new Set<string>();
   if (paths.length > 0) {
     const { data: urls } = await supabase.storage
       .from("previews")
       .createSignedUrls(paths, 3600);
-    for (const item of urls ?? [])
-      if (item.path && item.signedUrl) readable.add(item.path);
+    // A failed batch has no per-file existence results. Keep the recorded routes,
+    // but only expose guessed thumbnails and posters when storage confirms them.
+    if (!urls) readable = recorded;
+    else
+      for (const item of urls)
+        if (item.path && item.signedUrl && !item.error) readable.add(item.path);
   }
   const url = (path: string | null | undefined) =>
     path && readable.has(path) ? mediaUrl(path) : null;
