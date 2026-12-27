@@ -8,6 +8,11 @@ const fixture = vi.hoisted(() => ({
   platform: "tiktok",
 }));
 let cuts: ReturnType<typeof timelineState> | undefined;
+const exportFile = vi.hoisted(() => vi.fn());
+vi.mock("node:child_process", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("node:child_process")>()),
+  execFile: exportFile,
+}));
 const apply = vi.hoisted(() =>
   vi.fn(async (verbs: { verb: string }[]) => ({
     warnings: verbs.some((v) => v.verb === "set_target")
@@ -30,6 +35,8 @@ vi.mock("node:fs/promises", async (importOriginal) => ({
       lines: [],
     }),
   stat: async () => ({ size: 1 }),
+  writeFile: vi.fn(),
+  unlink: vi.fn(),
 }));
 const ffmpeg = vi.hoisted(() => ({
   run: vi.fn(),
@@ -161,5 +168,37 @@ it("exports every timeline effect through the E2 verbs in history order", async 
   } finally {
     cuts = undefined;
     fixture.operation = "video_short";
+  }
+});
+
+it("waits for both interchange writers and propagates an export failure", async () => {
+  const started = deferred();
+  const writers: ((err: Error | null) => void)[] = [];
+  exportFile.mockImplementation((_node, _args, _opts, done) => {
+    writers.push(done);
+    if (writers.length === 2) started.resolve();
+  });
+  const edit = {
+    ...fixture,
+    operation: "video_export_interchange",
+    format: "fcpxml",
+  };
+  Object.assign(fixture, edit);
+  const settled = vi.fn();
+  const result = renderEdit().then(
+    () => settled("done"),
+    (err) => settled(err.message),
+  );
+  try {
+    await started.promise;
+    writers[0]?.(new Error("Export failed"));
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(settled).not.toHaveBeenCalled();
+    writers[1]?.(null);
+    await result;
+    expect(settled).toHaveBeenCalledWith("Export failed");
+  } finally {
+    fixture.operation = "video_short";
+    Reflect.deleteProperty(fixture, "format");
   }
 });

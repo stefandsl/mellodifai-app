@@ -29,9 +29,9 @@ export async function editDownload(
     const handle = await open(file, "r");
     const filename = interchange ? "source.mp4" : "video.mp4";
     return new Response(
-      handle.readableWebStream({
-        autoClose: true,
-      }) as ReadableStream<Uint8Array>,
+      Readable.toWeb(
+        handle.createReadStream({ highWaterMark: 256 * 1024 }),
+      ) as ReadableStream<Uint8Array>,
       {
         headers: {
           "Content-Type": "video/mp4",

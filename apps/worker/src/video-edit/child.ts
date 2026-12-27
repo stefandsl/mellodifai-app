@@ -244,11 +244,14 @@ export async function renderEdit() {
           { windowsHide: true },
         );
       // XMEML writes its caption track to edit.srt. FCPXML embeds that track instead.
-      await exportFile("edit.xml", "xmeml");
-      if (edit.format === "fcpxml") {
-        await exportFile(xml, "fcpxml");
-        await unlink("edit.xml");
+      const exports = [exportFile("edit.xml", "xmeml")];
+      if (edit.format === "fcpxml") exports.push(exportFile(xml, "fcpxml"));
+      // Both exporters read the saved composition and write disjoint outputs.
+      // Let both children exit before the caller can clean up their workspace.
+      for (const result of await Promise.allSettled(exports)) {
+        if (result.status === "rejected") throw result.reason;
       }
+      if (edit.format === "fcpxml") await unlink("edit.xml");
       // The export has one media asset. Its companion file is named source.mp4.
       const document = await readFile(xml, "utf8");
       await writeFile(
