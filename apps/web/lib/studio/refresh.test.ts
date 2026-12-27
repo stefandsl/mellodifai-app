@@ -9,7 +9,8 @@ vi.mock("@/app/actions/refresh-studio", () => ({
 
 import { onRouterTransitionStart } from "../../instrumentation-client";
 import {
-  commitStudioPath,
+  commitStudioPath as commit,
+  getStudioNavigationSequence,
   REFRESH_TIMEOUT_MS,
   refreshStudio,
   refreshStudioConfirmed,
@@ -23,6 +24,10 @@ function deferred() {
     reject = rej;
   });
   return { promise, resolve, reject };
+}
+
+function commitStudioPath(path: string) {
+  commit(path, getStudioNavigationSequence());
 }
 
 beforeEach(() => {
@@ -213,7 +218,7 @@ it("keeps an in-flight refresh and pending follow-up on same-path popstate, and 
   refreshStudio();
   expect(mock.refreshStudioData).toHaveBeenCalledTimes(1);
 
-  // Same-path popstate (e.g. hash or query change) must neither abort nor drop pending.
+  // Same-path popstate (e.g. hash change) must neither abort nor drop pending.
   window.history.pushState({}, "", "/library#top");
   window.dispatchEvent(new PopStateEvent("popstate"));
   onRouterTransitionStart("/library#top");
@@ -506,6 +511,10 @@ it.each(["?sort=date", "#top"])(
     post.resolve();
     await vi.advanceTimersByTimeAsync(0);
     onRouterTransitionStart(suffix);
+    if (suffix.startsWith("?")) {
+      expect(mock.refreshStudioData).toHaveBeenCalledTimes(1);
+      commitStudioPath(`/library${suffix}`);
+    }
     await vi.advanceTimersByTimeAsync(0);
     expect(mock.refreshStudioData).toHaveBeenCalledTimes(2);
   },

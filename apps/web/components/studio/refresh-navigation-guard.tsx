@@ -1,13 +1,20 @@
 "use client";
 
-import { usePathname } from "next/navigation";
-import { useEffect } from "react";
-import { commitStudioPath } from "@/lib/studio/refresh";
+import { usePathname, useSearchParams } from "next/navigation";
+import { useEffect, useLayoutEffect, useState } from "react";
+import {
+  commitStudioPath,
+  getStudioNavigationSequence,
+  observeStudioTransitions,
+  studioLocation,
+} from "@/lib/studio/refresh";
 
 export function RefreshNavigationGuard() {
-  const pathname = usePathname();
+  const location = studioLocation(usePathname(), useSearchParams());
+  const [sequence, setSequence] = useState(getStudioNavigationSequence);
+  useLayoutEffect(() => observeStudioTransitions(setSequence), []);
   useEffect(() => {
-    commitStudioPath(pathname);
-  }, [pathname]);
+    commitStudioPath(location, sequence);
+  }, [location, sequence]);
   return null;
 }

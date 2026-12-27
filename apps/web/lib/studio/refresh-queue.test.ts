@@ -9,7 +9,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { onRouterTransitionStart } from "../../instrumentation-client";
 import transform from "../../scripts/abortable-action-loader.cjs";
 import {
-  commitStudioPath,
+  commitStudioPath as commit,
+  getStudioNavigationSequence,
   REFRESH_TIMEOUT_MS,
   refreshStudio,
   refreshStudioConfirmed,
@@ -118,6 +119,10 @@ function setupTransport(holdReplacement = false) {
     return state;
   };
   return { navigation, videos, format, response, replacement, sent, refreshed };
+}
+
+function commitStudioPath(path: string) {
+  commit(path, getStudioNavigationSequence());
 }
 
 beforeEach(() => {
