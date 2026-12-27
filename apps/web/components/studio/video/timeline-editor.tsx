@@ -251,7 +251,7 @@ export function TimelineEditor({
               <figcaption
                 className={`absolute bottom-3 rounded px-2 text-center font-semibold ${style === "clean-box" ? "bg-black/80 text-white" : style === "bold-yellow" ? "text-yellow-300 drop-shadow" : "text-white drop-shadow"}`}
               >
-                {captionWords.map((word, index) => {
+                {captionWords.map((word) => {
                   const current =
                     word.startSec * 1000 <= pos.source &&
                     word.endSec * 1000 > pos.source;
@@ -269,7 +269,10 @@ export function TimelineEditor({
                         ? "text-yellow-300"
                         : "";
                   return (
-                    <span key={word.startSec + "-" + index} className={color}>
+                    <span
+                      key={`${word.startSec}/${word.endSec}/${word.text}`}
+                      className={color}
+                    >
                       {word.text}{" "}
                     </span>
                   );
