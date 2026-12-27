@@ -132,21 +132,27 @@ const dimensions = (file: string) =>
     { encoding: "utf8" },
   ).trim();
 let sourceClip: Buffer;
+let fullSizeClip: Buffer;
 beforeAll(() =>
   withFolder(async (root) => {
     const source = join(root, "fixture.mp4");
-    execFileSync(mediaTool("ffmpeg"), [
-      "-v",
-      "error",
-      "-f",
-      "lavfi",
-      "-i",
-      "color=size=480x320:duration=1",
-      "-c:v",
-      "libx264",
-      source,
-    ]);
-    sourceClip = await readFile(source);
+    async function fixture(size: string) {
+      execFileSync(mediaTool("ffmpeg"), [
+        "-v",
+        "error",
+        "-y",
+        "-f",
+        "lavfi",
+        "-i",
+        `color=size=${size}:duration=1`,
+        "-c:v",
+        "libx264",
+        source,
+      ]);
+      return readFile(source);
+    }
+    sourceClip = await fixture("96x64");
+    fullSizeClip = await fixture("1280x720");
   }),
 );
 
@@ -304,7 +310,7 @@ it.each<TimelineOp>([
 ])("renders timeline effect %j", (op) =>
   withFolder(async (root) => {
     const source = join(root, "source.mp4");
-    await writeFile(source, sourceClip);
+    await writeFile(source, fullSizeClip);
     const result = await editVideo(
       root,
       source,
@@ -430,18 +436,7 @@ it.each(["fcpxml", "xmeml", "mp4", "large mp4", "upload failure"])(
         const padding = Buffer.alloc(16 * 1024 * 1024);
         padding.writeUInt32BE(padding.length);
         padding.write("free", 4);
-        execFileSync(mediaTool("ffmpeg"), [
-          "-v",
-          "error",
-          "-f",
-          "lavfi",
-          "-i",
-          "color=size=1280x720:duration=1",
-          "-c:v",
-          "libx264",
-          source,
-        ]);
-        await writeFile(source, padding, { flag: "a" });
+        await writeFile(source, Buffer.concat([fullSizeClip, padding]));
         db.renders[0]!.preview_path = "previews/master-480p.mp4";
       } else await writeFile(source, sourceClip);
       if (format === "upload failure") {
@@ -595,7 +590,7 @@ it.each(["fcpxml", "xmeml", "mp4", "large mp4", "upload failure"])(
           const saved = join(root, "download.mp4");
           await writeFile(saved, bytes);
 
-          expect(dimensions(saved)).toBe(dimensions(source));
+          expect(dimensions(saved)).toBe("1280,720");
           expect(bytes.equals(await readFile(source))).toBe(true);
           expect((await stat(source)).nlink).toBeGreaterThan(1);
           await writeFile(source + ".part", "replaced master");

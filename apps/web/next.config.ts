@@ -120,6 +120,7 @@ const nextConfig: NextConfig = {
       "./stages.js": "../../packages/shared/src/stages.ts",
       "./status.js": "../../packages/shared/src/status.ts",
       "./timeline.js": "../../packages/shared/src/timeline.ts",
+      "./video-effects.js": "../../packages/shared/src/video-effects.ts",
       "./video-edits.js": "../../packages/shared/src/video-edits.ts",
       "./suggest-take.js": "../../packages/shared/src/suggest-take.ts",
       "./visualizer/index.js": "../../packages/shared/src/visualizer/index.ts",
