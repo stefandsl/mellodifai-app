@@ -523,8 +523,10 @@ export function TimelineEditor({
                         setPlatform(e.target.value as typeof platform)
                       }
                     >
-                      {["shorts", "reels", "tiktok"].map((s) => (
-                        <option key={s}>{s}</option>
+                      {(["shorts", "reels", "tiktok"] as const).map((s) => (
+                        <option key={s} value={s}>
+                          {t(`timeline.${s}`)}
+                        </option>
                       ))}
                     </select>
                   </label>

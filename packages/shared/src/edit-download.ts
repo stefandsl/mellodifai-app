@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { open, realpath, stat } from "node:fs/promises";
+import { open, realpath } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import { Readable } from "node:stream";
 import { promisify } from "node:util";
@@ -117,7 +117,7 @@ async function resolvePreview(root: string, song: string, output: string) {
   if (!file.toLowerCase().endsWith(".mp4")) throw Error("Unavailable");
   return file;
 }
-async function measureDuration(file: string) {
+export async function measureDuration(file: string) {
   const { stdout } = await promisify(execFile)(
     mediaTool("ffprobe"),
     [
@@ -140,10 +140,20 @@ async function measureDuration(file: string) {
   return duration;
 }
 export async function sourceFingerprint(file: string) {
-  const info = await stat(file, { bigint: true });
-  return createHash("sha256")
-    .update([info.ino, info.size, info.mtimeNs, info.ctimeNs].join("/"))
-    .digest("hex");
+  const handle = await open(file, "r");
+  try {
+    const { size, mtimeMs } = await handle.stat({ bigint: true });
+    const hash = createHash("sha256").update(`${size}/${mtimeMs}/`);
+    // Bound disk I/O for large renders and ignore mount-local inode and ctime.
+    for await (const chunk of handle.createReadStream({
+      end: 64 * 1024 - 1,
+      autoClose: false,
+    }))
+      hash.update(chunk);
+    return hash.digest("hex");
+  } finally {
+    await handle.close();
+  }
 }
 export async function previewMetadata(
   root: string,

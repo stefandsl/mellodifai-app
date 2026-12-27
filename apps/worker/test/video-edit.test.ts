@@ -20,6 +20,7 @@ import { isDeepStrictEqual } from "node:util";
 import { type TimelineOp, videoEffects } from "@mellodifai/shared";
 import {
   editDownload,
+  previewMetadata,
   previewSource,
   sourceFingerprint,
 } from "@mellodifai/shared/edit-download";
@@ -194,6 +195,79 @@ it("serves seekable full-quality preview bytes only inside this song", () =>
     await writeFile(outside, sourceClip);
     expect((await previewSource(root, song, outside, null)).status).toBe(404);
   }));
+it.each(["untouched", "trimmed", "past end"])(
+  "exports against the measured audio/video end: %s",
+  (scenario) =>
+    withFolder(async (root) => {
+      const song = join(root, "song");
+      await mkdir(song);
+      const source = join(song, "source.mp4");
+      execFileSync(mediaTool("ffmpeg"), [
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "color=size=96x64:duration=3",
+        "-f",
+        "lavfi",
+        "-i",
+        "sine=sample_rate=44100:duration=3.301",
+        "-c:v",
+        "libx264",
+        "-c:a",
+        "aac",
+        source,
+      ]);
+      const { duration, fingerprint } = await previewMetadata(
+        root,
+        song,
+        source,
+      );
+      expect(duration).toBe(3301);
+      const operations: TimelineOp[] =
+        scenario === "trimmed"
+          ? [{ type: "trim", index: 0, start: 0, end: 2700 }]
+          : [];
+      const result = editVideo(
+        song,
+        source,
+        {
+          operation: "video_timeline",
+          version_id: randomUUID(),
+          history: {
+            duration: scenario === "past end" ? duration + 1 : duration,
+            fingerprint,
+            operations,
+            cursor: operations.length,
+          },
+        },
+        null,
+        new AbortController().signal,
+      );
+      if (scenario === "past end")
+        await expect(result).rejects.toThrow("Invalid source range");
+      else expect(dimensions((await result).path)).toBe("96,64");
+    }),
+);
+
+it("recognizes the same render across filesystem copies and detects changed head bytes", () =>
+  withFolder(async (root) => {
+    const source = join(root, "source.mp4");
+    const replica = join(root, "replica.mp4");
+    for (const file of [source, replica]) {
+      await writeFile(file, sourceClip);
+      await utimes(file, 1, 1);
+    }
+    const original = await sourceFingerprint(source);
+    expect(await sourceFingerprint(replica)).toBe(original);
+    const changed = Buffer.from(sourceClip);
+    changed[0] = 255;
+    await writeFile(replica, changed);
+    await utimes(replica, 1, 1);
+    expect(await sourceFingerprint(replica)).not.toBe(original);
+  }));
+
 it("renders the surviving source ranges and timed captions through the edit engine", () =>
   withFolder(async (root) => {
     const source = join(root, "source.mp4");
@@ -207,6 +281,7 @@ it("renders the surviving source ranges and timed captions through the edit engi
         version_id: randomUUID(),
         history: {
           duration: 1000,
+          fingerprint,
           cursor: 4,
           operations: [
             { type: "split", index: 0, at: 400 },
@@ -268,7 +343,7 @@ it("renders the surviving source ranges and timed captions through the edit engi
         {
           operation: "video_timeline",
           version_id: randomUUID(),
-          history: { duration: 1200, cursor: 0, operations: [] },
+          history: { fingerprint, duration: 1200, cursor: 0, operations: [] },
         },
         null,
         new AbortController().signal,
@@ -317,7 +392,12 @@ it.each<TimelineOp>([
       {
         operation: "video_timeline",
         version_id: randomUUID(),
-        history: { duration: 1000, operations: [op], cursor: 1 },
+        history: {
+          fingerprint: await sourceFingerprint(source),
+          duration: 1000,
+          operations: [op],
+          cursor: 1,
+        },
       },
       null,
       new AbortController().signal,

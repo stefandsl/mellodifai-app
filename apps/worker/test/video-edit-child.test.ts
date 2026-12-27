@@ -30,7 +30,7 @@ vi.mock("node:fs/promises", async (importOriginal) => ({
     JSON.stringify({
       input: "fixture.mp4",
       edit: fixture,
-      timelineCuts: cuts,
+      timelineCuts: cuts && { ...cuts, sourceDurationMs: 10000 },
       range: { fromIndex: 0, toIndex: 0 },
       lines: [],
     }),

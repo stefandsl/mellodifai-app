@@ -7,6 +7,27 @@ import {
   timelineState,
 } from "./timeline.js";
 
+import { videoEditInputs } from "./video-edits.js";
+
+it.each([undefined, ""])(
+  "requires a fingerprint for timeline exports (%j)",
+  (fingerprint) => {
+    const params = {
+      version_id: crypto.randomUUID(),
+      history: { ...source, fingerprint },
+    };
+    expect(videoEditInputs.video_timeline.safeParse(params).success).toBe(
+      false,
+    );
+    expect(
+      videoEditInputs.video_timeline.safeParse({
+        ...params,
+        history: { ...source, fingerprint: "current" },
+      }).success,
+    ).toBe(true);
+  },
+);
+
 const source: TimelineHistory = { duration: 6000, cursor: 0, operations: [] };
 it("ripples cuts and maps the join to the next surviving source frame", () => {
   const split = changeTimeline(source, { type: "split", index: 0, at: 3000 });

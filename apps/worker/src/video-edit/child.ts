@@ -89,7 +89,9 @@ export async function renderEdit() {
     range,
     timelineCuts,
   }: {
-    timelineCuts?: ReturnType<typeof timelineState>;
+    timelineCuts?: ReturnType<typeof timelineState> & {
+      sourceDurationMs: number;
+    };
     input: string;
     edit: VideoEdit;
     range: { fromIndex: number; toIndex: number } | null;
@@ -97,6 +99,9 @@ export async function renderEdit() {
   } = JSON.parse(await readFile("edit.json", "utf8"));
   const { mediaId, ref } = await ingest({ path: input });
   if (!ref.video) throw new Error("Missing video");
+  // MakeMyClip parses FFmpeg’s centisecond display. Use the preview probe's
+  // millisecond duration for both timeline validation and editor verbs.
+  if (timelineCuts) ref.durationSec = timelineCuts.sourceDurationMs / 1000;
   await appendOp({
     tool: "ingest",
     args: { path: input },
@@ -160,11 +165,8 @@ export async function renderEdit() {
   switch (edit.operation) {
     case "video_timeline": {
       if (!timelineCuts) throw Error("Missing timeline");
-      const { segments, style, effects } = timelineCuts;
-      if (
-        !segments.length ||
-        segments.some((s) => s.end > Math.ceil(ref.durationSec * 1000))
-      )
+      const { segments, style, effects, sourceDurationMs } = timelineCuts;
+      if (!segments.length || segments.some((s) => s.end > sourceDurationMs))
         throw Error("Invalid source range");
       let offset = 0;
       const verbs: CompositionVerb[] = [];
@@ -176,7 +178,7 @@ export async function renderEdit() {
           id,
           startSec: offset / 1000,
           sourceInSec: s.start / 1000,
-          sourceOutSec: Math.min(ref.durationSec, s.end / 1000),
+          sourceOutSec: s.end / 1000,
         });
         if (
           style &&

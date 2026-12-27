@@ -7,7 +7,10 @@ export { captionStyle } from "./timeline.js";
 
 import { source, validPresetRange, videoEffects } from "./video-effects.js";
 export const videoEditInputs = {
-  video_timeline: z.strictObject({ ...source, history: timelineHistory }),
+  video_timeline: z.strictObject({
+    ...source,
+    history: timelineHistory.safeExtend({ fingerprint: z.string().min(1) }),
+  }),
   video_captions: z.strictObject({
     ...source,
     style: captionStyle,

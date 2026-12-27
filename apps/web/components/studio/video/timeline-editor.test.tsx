@@ -38,7 +38,10 @@ it("restores undo after a direct reload without waiting for another metadata eve
             ],
             cursor: 2,
           },
-          timing: null,
+          timing: {
+            source: "timing",
+            lines: [{ text: "Prima", start: 0, end: 1 }],
+          },
         }}
       />
     </LocaleProvider>,
@@ -48,6 +51,17 @@ it("restores undo after a direct reload without waiting for another metadata eve
       "Il video sorgente è cambiato. Inizia un nuovo montaggio.",
     ),
   ).toBeInTheDocument();
+  for (const [value, label] of [
+    ["reels", "Instagram Reels"],
+    ["shorts", "YouTube Shorts"],
+    ["tiktok", "TikTok"],
+  ] as const) {
+    expect(
+      screen
+        .getByLabelText("Piattaforma")
+        .querySelector(`option[value="${value}"]`),
+    ).toHaveTextContent(label);
+  }
   expect(mocks.read).toHaveBeenCalledWith("latest");
   expect(await screen.findByText(/42%/u)).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Annulla" }));
@@ -103,4 +117,38 @@ it("appends an end card of the chosen duration and applies framing to the select
       to_sec: 3,
     }),
   );
+});
+
+it("displays Italian labels while preserving the underlying effect option values", () => {
+  render(
+    <LocaleProvider value="it">
+      <TimelineEffects
+        segment={{ start: 0, end: 3000 }}
+        disabled={false}
+        apply={vi.fn()}
+      />
+    </LocaleProvider>,
+  );
+  const effect = screen.getByRole("combobox", { name: "Effetto" });
+  for (const code of ["end-card", "loudness", "reframe", "target"]) {
+    fireEvent.change(effect, { target: { value: code } });
+    for (const option of screen.getAllByRole<HTMLOptionElement>("option")) {
+      expect(option.textContent?.trim()).toBeTruthy();
+      expect(option.textContent).not.toBe(option.value);
+    }
+    if (code === "end-card")
+      expect(screen.getByLabelText("Nome utente")).toBeInTheDocument();
+    if (code === "loudness")
+      expect(
+        screen.getByLabelText("Volume percepito (LUFS)"),
+      ).toBeInTheDocument();
+    if (code === "reframe")
+      expect(
+        screen.getByRole("option", { name: "Orizzontale (16:9)" }),
+      ).toBeInTheDocument();
+    if (code === "target")
+      expect(
+        screen.getByRole("option", { name: "YouTube Shorts" }),
+      ).toBeInTheDocument();
+  }
 });

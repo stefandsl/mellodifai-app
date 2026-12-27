@@ -8,6 +8,10 @@ const field =
   "min-h-10 rounded-xl bg-[var(--surface-2)] px-2 text-sm text-[var(--fg)]";
 const presets = videoEffects.video_preset.shape.preset.options;
 type Effect = (typeof presets)[number] | "reframe" | "target" | "loudness";
+type EffectOption =
+  | (typeof videoEffects.video_reframe.shape.aspect.options)[number]
+  | (typeof videoEffects.video_reframe.shape.fit.options)[number]
+  | (typeof videoEffects.video_target.shape.platform.options)[number];
 export function TimelineEffects({
   segment,
   disabled,
@@ -19,42 +23,25 @@ export function TimelineEffects({
 }) {
   const lang = useLocale();
   const [effect, setEffect] = useState<Effect>("push-in");
-  const labels =
-    lang === "it"
-      ? {
-          effect: "Effetto",
-          apply: "Applica",
-          text: "Testo",
-          name: "Nome",
-          role: "Ruolo",
-          cta: "Invito all’azione",
-          duration: "Durata (s)",
-          aspect: "Formato",
-          fit: "Adattamento",
-        }
-      : {
-          effect: "Effect",
-          apply: "Apply",
-          text: "Text",
-          name: "Name",
-          role: "Role",
-          cta: "Call to action",
-          duration: "Duration (s)",
-          aspect: "Aspect ratio",
-          fit: "Fit",
-        };
+  const effects = [...presets, "reframe", "loudness", "target"] as const;
   const input = (key: string, label: string, required = false) => (
     <label>
       {label}{" "}
       <input className={field} name={key} maxLength={200} required={required} />
     </label>
   );
-  const select = (key: string, label: string, options: readonly string[]) => (
+  const select = (
+    key: string,
+    label: string,
+    options: readonly EffectOption[],
+  ) => (
     <label>
       {label}{" "}
       <select className={field} name={key}>
         {options.map((v) => (
-          <option key={v}>{v}</option>
+          <option key={v} value={v}>
+            {st(lang, `timeline.${v}`)}
+          </option>
         ))}
       </select>
     </label>
@@ -101,14 +88,16 @@ export function TimelineEffects({
       }}
     >
       <label>
-        {labels.effect}{" "}
+        {st(lang, "timeline.effect")}{" "}
         <select
           className={field}
           value={effect}
           onChange={(e) => setEffect(e.target.value as Effect)}
         >
-          {[...presets, "reframe", "loudness", "target"].map((v) => (
-            <option key={v}>{v}</option>
+          {effects.map((v) => (
+            <option key={v} value={v}>
+              {st(lang, `timeline.${v}`)}
+            </option>
           ))}
         </select>
       </label>
@@ -116,12 +105,12 @@ export function TimelineEffects({
         <>
           {select(
             "aspect",
-            labels.aspect,
+            st(lang, "timeline.aspect"),
             videoEffects.video_reframe.shape.aspect.options,
           )}
           {select(
             "fit",
-            labels.fit,
+            st(lang, "timeline.fit"),
             videoEffects.video_reframe.shape.fit.options,
           )}
         </>
@@ -134,7 +123,7 @@ export function TimelineEffects({
         )}
       {effect === "loudness" && (
         <label>
-          LUFS{" "}
+          {st(lang, "timeline.lufs")}{" "}
           <input
             className={field}
             name="lufs"
@@ -148,14 +137,14 @@ export function TimelineEffects({
         </label>
       )}
       {(effect === "hook-card" || effect === "hook-title") &&
-        input("text", labels.text, true)}
+        input("text", st(lang, "timeline.text"), true)}
       {(effect === "name-tag" || effect === "end-card") &&
-        input("name", labels.name, true)}
-      {effect === "name-tag" && input("role", labels.role)}
+        input("name", st(lang, "timeline.name"), true)}
+      {effect === "name-tag" && input("role", st(lang, "timeline.role"))}
       {effect === "end-card" && (
         <>
           <label>
-            {labels.duration}{" "}
+            {st(lang, "timeline.duration")}{" "}
             <input
               className={field}
               name="seconds"
@@ -166,12 +155,12 @@ export function TimelineEffects({
               required
             />
           </label>
-          {input("handle", "Handle")}
-          {input("cta", labels.cta)}
+          {input("handle", st(lang, "timeline.handle"))}
+          {input("cta", st(lang, "timeline.cta"))}
         </>
       )}
       <button type="submit" className={field} disabled={disabled}>
-        {labels.apply}
+        {st(lang, "timeline.apply")}
       </button>
     </form>
   );

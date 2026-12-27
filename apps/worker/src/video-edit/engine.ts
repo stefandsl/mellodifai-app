@@ -19,7 +19,10 @@ import {
   timelineState,
   type VideoEdit,
 } from "@mellodifai/shared";
-import { sourceFingerprint } from "@mellodifai/shared/edit-download";
+import {
+  measureDuration,
+  sourceFingerprint,
+} from "@mellodifai/shared/edit-download";
 import { mediaTool } from "@mellodifai/shared/media-tools";
 import { LOCAL_LIMITS } from "../comfy/runtime.js";
 import { killTree } from "../engine.js";
@@ -52,6 +55,7 @@ const publicEditorMessages = new Set([
   "A hook-title needs the text to show, in the user's words.",
   "The timeline has no picture track to apply a preset to.",
   "No clip under the range.",
+  "Invalid source range",
 ]);
 
 export async function editVideo(
@@ -71,7 +75,6 @@ export async function editVideo(
     throw new Error("The source video must belong to this song.");
   if (
     edit.operation === "video_timeline" &&
-    edit.history.fingerprint &&
     edit.history.fingerprint !== (await sourceFingerprint(input))
   )
     throw Error("Source render changed. Reload the timeline.");
@@ -112,7 +115,10 @@ export async function editVideo(
         range,
         timelineCuts:
           edit.operation === "video_timeline"
-            ? timelineState(edit.history)
+            ? {
+                ...timelineState(edit.history),
+                sourceDurationMs: await measureDuration(input),
+              }
             : undefined,
       }),
     );
