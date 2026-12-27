@@ -324,7 +324,7 @@ export function ProjectWorkspace({
           </Button>
           <Button
             variant="outline"
-            disabled={pending}
+            disabled={pending || activeJob}
             onClick={() => run(() => rerenderVideo({ versionId: version.id }))}
           >
             {t(lang, "action.rerender")}

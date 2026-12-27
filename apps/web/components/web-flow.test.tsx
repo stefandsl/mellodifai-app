@@ -49,6 +49,33 @@ it.each(["approved", "published"] as const)(
   },
 );
 
+it("enables regeneration when the last active job leaves video review idle", async () => {
+  const view = (activeJob: boolean) => (
+    <LocaleProvider value="it">
+      <ProjectWorkspace
+        version={{
+          id: "v",
+          lang: "it",
+          status: "video_review",
+          lyric_pack: null,
+          generation_count: 1,
+          render_attempt: 1,
+        }}
+        activeJob={activeJob}
+        takes={[]}
+        renders={[]}
+        publication={null}
+      />
+    </LocaleProvider>
+  );
+  const { rerender } = render(view(true));
+  const button = screen.getByRole("button", { name: "Rigenera video" });
+  expect(button).toBeDisabled();
+  rerender(view(false));
+  await userEvent.click(button);
+  expect(mocks.rerenderVideo).toHaveBeenCalledTimes(1);
+});
+
 it("hides the new render action while publication is in progress", () => {
   render(
     <LocaleProvider value="it">
