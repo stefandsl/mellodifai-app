@@ -12,12 +12,26 @@ export const JobRef = z.object({
   version_id: Id.nullable(),
   stage: z.enum(STAGES),
 });
+export const editWarning = z.enum([
+  "tiktokDuration",
+  "reelsDuration",
+  "reelsDiscovery",
+  "shortsDuration",
+  "youtubeVerified",
+  "youtubeDuration",
+  "targetCaptions",
+  "targetFps",
+]);
 export const EditResult = z.object({
   render_id: Id,
+  download_path: z.string(),
+  warnings: z.array(editWarning).default([]),
   preview_path: z.string(),
   subtitle_path: z.string().nullable(),
   interchange_path: z.string().nullable(),
 });
+export type EditResult = z.output<typeof EditResult>;
+export type EditWarning = z.output<typeof editWarning>;
 export const JobStatus = z.object({
   id: Id,
   version_id: Id.nullable(),

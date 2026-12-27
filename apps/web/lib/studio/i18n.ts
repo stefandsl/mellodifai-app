@@ -612,6 +612,22 @@ const it = {
     "Scegli un intervallo tra le righe con tempi della take selezionata.",
   "vedit.tab": "Modifica",
   "vedit.short": "Crea Short",
+  "vedit.shortTitle": "Versione Short",
+  "vedit.shortStyle": "Sottotitoli dello Short",
+  "vedit.none": "Nessun sottotitolo",
+  "vedit.tiktokDuration": "TikTok accetta video fino a 60 minuti.",
+  "vedit.reelsDuration": "Un reel può durare fino a 20 minuti.",
+  "vedit.reelsDiscovery":
+    "Instagram non consiglia reel oltre 3 minuti a nuovi spettatori.",
+  "vedit.shortsDuration":
+    "YouTube classifica come Short i video verticali o quadrati fino a 3 minuti.",
+  "vedit.youtubeVerified":
+    "Per i video oltre 15 minuti YouTube richiede un account verificato.",
+  "vedit.youtubeDuration": "YouTube accetta video fino a 12 ore.",
+  "vedit.targetCaptions":
+    "Controlla la posizione dei sottotitoli dopo il cambio di formato.",
+  "vedit.targetFps":
+    "Controlla la frequenza dei fotogrammi per la piattaforma scelta.",
   "vedit.export": "Esporta per DaVinci / Premiere",
   "vedit.captions": "Applica sottotitoli",
   "vedit.history": "Le tue versioni video",
@@ -1815,6 +1831,21 @@ const en: Record<StudioKey, string> = {
     "Choose a range within the selected take's timed lines.",
   "vedit.tab": "Edit",
   "vedit.short": "Create Short",
+  "vedit.shortTitle": "Short version",
+  "vedit.shortStyle": "Short captions",
+  "vedit.none": "No captions",
+  "vedit.tiktokDuration": "TikTok accepts uploads up to 60 minutes long.",
+  "vedit.reelsDuration": "Reels can be up to 20 minutes long.",
+  "vedit.reelsDiscovery":
+    "Instagram does not recommend reels over 3 minutes to new audiences.",
+  "vedit.shortsDuration":
+    "YouTube classifies square or vertical videos up to 3 minutes long as Shorts.",
+  "vedit.youtubeVerified":
+    "YouTube requires a verified account for videos over 15 minutes.",
+  "vedit.youtubeDuration": "YouTube accepts videos up to 12 hours long.",
+  "vedit.targetCaptions":
+    "Check caption placement after resizing for the selected platform.",
+  "vedit.targetFps": "Check the frame rate for the selected platform.",
   "vedit.export": "Export for DaVinci / Premiere",
   "vedit.captions": "Apply captions",
   "vedit.history": "Your video versions",

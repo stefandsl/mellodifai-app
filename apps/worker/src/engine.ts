@@ -6,6 +6,7 @@ import {
 import { rename, rm } from "node:fs/promises";
 import { join, parse, win32 } from "node:path";
 import { StringDecoder } from "node:string_decoder";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { mediaTool } from "@mellodifai/shared/media-tools";
 import { preflightPaidJob } from "./job-tools.js";
@@ -73,30 +74,24 @@ export async function killTree(
   processGroup = false,
 ): Promise<void> {
   if (process.platform === "win32" && child.pid) {
-    // PowerShell 7 uses a native process snapshot. On busy render PCs taskkill
-    // can spend several seconds enumerating unrelated processes before cancelling.
     if (processGroup) {
-      try {
-        await promisify(execFile)(
-          "pwsh.exe",
-          [
-            "-NoProfile",
-            "-NonInteractive",
-            "-Command",
-            `[Diagnostics.Process]::GetProcessById(${child.pid}).Kill($true)`,
-          ],
-          {
-            windowsHide: true,
-            env: {
-              ...childEnvironment(process.env, secrets),
-              POWERSHELL_TELEMETRY_OPTOUT: "1",
-            },
-          },
-        );
-        return;
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-      }
+      await promisify(execFile)(
+        join(
+          process.env.SystemRoot!,
+          "System32/WindowsPowerShell/v1.0/powershell.exe",
+        ),
+        [
+          "-NoProfile",
+          "-NonInteractive",
+          "-ExecutionPolicy",
+          "Bypass",
+          "-File",
+          fileURLToPath(new URL("./kill-process-tree.ps1", import.meta.url)),
+          String(child.pid),
+        ],
+        { windowsHide: true, env: childEnvironment(process.env, secrets) },
+      );
+      return;
     }
     await new Promise<void>((resolve, reject) => {
       const killer = nodeSpawn(

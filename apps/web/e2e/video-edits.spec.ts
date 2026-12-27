@@ -138,6 +138,10 @@ test("owner creates a Short and downloads the timeline and subtitles", async ({
     await expect(dialog.getByText("In coda", { exact: true })).toBeVisible();
     worker = await startFakeWorker(owner, workerId);
     const short = dialog.getByRole("link", { name: "Scarica video" });
+    await expect(short).toHaveAttribute(
+      "href",
+      /^\/media\/edit-files\/[a-f0-9-]+\?download=video\.mp4$/u,
+    );
     const download = page.waitForEvent("download");
     await short.click();
     expect((await download).suggestedFilename()).toBe("video.mp4");
@@ -156,6 +160,15 @@ test("owner creates a Short and downloads the timeline and subtitles", async ({
       await link.click();
       expect((await downloaded).suggestedFilename()).toBe(filename);
     }
+    const companion = dialog.locator(
+      'a[download][href*="download=source.mp4"]',
+    );
+    await expect(companion).toHaveAttribute("href", /^\/media\/edit-files\//u);
+    const fullSource = await page.request.get(
+      (await companion.getAttribute("href"))!,
+    );
+    expect(fullSource.ok()).toBe(true);
+    expect((await fullSource.body()).equals(await readFile(source))).toBe(true);
     const foreign = await browser.newContext({ baseURL });
     try {
       const visitor = await foreign.newPage();

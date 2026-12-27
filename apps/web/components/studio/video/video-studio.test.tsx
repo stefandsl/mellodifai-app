@@ -1199,6 +1199,51 @@ describe("owner edit controls", () => {
     expect(await view.findByText(/Modifica non riuscita/)).toBeVisible();
     expect(await view.findByText("Annullato")).toBeVisible();
   });
+  it.each([true, false])(
+    "backs off after failed reads (recovers=%s)",
+    async (recovers) => {
+      vi.useFakeTimers();
+      try {
+        edits.listVideoEdits.mockResolvedValue([
+          { id: "j", operation: "video_short" },
+        ]);
+        edits.readVideoEdit.mockReset().mockRejectedValue(new Error("offline"));
+        if (recovers)
+          edits.readVideoEdit
+            .mockRejectedValueOnce(new Error("offline"))
+            .mockResolvedValue({
+              status: "done",
+              files: {
+                download_path: "edit-files/j",
+                preview_path: "previews/low.mp4",
+                warnings: ["tiktokDuration"],
+              },
+            });
+        const view = within(studio({ ...clip, videoUrl: "/media/source.mp4" }));
+        await act(async () =>
+          fireEvent.click(view.getByRole("tab", { name: "Modifica" })),
+        );
+        expect(view.getByText("Versione Short")).toBeVisible();
+        expect(view.queryByRole("alert")).toBeNull();
+        await act(() => vi.advanceTimersByTimeAsync(2999));
+        expect(edits.readVideoEdit).toHaveBeenCalledTimes(1);
+        await act(() => vi.advanceTimersByTimeAsync(1));
+        if (recovers) {
+          expect(
+            view.getByRole("link", { name: "Scarica video" }),
+          ).toHaveAttribute("href", "/media/edit-files/j?download=video.mp4");
+          expect(view.getByText(/TikTok accetta/)).toBeVisible();
+        } else {
+          expect(view.queryByRole("alert")).toBeNull();
+          await act(() => vi.advanceTimersByTimeAsync(6000));
+          expect(view.getByRole("alert")).toBeVisible();
+          expect(edits.readVideoEdit).toHaveBeenCalledTimes(3);
+        }
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
   it("submits the selected lines, framing and style and can cancel the running job", async () => {
     edits.listVideoEdits
       .mockResolvedValueOnce([])
@@ -1233,6 +1278,13 @@ describe("owner edit controls", () => {
     fireEvent.change(view.getByLabelText("Dalla riga"), {
       target: { value: "2" },
     });
+    expect(view.getByLabelText("Sottotitoli dello Short")).toHaveValue("none");
+    fireEvent.change(view.getByLabelText("Sottotitoli dello Short"), {
+      target: { value: "word-box" },
+    });
+    expect(view.getByLabelText("Stile dei sottotitoli")).toHaveValue(
+      "clean-box",
+    );
     fireEvent.change(view.getByLabelText("Piattaforma"), {
       target: { value: "tiktok" },
     });
@@ -1243,7 +1295,7 @@ describe("owner edit controls", () => {
       last_line: 2,
       platform: "tiktok",
       layout: "blur",
-      style: "clean-box",
+      style: "word-box",
     });
     expect(await view.findByText(/Elaborazione 85%/)).toBeVisible();
     fireEvent.click(view.getByRole("button", { name: "Annulla" }));

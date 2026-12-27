@@ -28,16 +28,21 @@ function Version({ job }: { job: Job }) {
   useEffect(() => {
     let live = true;
     let timer: ReturnType<typeof setTimeout>;
+    let failures = 0;
     async function read() {
       try {
         const next = await readVideoEdit(job.id);
         if (!live) return;
         if (!next) throw Error();
+        failures = 0;
         setState(next);
         if (next.status === "queued" || next.status === "running")
           timer = setTimeout(read, 1500);
       } catch {
-        if (live) setError("vedit.unavailable");
+        if (!live) return;
+        failures++;
+        if (failures < 3) timer = setTimeout(read, 1500 * 2 ** failures);
+        else setError("vedit.unavailable");
       }
     }
     void read();
@@ -49,7 +54,7 @@ function Version({ job }: { job: Job }) {
   const files = state?.files;
   const title =
     job.operation === "video_short"
-      ? "Short"
+      ? st(lang, "vedit.shortTitle")
       : st(
           lang,
           job.operation === "video_export_interchange"
@@ -100,7 +105,7 @@ function Version({ job }: { job: Job }) {
             className="underline"
             download
             href={download(
-              files.preview_path,
+              files.download_path,
               files.interchange_path ? "source.mp4" : "video.mp4",
             )}
           >
@@ -132,6 +137,11 @@ function Version({ job }: { job: Job }) {
               SRT
             </a>
           )}
+          {files.warnings.map((warning) => (
+            <p role="status" key={warning}>
+              {st(lang, `vedit.${warning}`)}
+            </p>
+          ))}
           {files.interchange_path && <p>{st(lang, "vedit.sourceHint")}</p>}
         </section>
       )}
@@ -182,6 +192,7 @@ export function EditTab({ clip }: { clip: Clip }) {
   const [platform, setPlatform] = useState("shorts");
   const [layout, setLayout] = useState("blur");
   const [style, setStyle] = useState("clean-box");
+  const [shortStyle, setShortStyle] = useState("none");
   const [format, setFormat] = useState("fcpxml");
   const [jobs, setJobs] = useState<Job[] | null>(null);
   const [error, setError] = useState("");
@@ -266,6 +277,17 @@ export function EditTab({ clip }: { clip: Clip }) {
       <Section title={st(lang, "vedit.short")}>
         <p className="text-xs">{st(lang, "vedit.shortInfo")}</p>
         <Choice
+          label={st(lang, "vedit.shortStyle")}
+          value={shortStyle}
+          change={setShortStyle}
+          options={[
+            ["none", st(lang, "vedit.none")],
+            ...captionStyle.options.map(
+              (id) => [id, st(lang, `vedit.${id}`)] as const,
+            ),
+          ]}
+        />
+        <Choice
           label={st(lang, "vedit.first")}
           value={first}
           options={lines}
@@ -309,7 +331,7 @@ export function EditTab({ clip }: { clip: Clip }) {
               last_line: Number(last),
               platform,
               layout,
-              style,
+              style: shortStyle,
             })
           }
         >

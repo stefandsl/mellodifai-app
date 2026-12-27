@@ -50,9 +50,12 @@ export const videoEdit: StageHandler = async (ctx) => {
     preview_path: string,
     subtitle_path: string | null,
     interchange_path: string | null,
+    warnings = output.edit_warnings ?? [],
   ) => ({
     edit: {
       render_id: output.id,
+      download_path: `edit-files/${output.id}`,
+      warnings,
       preview_path,
       subtitle_path,
       interchange_path,
@@ -66,12 +69,13 @@ export const videoEdit: StageHandler = async (ctx) => {
     );
   const edit = { operation, ...options.data } as VideoEdit;
   await ctx.progress(10);
-  const { path, subtitles, workspace } = await editVideo(
+  const { path, subtitles, workspace, warnings } = await editVideo(
     ctx.ws.root,
     source.path,
     edit,
     take?.lyric_timing,
     ctx.signal,
+    ctx.progress,
   );
   try {
     ctx.signal.throwIfAborted();
@@ -100,9 +104,11 @@ export const videoEdit: StageHandler = async (ctx) => {
       preview,
       subtitles ? prefix + "edit.srt" : null,
       interchange,
+      warnings,
     );
     await ctx.db.patchRender(output.id, {
       path,
+      edit_warnings: files.edit.warnings,
       preview_path: preview,
       subtitle_path: files.edit.subtitle_path,
       interchange_path: interchange,

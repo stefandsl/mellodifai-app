@@ -8,6 +8,7 @@
       "types": "./src/index.ts",
       "default": "./src/index.ts"
     },
+    "./edit-download": "./src/edit-download.ts",
     "./media-tools": "./src/media-tools.ts",
     "./prompt-limits": {
       "types": "./src/prompt-limits.ts",

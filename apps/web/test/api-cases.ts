@@ -531,6 +531,8 @@ export const apiCases = [
     output: {
       edit: {
         render_id: takeId,
+        download_path: `edit-files/${takeId}`,
+        warnings: [],
         preview_path: "previews/main.mp4",
         subtitle_path: null,
         interchange_path: null,

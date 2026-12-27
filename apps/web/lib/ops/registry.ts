@@ -452,7 +452,7 @@ export const tokenOps = {
       output: z.object({ edit: EditResult.nullable() }),
     },
     "/jobs/{job_id}/edit",
-    "Read a video edit by its queued job id (scope read). A completed edit includes the render id and file paths in the previews bucket. For interchange, save the source video next to the XML as source.mp4. Pass its render_id as source_render_id to edit the MP4 again.",
+    "Read a completed edit by job id (scope read). The signed-in owner can fetch the full MP4 at /media/{download_path}. For interchange, save it beside the XML as source.mp4. Pass render_id as source_render_id to edit the MP4 again.",
   ),
   video_captions: http(
     define(

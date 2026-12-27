@@ -35,7 +35,7 @@ export const videoEditInputs = {
       ...source,
       platform: z.enum(["shorts", "reels", "tiktok"]).optional(),
       layout: z.enum(["blur", "crop"]).optional(),
-      style: captionStyle.optional(),
+      style: z.union([captionStyle, z.literal("none")]).optional(),
       first_line: z.number().int().positive(),
       last_line: z.number().int().positive(),
     })

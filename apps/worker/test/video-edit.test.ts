@@ -12,6 +12,7 @@ import {
 } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
+import { editDownload } from "@mellodifai/shared/edit-download";
 import { mediaTool } from "@mellodifai/shared/media-tools";
 import { beforeAll, expect, it, vi } from "vitest";
 import { authorizeStage } from "../src/authorization.js";
@@ -104,6 +105,22 @@ vi.mock("../src/engine.js", { spy: true });
 vi.mock("node:fs/promises", { spy: true });
 vi.mock("../src/video-edit/engine.js", { spy: true });
 
+const dimensions = (file: string) =>
+  execFileSync(
+    mediaTool("ffprobe"),
+    [
+      "-v",
+      "error",
+      "-select_streams",
+      "v:0",
+      "-show_entries",
+      "stream=width,height",
+      "-of",
+      "csv=p=0",
+      file,
+    ],
+    { encoding: "utf8" },
+  ).trim();
 let sourceClip: Buffer;
 beforeAll(() =>
   withFolder(async (root) => {
@@ -169,7 +186,7 @@ it("renders a styled vertical Short from the chosen lyric line", () =>
     // The engine keeps a short lead-in before the first selected word.
     expect(Number(probe.duration)).toBeCloseTo(0.73, 1);
   }));
-it.each(["fcpxml", "xmeml", "mp4", "upload failure"])(
+it.each(["fcpxml", "xmeml", "mp4", "large mp4", "upload failure"])(
   "processes a prior edit as %s",
   async (format) => {
     const base = workerTempDir();
@@ -203,11 +220,15 @@ it.each(["fcpxml", "xmeml", "mp4", "upload failure"])(
           owner_id,
           payload: {
             operation:
-              format === "mp4" || format === "upload failure"
+              format === "mp4" ||
+              format === "large mp4" ||
+              format === "upload failure"
                 ? "video_reframe"
                 : "video_export_interchange",
             params:
-              format === "mp4" || format === "upload failure"
+              format === "mp4" ||
+              format === "large mp4" ||
+              format === "upload failure"
                 ? { aspect: "9:16", fit: "fill" }
                 : { format },
             render_id,
@@ -226,17 +247,86 @@ it.each(["fcpxml", "xmeml", "mp4", "upload failure"])(
         videoEdit({ ...ctx, job: { ...ctx.job, owner_id: randomUUID() } }),
       ).rejects.toThrow("does not belong to this song");
       expect(upload).not.toHaveBeenCalled();
-      await writeFile(source, sourceClip);
+      if (format === "fcpxml") {
+        const padding = Buffer.alloc(16 * 1024 * 1024);
+        padding.writeUInt32BE(padding.length);
+        padding.write("free", 4);
+        execFileSync(mediaTool("ffmpeg"), [
+          "-v",
+          "error",
+          "-f",
+          "lavfi",
+          "-i",
+          "color=size=1280x720:duration=1",
+          "-c:v",
+          "libx264",
+          source,
+        ]);
+        await writeFile(source, padding, { flag: "a" });
+        db.renders[0]!.preview_path = "previews/master-480p.mp4";
+      } else await writeFile(source, sourceClip);
       if (format === "upload failure") {
         vi.mocked(editVideo).mockImplementationOnce(async () => {
           const workspace = await mkdtemp(join(root, "video-edit-"));
           const path = join(workspace, "main.mp4");
           await writeFile(path, sourceClip);
-          return { workspace, path, subtitles: undefined };
+          return { workspace, path, subtitles: undefined, warnings: [] };
         });
         upload.mockRejectedValueOnce(new Error("storage failure"));
         await expect(videoEdit(ctx)).rejects.toThrow("storage failure");
         expect(await readdir(root)).toEqual(["source.mp4"]);
+        return;
+      }
+      if (format === "large mp4") {
+        vi.mocked(editVideo).mockImplementationOnce(async () => {
+          const workspace = await mkdtemp(join(root, "video-edit-"));
+          const path = join(workspace, "main.mp4");
+          execFileSync(mediaTool("ffmpeg"), [
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=size=1280x720:duration=1",
+            "-c:v",
+            "libx264",
+            "-moov_size",
+            String(16 * 1024 * 1024),
+            path,
+          ]);
+          return { workspace, path, subtitles: undefined, warnings: [] };
+        });
+        ctx.ws.renderDir = root;
+        ctx.version.owner_id = owner_id;
+        ctx.engine = {
+          run: async (_tool: string, args: string[]) => {
+            execFileSync(mediaTool("ffmpeg"), ["-v", "error", ...args]);
+            return { code: 0 };
+          },
+          withWorkspace: (_dir: string, log: (s: string) => Promise<void>) => ({
+            run: async (_tool: string, args: string[]) => {
+              await log(
+                execFileSync(mediaTool("ffprobe"), args, { encoding: "utf8" }),
+              );
+              return { code: 0 };
+            },
+          }),
+        } as unknown as StageContext["engine"];
+        const { edit } = await videoEdit(ctx);
+        expect(edit!.preview_path).toContain("-preview.mp4");
+        const preview = join(root, `edit-${edit_render_id}-preview.mp4`);
+        const id = /^edit-files\/(.+)$/u.exec(edit!.download_path)?.[1];
+        expect(id).toBe(edit_render_id);
+        const render = await db.getRenderById(id!);
+        const response = await editDownload(root, render!.path!, false);
+        const saved = join(root, "download.mp4");
+        const bytes = Buffer.from(await response.arrayBuffer());
+        expect(bytes.length).toBeGreaterThan(15 * 1024 * 1024);
+        await writeFile(saved, bytes);
+        expect(dimensions(preview)).toMatch(/,480$/u);
+        expect(dimensions(saved)).toBe("1280,720");
+        expect(dimensions(saved)).toBe(dimensions(render!.path!));
+        expect(bytes.equals(await readFile(render!.path!))).toBe(true);
         return;
       }
       const result = await videoEdit(ctx);
@@ -256,11 +346,21 @@ it.each(["fcpxml", "xmeml", "mp4", "upload failure"])(
       );
       expect(result.edit).toEqual({
         render_id: edit_render_id,
-        preview_path: prefix + (format === "mp4" ? filename : "source.mp4"),
+        download_path: `edit-files/${edit_render_id}`,
+        warnings: [],
+        preview_path:
+          format === "fcpxml"
+            ? "previews/master-480p.mp4"
+            : prefix + (format === "mp4" ? filename : "source.mp4"),
         subtitle_path: format === "mp4" ? null : prefix + "edit.srt",
         interchange_path: format === "mp4" ? null : prefix + filename,
       });
       if (format === "mp4") {
+        expect(
+          vi
+            .mocked(ctx.progress)
+            .mock.calls.some(([value]) => value > 10 && value < 85),
+        ).toBe(true);
         const probe = JSON.parse(
           execFileSync(
             mediaTool("ffprobe"),
@@ -288,21 +388,50 @@ it.each(["fcpxml", "xmeml", "mp4", "upload failure"])(
             : "<pathurl>source.mp4</pathurl>",
         );
         expect(xml).not.toContain("file://");
-        expect(await readFile(join(edited.path!, "..", "source.mp4"))).toEqual(
-          await readFile(source),
-        );
+        expect(
+          (await readFile(join(edited.path!, "..", "source.mp4"))).equals(
+            await readFile(source),
+          ),
+        ).toBe(true);
         expect(
           await readFile(join(edited.path!, "..", "edit.srt"), "utf8"),
         ).toMatch(/Hello[\s\S]*world/i);
-        expect(upload).toHaveBeenCalledWith(
-          prefix + "source.mp4",
-          source,
-          "video/mp4",
-        );
+        if (format === "fcpxml") {
+          const id = /^edit-files\/(.+)$/u.exec(
+            result.edit!.download_path,
+          )?.[1];
+          expect(id).toBe(edit_render_id);
+          const render = await db.getRenderById(id!);
+          const response = await editDownload(
+            root,
+            render!.path!,
+            !!render!.interchange_path,
+          );
+          const bytes = Buffer.from(await response.arrayBuffer());
+          expect(bytes.length).toBeGreaterThan(15 * 1024 * 1024);
+          const saved = join(root, "download.mp4");
+          await writeFile(saved, bytes);
+
+          expect(dimensions(saved)).toBe(dimensions(source));
+          expect(bytes.equals(await readFile(source))).toBe(true);
+          await writeFile(source, "replaced master");
+          expect(
+            (await readFile(join(dirname(edited.path!), "source.mp4"))).equals(
+              bytes,
+            ),
+          ).toBe(true);
+        } else
+          expect(upload).toHaveBeenCalledWith(
+            prefix + "source.mp4",
+            source,
+            "video/mp4",
+          );
       }
       expect(db.renders[0]?.path).toBe(source);
       expect(await videoEdit(ctx)).toEqual(result);
-      expect(upload).toHaveBeenCalledTimes(format === "mp4" ? 1 : 3);
+      expect(upload).toHaveBeenCalledTimes(
+        format === "mp4" ? 1 : format === "fcpxml" ? 2 : 3,
+      );
     } finally {
       await rm(root, { recursive: true, force: true });
     }
@@ -325,6 +454,25 @@ const reframe = {
   aspect: "9:16",
   fit: "fill",
 } as const;
+it("rejects a Short range beyond the timed lyrics", () =>
+  withFolder(async (root) => {
+    const source = join(root, "source.mp4");
+    await writeFile(source, sourceClip);
+    await expect(
+      editVideo(
+        root,
+        source,
+        {
+          operation: "video_short",
+          version_id: randomUUID(),
+          first_line: 1,
+          last_line: 2,
+        },
+        { source: "timing", lines: [{ text: "only line", start: 0, end: 1 }] },
+        new AbortController().signal,
+      ),
+    ).rejects.toThrow("Choose a range within");
+  }));
 it("rejects a resolved source outside the worker workspace", () =>
   withFolder(async (folder) => {
     const root = join(folder, "song");
@@ -516,6 +664,13 @@ it.each(["cancel", "deadline"])(
         .mockReturnValue(clock.signal);
       let parent: number | undefined;
       let descendant: number | undefined;
+      // Model a stock Windows PATH without PowerShell 7.
+      const stockPath =
+        process.platform === "win32"
+          ? dirname(process.execPath) +
+            ";" +
+            join(process.env.SystemRoot!, "System32")
+          : undefined;
       vi.mocked(spawn).mockImplementationOnce((_command, _args, options) => {
         const child = real.spawn(
           process.execPath,
@@ -549,6 +704,7 @@ it.each(["cancel", "deadline"])(
           }),
         ]);
         expect(() => process.kill(descendant!, 0)).not.toThrow();
+        if (stockPath) vi.stubEnv("PATH", stockPath);
         (reason === "cancel" ? controller : clock).abort();
         await expect(running).rejects.toThrow(
           reason === "cancel" ? "cancelled" : "could not be completed",
@@ -558,6 +714,7 @@ it.each(["cancel", "deadline"])(
           expect(() => process.kill(pid, 0)).toThrow();
         expect(await readdir(root)).toEqual(["source.mp4"]);
       } finally {
+        if (stockPath) vi.unstubAllEnvs();
         deadline.mockRestore();
         for (const pid of [descendant, parent])
           if (pid) {

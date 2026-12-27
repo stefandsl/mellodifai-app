@@ -1,26 +1,50 @@
 import { execFile } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
 import { readFile, stat, unlink, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import {
   appendOp,
   applyVerbs,
   buildMediaMap,
   type CompositionVerb,
+  compileTimeline,
   DEFAULT_VERB_TRACK,
   emptyComposition,
-  exportTimelines,
   findClip,
   ingest,
   readComposition,
+  runPlan,
   type VerbContext,
   writeComposition,
 } from "@makemyclip/editor";
 import type { VideoEdit } from "@mellodifai/shared";
+
 import type { timedWords } from "./engine.js";
 
-async function run() {
+function targetWarning(message: string) {
+  if (message.includes("TikTok takes uploads")) return "tiktokDuration";
+  if (message.includes("a reel can be up to")) return "reelsDuration";
+  if (message.includes("Instagram does not recommend")) return "reelsDiscovery";
+  if (message.includes("as Shorts")) return "shortsDuration";
+  if (message.includes("verified accounts")) return "youtubeVerified";
+  if (
+    message.includes("YouTube takes videos") ||
+    message.includes("YouTube takes uploads")
+  )
+    return "youtubeDuration";
+  if (message.includes("positioning settings")) return "targetCaptions";
+  return "targetFps";
+}
+
+function reportWarnings(messages: string[]) {
+  for (const warning of messages)
+    process.send?.({ warning: targetWarning(warning) });
+}
+
+export async function renderEdit() {
   const {
     input,
     edit,
@@ -176,10 +200,11 @@ async function run() {
       };
       break;
   }
-  await applyVerbs([verb], ctx, timeline);
+  const applied = await applyVerbs([verb], ctx, timeline);
+  if (verb.verb === "set_target") reportWarnings(applied.warnings);
   if (edit.operation === "video_short") {
     if (edit.platform) {
-      await applyVerbs(
+      const target = await applyVerbs(
         [
           { verb: "set_target", target: edit.platform },
           {
@@ -192,8 +217,9 @@ async function run() {
         ctx,
         timeline,
       );
+      reportWarnings(target.warnings);
     }
-    if (edit.style) {
+    if (edit.style && edit.style !== "none") {
       const comp = await readComposition(timeline);
       const picture = comp.tracks
         .flatMap((track) => track.clips)
@@ -206,12 +232,50 @@ async function run() {
       );
     }
   }
-  const [result] = await exportTimelines([timeline], process.cwd());
-  if (!result || "error" in result) throw new Error("Render failed");
+  const comp = await readComposition(timeline);
+  const plan = compileTimeline(comp, {
+    media: await buildMediaMap(),
+    dir: process.cwd(),
+    output: join(process.cwd(), timeline + ".mp4"),
+  });
+  // Each FFmpeg pass writes its encoded timestamp. Sample the active pass,
+  // including its final sample for renders shorter than the polling interval.
+  const reports = plan.steps.map((step, i) => {
+    const path = join(process.cwd(), `progress-${i}.txt`);
+    step.args.unshift("-progress", path);
+    return path;
+  });
+  let last = 10;
+  function report() {
+    for (let i = reports.length - 1; i >= 0; i--) {
+      const file = reports[i]!;
+      if (!existsSync(file)) continue;
+      const matches = [
+        ...readFileSync(file, "utf8").matchAll(/^out_time_us=(\d+)/gm),
+      ];
+      const time = matches.at(-1)?.[1];
+      if (!time) continue;
+      const fraction = Math.min(1, Number(time) / 1e6 / plan.durationSec);
+      const value = 10 + Math.floor((72 * (i + fraction)) / reports.length);
+      if (value > last) {
+        last = value;
+        process.send?.({ progress: value });
+      }
+      break;
+    }
+  }
+  const timer = setInterval(report, 500);
+  try {
+    await runPlan(plan);
+    report();
+  } finally {
+    clearInterval(timer);
+  }
 }
 
-run().catch((error: unknown) => {
-  if (error instanceof Error && error.message.length <= 200)
-    process.send?.(error.message);
-  process.exitCode = 1;
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
+  renderEdit().catch((error: unknown) => {
+    if (error instanceof Error && error.message.length <= 200)
+      process.send?.(error.message);
+    process.exitCode = 1;
+  });
