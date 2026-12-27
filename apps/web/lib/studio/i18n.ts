@@ -626,6 +626,12 @@ const it = {
   "vedit.youtubeDuration": "YouTube accetta video fino a 12 ore.",
   "vedit.targetCaptions":
     "Controlla la posizione dei sottotitoli dopo il cambio di formato.",
+  "vedit.done": "Completato",
+  "vedit.targetWarning":
+    "Controlla il video esportato per la piattaforma scelta.",
+  "vedit.details": "Mostra dettagli",
+  "vedit.next": "Versioni precedenti",
+  "vedit.previous": "Versioni successive",
   "vedit.targetFps":
     "Controlla la frequenza dei fotogrammi per la piattaforma scelta.",
   "vedit.export": "Esporta per DaVinci / Premiere",
@@ -1845,6 +1851,11 @@ const en: Record<StudioKey, string> = {
   "vedit.youtubeDuration": "YouTube accepts videos up to 12 hours long.",
   "vedit.targetCaptions":
     "Check caption placement after resizing for the selected platform.",
+  "vedit.done": "Completed",
+  "vedit.targetWarning": "Review the exported video for the selected platform.",
+  "vedit.details": "Show details",
+  "vedit.next": "Older versions",
+  "vedit.previous": "Newer versions",
   "vedit.targetFps": "Check the frame rate for the selected platform.",
   "vedit.export": "Export for DaVinci / Premiere",
   "vedit.captions": "Apply captions",

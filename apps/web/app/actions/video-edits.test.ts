@@ -2,7 +2,11 @@
 import { expect, it, vi } from "vitest";
 import { listVideoEdits, readVideoEdit } from "./video-edits";
 
-const mocks = vi.hoisted(() => ({ runOp: vi.fn(), eq: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  runOp: vi.fn(),
+  eq: vi.fn(),
+  range: vi.fn(),
+}));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("@/lib/ops/context", () => ({
   sessionCtx: async () => ({ user_id: "owner" }),
@@ -14,15 +18,22 @@ vi.mock("@/lib/supabase/server", () => ({
       from: () => query,
       select: () => query,
       eq: mocks.eq,
+      range: mocks.range,
       order: () => query,
-      throwOnError: async () => ({ data: [] }),
+      throwOnError: async () => ({
+        data: Array.from({ length: 11 }, (_, id) => ({ id, status: "done" })),
+      }),
     };
     mocks.eq.mockReturnValue(query);
+    mocks.range.mockReturnValue(query);
     return query;
   },
 }));
 it("scopes edit history to the signed-in owner", async () => {
-  await listVideoEdits(crypto.randomUUID());
+  const page = await listVideoEdits(crypto.randomUUID(), 2);
+  expect(mocks.range).toHaveBeenCalledWith(20, 30);
+  expect(page?.more).toBe(true);
+  expect(page?.jobs).toHaveLength(10);
   expect(mocks.eq).toHaveBeenCalledWith("owner_id", "owner");
 });
 it("refuses a status for another stage", async () => {

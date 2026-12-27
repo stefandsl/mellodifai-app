@@ -2,15 +2,19 @@ import { execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import {
+  link,
   mkdir,
   mkdtemp,
   readdir,
   readFile,
+  rename,
   rm,
+  stat,
   symlink,
   writeFile,
 } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { editDownload } from "@mellodifai/shared/edit-download";
 import { mediaTool } from "@mellodifai/shared/media-tools";
@@ -329,7 +333,11 @@ it.each(["fcpxml", "xmeml", "mp4", "large mp4", "upload failure"])(
         expect(bytes.equals(await readFile(render!.path!))).toBe(true);
         return;
       }
+      if (format === "xmeml")
+        vi.mocked(link).mockRejectedValueOnce(new Error("cross-volume link"));
       const result = await videoEdit(ctx);
+      if (format === "xmeml")
+        expect(vi.mocked(link).mock.lastCall?.[0]).toBe(source);
       const edited = (await db.getRenderById(edit_render_id))!;
       const prefix = `previews/${owner_id}/${ctx.project.id}/en/${edit_render_id}/`;
       const filename =
@@ -414,7 +422,9 @@ it.each(["fcpxml", "xmeml", "mp4", "large mp4", "upload failure"])(
 
           expect(dimensions(saved)).toBe(dimensions(source));
           expect(bytes.equals(await readFile(source))).toBe(true);
-          await writeFile(source, "replaced master");
+          expect((await stat(source)).nlink).toBeGreaterThan(1);
+          await writeFile(source + ".part", "replaced master");
+          await rename(source + ".part", source);
           expect(
             (await readFile(join(dirname(edited.path!), "source.mp4"))).equals(
               bytes,
@@ -454,6 +464,34 @@ const reframe = {
   aspect: "9:16",
   fit: "fill",
 } as const;
+it("rejects downloads outside the edit folder, traversal, junctions and unexpected names", () =>
+  withFolder(async (root) => {
+    const song = join(root, "song");
+    const external = join(root, "video-edit-outside");
+    const edit = join(song, "video-edit-valid");
+    const plain = join(song, "render");
+    for (const dir of [edit, plain, external]) {
+      await mkdir(dir, { recursive: true });
+      await writeFile(join(dir, "main.mp4"), "movie");
+    }
+    await writeFile(join(edit, "other.mp4"), "other");
+    await symlink(
+      external,
+      join(song, "video-edit-linked"),
+      process.platform === "win32" ? "junction" : "dir",
+    );
+    for (const file of [
+      join(external, "main.mp4"),
+      edit + "/../video-edit-valid/main.mp4",
+      join(song, "video-edit-linked", "main.mp4"),
+      join(plain, "main.mp4"),
+      join(edit, "other.mp4"),
+    ]) {
+      const response = await editDownload(song, file, false);
+      await response.body?.cancel();
+      expect(response.status, file).toBe(404);
+    }
+  }));
 it("rejects a Short range beyond the timed lyrics", () =>
   withFolder(async (root) => {
     const source = join(root, "source.mp4");
@@ -644,6 +682,46 @@ it("defers workspace cleanup until termination finishes after child close", () =
       await rejected;
     }
   }));
+
+if (process.platform === "win32") {
+  it("finishes a listed process tree even when the child already exited before Kill", () => {
+    const script = fileURLToPath(
+      new URL("../src/kill-process-tree.ps1", import.meta.url),
+    );
+    execFileSync(
+      join(
+        process.env.SystemRoot!,
+        "System32/WindowsPowerShell/v1.0/powershell.exe",
+      ),
+      [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        `$ErrorActionPreference = 'Stop'
+      . $env:EDIT_KILL_SCRIPT
+      $start = New-Object Diagnostics.ProcessStartInfo
+      $start.FileName = $env:EDIT_TEST_NODE
+      $start.Arguments = '-e "process.exit(0)"'
+      $start.UseShellExecute = $false
+      $start.CreateNoWindow = $true
+      $child = [Diagnostics.Process]::Start($start)
+      try {
+        $null = $child.Handle
+        $child.WaitForExit()
+        [RenderProcesses]::Stop($child, [datetime]::MinValue)
+      } finally { $child.Dispose() }`,
+      ],
+      {
+        windowsHide: true,
+        env: {
+          ...process.env,
+          EDIT_KILL_SCRIPT: script,
+          EDIT_TEST_NODE: process.execPath,
+        },
+      },
+    );
+  });
+}
 
 it.each(["cancel", "deadline"])(
   "waits for the child tree and cleans the workspace on %s",

@@ -9,7 +9,11 @@ const fixture = vi.hoisted(() => ({
 const apply = vi.hoisted(() =>
   vi.fn(async (verbs: { verb: string }[]) => ({
     warnings: verbs.some((v) => v.verb === "set_target")
-      ? ["The timeline runs 1:01:00; TikTok takes uploads up to 60 minutes."]
+      ? [
+          "The timeline runs 1:01:00; TikTok takes uploads up to 60 minutes.",
+          "The sources were recorded at 24, 30 fps; YouTube asks for the recorded frame rate.",
+          "Unexpected editor diagnostic",
+        ]
       : [],
   })),
 );
@@ -60,6 +64,8 @@ it("omits both caption passes for a Short with no captions and reports TikTok's 
       expect.objectContaining({ verb: "caption_speech" }),
     );
     expect(send).toHaveBeenCalledWith({ warning: "tiktokDuration" });
+    expect(send).toHaveBeenCalledWith({ warning: "targetWarning" });
+    expect(send).toHaveBeenCalledWith({ warning: "targetFps" });
   } finally {
     if (original) process.send = original;
     else delete process.send;

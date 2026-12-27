@@ -8,6 +8,8 @@ export async function editDownload(
   output: string,
   interchange: boolean,
 ) {
+  if (output.split(sep === "/" ? "/" : /[\\/]/u).includes(".."))
+    return new Response(null, { status: 404 });
   const name = interchange ? "source.mp4" : basename(output);
   try {
     const song = await realpath(directory);

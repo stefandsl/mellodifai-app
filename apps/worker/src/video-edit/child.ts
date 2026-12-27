@@ -36,7 +36,12 @@ function targetWarning(message: string) {
   )
     return "youtubeDuration";
   if (message.includes("positioning settings")) return "targetCaptions";
-  return "targetFps";
+  if (
+    message.includes("asks for the recorded frame rate") ||
+    /^At [\d.]+ fps, (clip "|export would drop the still image)/u.test(message)
+  )
+    return "targetFps";
+  return "targetWarning";
 }
 
 function reportWarnings(messages: string[]) {

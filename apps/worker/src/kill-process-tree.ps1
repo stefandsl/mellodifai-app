@@ -24,15 +24,27 @@ public static class RenderProcesses {
     [DllImport("kernel32")] static extern bool CloseHandle(IntPtr handle);
 
     public static void Stop(int id) {
-        using (var process = Process.GetProcessById(id)) Stop(process);
+        using (var process = Process.GetProcessById(id)) Stop(process, DateTime.MinValue);
     }
 
-    static void Stop(Process process) {
+    public static void Stop(Process process, DateTime parentBorn) {
         var id = process.Id;
         // Retain a handle before terminating, pinning this process identity.
-        var handle = process.Handle;
-        var born = process.StartTime;
-        process.Kill();
+        DateTime born;
+        try {
+            var handle = process.Handle;
+            born = process.StartTime;
+        } catch (InvalidOperationException) {
+            if (process.HasExited) return;
+            throw;
+        } catch (Win32Exception) {
+            if (process.HasExited) return;
+            throw;
+        }
+        if (born < parentBorn) return;
+        try { process.Kill(); }
+        catch (InvalidOperationException) { if (!process.HasExited) throw; }
+        catch (Win32Exception) { if (!process.HasExited) throw; }
         process.WaitForExit();
         // The held handle prevents PID reuse. After exit the process can
         // no longer add children, even while the snapshot is being taken.
@@ -48,11 +60,11 @@ public static class RenderProcesses {
         foreach (var child in children) {
             try {
                 using (var proc = Process.GetProcessById(child)) {
-                    if (proc.StartTime >= born) Stop(proc);
+                    Stop(proc, born);
                 }
             } catch (ArgumentException) { /* child already exited */ }
         }
     }
 }
 "@
-[RenderProcesses]::Stop($RootProcessId)
+if ($MyInvocation.InvocationName -ne '.') { [RenderProcesses]::Stop($RootProcessId) }

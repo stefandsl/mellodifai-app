@@ -334,7 +334,7 @@ function SetupControl() {
 // The Video Studio (ace-ui-replica-prompt.md item G): one modal for the song card, the details
 // panel, the Videos page and the Create panel's Video card. Settings on the left, the live
 // preview on the right; full height on a phone, preview on top.
-export function VideoStudio() {
+export function VideoStudio({ remote = false }: { remote?: boolean }) {
   const lang = useLocale();
   const open = useVideoStudio((s) => s.open);
   const snapshot = useVideoStudio((s) => s.clip);
@@ -347,7 +347,8 @@ export function VideoStudio() {
   );
   const clip = setup ? null : (fresh ?? snapshot);
   const editable = Boolean(
-    clip &&
+    !remote &&
+      clip &&
       !clip.trashedAt &&
       (clip.videoUrl || clip.visualizers?.some((v) => v.url)),
   );

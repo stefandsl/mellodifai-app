@@ -2,6 +2,7 @@ import {
   copyFile,
   mkdir,
   readFile,
+  rename,
   rm,
   stat,
   writeFile,
@@ -530,7 +531,7 @@ export const visualizer: StageHandler = async (context) => {
       throw new Error("Unexpected poster path");
     // The full-quality master stays on this PC, like the lyric video's.
     const keep = join(context.ws.renderDir, `${name}.mp4`);
-    await copyFile(rendered, keep);
+    await rename(rendered, keep);
     await context.db.patchRender(render.id, {
       path: keep,
       preview_path: stored,

@@ -127,7 +127,11 @@ function FeedHarness({ clips }: { clips: Clip[] }) {
   return <VideoStudio />;
 }
 
-function studio(target: Clip | null = clip, missingMedia: string[] = []) {
+function studio(
+  target: Clip | null = clip,
+  missingMedia: string[] = [],
+  remote = false,
+) {
   render(
     <LocaleProvider value="it">
       <WorkerStateProvider
@@ -137,7 +141,7 @@ function studio(target: Clip | null = clip, missingMedia: string[] = []) {
           missingMedia,
         }}
       >
-        <VideoStudio />
+        <VideoStudio remote={remote} />
       </WorkerStateProvider>
     </LocaleProvider>,
   );
@@ -1182,11 +1186,23 @@ it("blocks an otherwise renderable video without Chrome", () => {
 });
 
 describe("owner edit controls", () => {
+  it("hides Edit over remote access", () => {
+    const view = within(
+      studio({ ...clip, videoUrl: "/media/source.mp4" }, [], true),
+    );
+    expect(view.queryByRole("tab", { name: "Modifica" })).toBeNull();
+  });
   it("explains absent timing while keeping failed and cancelled versions visible", async () => {
-    edits.listVideoEdits.mockResolvedValue([
-      { id: "a", operation: "video_short" },
-      { id: "b", operation: "video_captions" },
-    ]);
+    edits.readVideoEdit.mockClear();
+    edits.listVideoEdits
+      .mockResolvedValueOnce({
+        jobs: [
+          { id: "a", operation: "video_short", status: "failed" },
+          { id: "b", operation: "video_captions", status: "cancelled" },
+        ],
+        more: true,
+      })
+      .mockResolvedValue({ jobs: [], more: false });
     edits.readVideoEdit.mockImplementation(async (id) => ({
       status: id === "a" ? "failed" : "cancelled",
       progress: null,
@@ -1198,15 +1214,22 @@ describe("owner edit controls", () => {
     expect(view.getByText(/Servono i tempi/)).toBeVisible();
     expect(await view.findByText(/Modifica non riuscita/)).toBeVisible();
     expect(await view.findByText("Annullato")).toBeVisible();
+    expect(edits.readVideoEdit).not.toHaveBeenCalled();
+    fireEvent.click(view.getByRole("button", { name: "Versioni precedenti" }));
+    expect(
+      await view.findByText("Le versioni create appariranno qui."),
+    ).toBeVisible();
+    expect(edits.listVideoEdits).toHaveBeenLastCalledWith(clip.id, 1);
   });
   it.each([true, false])(
     "backs off after failed reads (recovers=%s)",
     async (recovers) => {
       vi.useFakeTimers();
       try {
-        edits.listVideoEdits.mockResolvedValue([
-          { id: "j", operation: "video_short" },
-        ]);
+        edits.listVideoEdits.mockResolvedValue({
+          jobs: [{ id: "j", operation: "video_short", status: "queued" }],
+          more: false,
+        });
         edits.readVideoEdit.mockReset().mockRejectedValue(new Error("offline"));
         if (recovers)
           edits.readVideoEdit
@@ -1222,6 +1245,11 @@ describe("owner edit controls", () => {
         const view = within(studio({ ...clip, videoUrl: "/media/source.mp4" }));
         await act(async () =>
           fireEvent.click(view.getByRole("tab", { name: "Modifica" })),
+        );
+        await act(async () =>
+          fireEvent.click(
+            view.getByRole("button", { name: "Mostra dettagli" }),
+          ),
         );
         expect(view.getByText("Versione Short")).toBeVisible();
         expect(view.queryByRole("alert")).toBeNull();
@@ -1246,8 +1274,11 @@ describe("owner edit controls", () => {
   );
   it("submits the selected lines, framing and style and can cancel the running job", async () => {
     edits.listVideoEdits
-      .mockResolvedValueOnce([])
-      .mockResolvedValue([{ id: "j", operation: "video_short" }]);
+      .mockResolvedValueOnce({ jobs: [], more: false })
+      .mockResolvedValue({
+        jobs: [{ id: "j", operation: "video_short", status: "running" }],
+        more: false,
+      });
     edits.readVideoEdit.mockResolvedValue({
       status: "running",
       progress: 0.85,

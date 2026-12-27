@@ -2,6 +2,12 @@
 import { expect, it, vi } from "vitest";
 import PrivateLayout from "./layout";
 
+const requestHeaders = vi.hoisted(() => vi.fn(async () => new Headers()));
+vi.mock("next/headers", () => ({ headers: requestHeaders }));
+it("passes the Cloudflare tunnel flag to the Studio shell", async () => {
+  requestHeaders.mockResolvedValueOnce(new Headers({ "cf-ray": "test" }));
+  expect((await PrivateLayout({ children: null })).props.remote).toBe(true);
+});
 vi.mock("@/lib/auth", () => ({
   requireProfile: async () => ({
     supabase: {

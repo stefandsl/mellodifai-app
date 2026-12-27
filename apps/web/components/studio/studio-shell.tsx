@@ -14,12 +14,14 @@ import { type WorkerInfo, WorkerProvider } from "./worker-state";
 
 // Sidebar | page, with the player bar fixed along the bottom (brief section 1.1).
 export function StudioShell({
+  remote,
   email,
   worker,
   isAdmin,
   playlists,
   children,
 }: {
+  remote?: boolean;
   email: string;
   worker: WorkerInfo;
   isAdmin: boolean;
@@ -47,7 +49,7 @@ export function StudioShell({
             </div>
             <PlayerBar />
           </div>
-          <VideoStudio />
+          <VideoStudio remote={remote} />
           <VisualizerWatcher />
           <ImportDialog />
         </PlaylistsProvider>

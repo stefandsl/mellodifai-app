@@ -20,6 +20,7 @@ export const editWarning = z.enum([
   "youtubeVerified",
   "youtubeDuration",
   "targetCaptions",
+  "targetWarning",
   "targetFps",
 ]);
 export const EditResult = z.object({

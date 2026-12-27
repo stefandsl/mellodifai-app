@@ -1,4 +1,5 @@
 import { desktopMediaPreflight } from "@mellodifai/shared/media-tools";
+import { headers } from "next/headers";
 import { StudioShell } from "@/components/studio/studio-shell";
 import { requireProfile } from "@/lib/auth";
 import {
@@ -6,6 +7,7 @@ import {
   resolveCustomEngineFolder,
   resolveProviderKeys,
 } from "@/lib/provider-keys";
+import { isRemote } from "@/lib/remote";
 import { loadPlaylists } from "@/lib/studio/playlists";
 
 export default async function PrivateLayout({
@@ -25,6 +27,7 @@ export default async function PrivateLayout({
   ]);
   return (
     <StudioShell
+      remote={isRemote(await headers())}
       email={user.email ?? ""}
       worker={{
         id: worker?.id ?? null,

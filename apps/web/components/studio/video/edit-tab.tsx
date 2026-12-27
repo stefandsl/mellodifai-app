@@ -15,17 +15,19 @@ import { Section } from "./style-tab";
 
 const button =
   "min-h-10 rounded-xl bg-[var(--surface-2)] px-3 text-sm font-semibold hover:bg-[var(--surface-glass-hover)] disabled:opacity-40";
-type Job = { id: string; operation: string };
+type Job = { id: string; operation: string; status: EditState["status"] };
 type EditState = NonNullable<Awaited<ReturnType<typeof readVideoEdit>>>;
 function download(path: string, name: string) {
   return mediaUrl(path) + "?download=" + encodeURIComponent(name);
 }
-function Version({ job }: { job: Job }) {
+function Version({ job, created }: { job: Job; created: boolean }) {
   const lang = useLocale();
   const [state, setState] = useState<EditState | null>(null);
   const [error, setError] = useState<StudioKey | null>(null);
+  const [expanded, setExpanded] = useState(created);
   const [cancelling, setCancelling] = useState(false);
   useEffect(() => {
+    if (!expanded && !created) return;
     let live = true;
     let timer: ReturnType<typeof setTimeout>;
     let failures = 0;
@@ -50,7 +52,7 @@ function Version({ job }: { job: Job }) {
       live = false;
       clearTimeout(timer);
     };
-  }, [job.id]);
+  }, [job.id, expanded, created]);
   const files = state?.files;
   const title =
     job.operation === "video_short"
@@ -66,13 +68,22 @@ function Version({ job }: { job: Job }) {
   return (
     <li className="space-y-2 border-t border-[var(--hairline)] py-2 text-sm">
       <strong>{title}</strong>
+      {!expanded && !created && (
+        <button
+          className={button}
+          type="button"
+          onClick={() => setExpanded(true)}
+        >
+          {st(lang, "vedit.details")}
+        </button>
+      )}
       {(!state || state.status !== "done") && (
         <p role="status">
           {st(
             lang,
             state
               ? `vedit.${state.status === "failed" && state.reason ? state.reason : state.status}`
-              : "vedit.loading",
+              : `vedit.${job.status}`,
           )}{" "}
           {state?.status === "running" && state.progress !== null
             ? Math.round(state.progress * 100) + "%"
@@ -194,16 +205,23 @@ export function EditTab({ clip }: { clip: Clip }) {
   const [style, setStyle] = useState("clean-box");
   const [shortStyle, setShortStyle] = useState("none");
   const [format, setFormat] = useState("fcpxml");
+  const [page, setPage] = useState(0);
+  const [more, setMore] = useState(false);
+  const [created, setCreated] = useState<string | null>(null);
   const [jobs, setJobs] = useState<Job[] | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const range = lyricWordRange(words, Number(first), Number(last));
   useEffect(() => {
     let live = true;
-    listVideoEdits(clip.id)
+    setJobs(null);
+    listVideoEdits(clip.id, page)
       .then((rows) => {
         if (!rows) throw Error();
-        if (live) setJobs(rows);
+        if (live) {
+          setJobs(rows.jobs);
+          setMore(rows.more);
+        }
       })
       .catch(() => {
         if (live) setError(st(lang, "vedit.unavailable"));
@@ -211,7 +229,7 @@ export function EditTab({ clip }: { clip: Clip }) {
     return () => {
       live = false;
     };
-  }, [clip.id, lang]);
+  }, [clip.id, lang, page]);
   async function submit(
     op: Parameters<typeof requestVideoEdit>[0],
     params: Record<string, unknown>,
@@ -229,13 +247,20 @@ export function EditTab({ clip }: { clip: Clip }) {
       }
       if (result.id) {
         const id = result.id;
+        setCreated(id);
+        setPage(0);
+        if ((jobs?.length ?? 0) >= 10) setMore(true);
         setJobs((previous) => [
-          { id, operation: op },
-          ...(previous ?? []).filter((job) => job.id !== id),
+          { id, operation: op, status: "queued" },
+          ...(previous ?? []).filter((job) => job.id !== id).slice(0, 9),
         ]);
       } else {
+        setPage(0);
         const rows = await listVideoEdits(clip.id);
-        if (rows) setJobs(rows);
+        if (rows) {
+          setJobs(rows.jobs);
+          setMore(rows.more);
+        }
       }
     } catch {
       setError(st(lang, "vedit.requestError"));
@@ -358,10 +383,30 @@ export function EditTab({ clip }: { clip: Clip }) {
         </button>
       </Section>
       <Section title={st(lang, "vedit.history")}>
+        {page > 0 && (
+          <button
+            type="button"
+            className={button}
+            disabled={busy}
+            onClick={() => setPage(page - 1)}
+          >
+            {st(lang, "vedit.previous")}
+          </button>
+        )}
+        {jobs && more && (
+          <button
+            type="button"
+            className={button}
+            disabled={busy}
+            onClick={() => setPage(page + 1)}
+          >
+            {st(lang, "vedit.next")}
+          </button>
+        )}
         {jobs?.length ? (
           <ul>
             {jobs.map((job) => (
-              <Version key={job.id} job={job} />
+              <Version key={job.id} job={job} created={job.id === created} />
             ))}
           </ul>
         ) : (

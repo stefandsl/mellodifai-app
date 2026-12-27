@@ -1,8 +1,8 @@
 import { spawn } from "node:child_process";
 import {
   access,
-  constants,
   copyFile,
+  link,
   mkdtemp,
   readdir,
   realpath,
@@ -84,10 +84,20 @@ export async function editVideo(
   const workspace = await mkdtemp(join(base, "video-edit-"));
   let validation: string | undefined;
   try {
+    let editorInput = input;
+    if (edit.operation === "video_export_interchange") {
+      const companion = join(workspace, "source.mp4");
+      try {
+        await link(input, companion);
+      } catch {
+        await copyFile(input, companion);
+      }
+      editorInput = companion;
+    }
     const env = editorEnvironment(workspace);
     await writeFile(
       join(workspace, "edit.json"),
-      JSON.stringify({ input, edit, lines, range }),
+      JSON.stringify({ input: editorInput, edit, lines, range }),
     );
     const bounded = AbortSignal.any([
       signal,
@@ -162,8 +172,6 @@ export async function editVideo(
     await access(path);
     if (subtitles) {
       await access(subtitles);
-      const companion = join(workspace, "source.mp4");
-      await copyFile(input, companion, constants.COPYFILE_FICLONE);
     }
     const outputs = new Set([basename(path)]);
     if (subtitles) {

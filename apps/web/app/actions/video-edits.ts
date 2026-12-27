@@ -1,6 +1,6 @@
 "use server";
 
-import { EditResult } from "@mellodifai/shared";
+import { EditResult, JobStatus } from "@mellodifai/shared";
 import { headers } from "next/headers";
 import { z } from "zod";
 import { sessionCtx } from "@/lib/ops/context";
@@ -28,21 +28,32 @@ export async function cancelVideoEdit(jobId: string) {
   return runAction(jobCancel, { job_id: jobId });
 }
 
-export async function listVideoEdits(versionId: string) {
+export async function listVideoEdits(versionId: string, page = 0) {
   if (isRemote(await headers())) return;
   const ctx = await sessionCtx();
   if (!ctx.user_id || !z.uuid().safeParse(versionId).success)
     throw new Error("Unavailable");
+  const pageSize = 10;
+  const start = z.int().nonnegative().parse(page) * pageSize;
   const db = await createClient();
   const { data } = await db
     .from("jobs")
-    .select("id,operation:payload->>operation")
+    .select("id,status,operation:payload->>operation")
     .eq("owner_id", ctx.user_id)
     .eq("version_id", versionId)
     .eq("stage", "video_edit")
     .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
+    .range(start, start + pageSize)
     .throwOnError();
-  return data ?? [];
+  const rows = data ?? [];
+  return {
+    jobs: rows.slice(0, pageSize).map((row) => ({
+      ...row,
+      status: JobStatus.shape.status.parse(row.status),
+    })),
+    more: rows.length > pageSize,
+  };
 }
 
 export async function readVideoEdit(jobId: string) {
