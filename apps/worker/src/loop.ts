@@ -1,5 +1,6 @@
 import {
   desktopRequirements,
+  type EditResult,
   keepsStatusOnFailure,
   resolveSongVideo,
   type Stage,
@@ -46,12 +47,7 @@ export type StageContext = {
   retryExtended?: boolean;
 };
 export type StageResult = {
-  edit?: {
-    render_id: string;
-    preview_path: string;
-    subtitle_path: string | null;
-    interchange_path: string | null;
-  };
+  edit?: EditResult;
   versionStatus?: VersionStatus;
   patch?: Partial<Version>;
   enqueue?: {

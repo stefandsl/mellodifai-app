@@ -11,27 +11,18 @@ import {
 } from "node:fs/promises";
 import { basename, isAbsolute, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseLyricTiming, type VideoEdit } from "@mellodifai/shared";
+import {
+  type EditWarning,
+  editWarning,
+  lyricWordRange,
+  timedWords,
+  type VideoEdit,
+} from "@mellodifai/shared";
 import { mediaTool } from "@mellodifai/shared/media-tools";
 import { LOCAL_LIMITS } from "../comfy/runtime.js";
 import { killTree } from "../engine.js";
 
-export function timedWords(raw: unknown) {
-  return (parseLyricTiming(raw)?.lines ?? []).map((line) => {
-    if (line.words?.length)
-      return line.words.map((w) => ({
-        text: w.word,
-        startSec: w.start,
-        endSec: w.end,
-      }));
-    const tokens = line.text.trim().split(/\s+/u).filter(Boolean);
-    return tokens.map((text, i) => ({
-      text,
-      startSec: line.start + ((line.end - line.start) * i) / tokens.length,
-      endSec: line.start + ((line.end - line.start) * (i + 1)) / tokens.length,
-    }));
-  });
-}
+export { timedWords } from "@mellodifai/shared";
 
 export function editorEnvironment(workspace: string, env = process.env) {
   let ffmpeg: string;
@@ -67,6 +58,7 @@ export async function editVideo(
   edit: VideoEdit,
   rawTiming: unknown,
   signal: AbortSignal,
+  progress?: (percent: number) => Promise<void>,
 ) {
   const base = await realpath(root);
   const input = await realpath(source).catch(() => {
@@ -83,18 +75,29 @@ export async function editVideo(
     !lines.some((line) => line.length)
   )
     throw new Error("This edit needs timed lyrics on the chosen take.");
-  if (
-    edit.operation === "video_short" &&
-    (!lines[edit.first_line - 1]?.length || !lines[edit.last_line - 1]?.length)
-  )
+  const range =
+    edit.operation === "video_short"
+      ? lyricWordRange(lines, edit.first_line, edit.last_line)
+      : null;
+  if (edit.operation === "video_short" && !range)
     throw new Error("Choose a range within the song's timed lyric lines.");
   const workspace = await mkdtemp(join(base, "video-edit-"));
   let validation: string | undefined;
   try {
+    let editorInput = input;
+    if (edit.operation === "video_export_interchange") {
+      const companion = join(workspace, "source.mp4");
+      try {
+        await link(input, companion);
+      } catch {
+        await copyFile(input, companion);
+      }
+      editorInput = companion;
+    }
     const env = editorEnvironment(workspace);
     await writeFile(
       join(workspace, "edit.json"),
-      JSON.stringify({ input, edit, lines }),
+      JSON.stringify({ input: editorInput, edit, lines, range }),
     );
     const bounded = AbortSignal.any([
       signal,
@@ -112,7 +115,25 @@ export async function editVideo(
         stdio: ["ignore", "ignore", "ignore", "ipc"],
       },
     );
+    const warnings = new Set<EditWarning>();
+    let pending = Promise.resolve();
     child.on("message", (message) => {
+      if (message && typeof message === "object") {
+        if ("warning" in message) {
+          const key = editWarning.safeParse(message.warning);
+          if (key.success) warnings.add(key.data);
+        }
+        if (
+          "progress" in message &&
+          typeof message.progress === "number" &&
+          message.progress > 10 &&
+          message.progress < 85
+        ) {
+          const value = message.progress;
+          pending = pending.then(() => progress?.(value));
+          void pending.catch(() => {});
+        }
+      }
       // Only fixed editor diagnostics may reach the job error. Other errors can contain paths.
       if (typeof message === "string" && publicEditorMessages.has(message))
         validation = message;
@@ -134,6 +155,7 @@ export async function editVideo(
     } finally {
       bounded.removeEventListener("abort", abort);
       await termination;
+      await pending;
     }
     const interchange = edit.operation === "video_export_interchange";
     const path = join(
@@ -150,8 +172,6 @@ export async function editVideo(
     await access(path);
     if (subtitles) {
       await access(subtitles);
-      const companion = join(workspace, "source.mp4");
-      await link(input, companion).catch(() => copyFile(input, companion));
     }
     const outputs = new Set([basename(path)]);
     if (subtitles) {
@@ -163,7 +183,7 @@ export async function editVideo(
         await rm(join(workspace, entry), { recursive: true, force: true });
     }
     signal.throwIfAborted();
-    return { path, subtitles, workspace };
+    return { path, subtitles, workspace, warnings: [...warnings] };
   } catch {
     await rm(workspace, { recursive: true, force: true });
     throw new Error(

@@ -1,7 +1,13 @@
-import { spawn as nodeSpawn, type SpawnOptions } from "node:child_process";
+import {
+  execFile,
+  spawn as nodeSpawn,
+  type SpawnOptions,
+} from "node:child_process";
 import { rename, rm } from "node:fs/promises";
 import { join, parse, win32 } from "node:path";
 import { StringDecoder } from "node:string_decoder";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { mediaTool } from "@mellodifai/shared/media-tools";
 import { preflightPaidJob } from "./job-tools.js";
 import { FREE_KEY_CALLS } from "./providers/paid.js";
@@ -68,6 +74,25 @@ export async function killTree(
   processGroup = false,
 ): Promise<void> {
   if (process.platform === "win32" && child.pid) {
+    if (processGroup) {
+      await promisify(execFile)(
+        join(
+          process.env.SystemRoot!,
+          "System32/WindowsPowerShell/v1.0/powershell.exe",
+        ),
+        [
+          "-NoProfile",
+          "-NonInteractive",
+          "-ExecutionPolicy",
+          "Bypass",
+          "-File",
+          fileURLToPath(new URL("./kill-process-tree.ps1", import.meta.url)),
+          String(child.pid),
+        ],
+        { windowsHide: true, env: childEnvironment(process.env, secrets) },
+      );
+      return;
+    }
     await new Promise<void>((resolve, reject) => {
       const killer = nodeSpawn(
         "taskkill.exe",

@@ -285,11 +285,13 @@ it("allocates separate video edits for the owner and replays the original reques
     const renderId = queued.payload.edit_render_id;
     const files = {
       render_id: renderId,
+      download_path: `edit-files/${renderId}`,
+      warnings: ["tiktokDuration"],
       preview_path: "previews/main.mp4",
       subtitle_path: null,
       interchange_path: null,
     };
-    await tx`update public.renders set path='main.mp4',preview_path=${files.preview_path} where id=${renderId}`;
+    await tx`update public.renders set path='main.mp4',preview_path=${files.preview_path},edit_warnings=array['tiktokDuration'] where id=${renderId}`;
     await tx`update public.jobs set status='done',result=${tx.json({ edit: files })} where id=${jobId}`;
     expect(await call(tx, "mdf_web", "edit_get", [reader, jobId])).toEqual({
       ok: true,
@@ -310,5 +312,16 @@ it("allocates separate video edits for the owner and replays the original reques
     expect(
       await tx`select render_attempt from public.renders where version_id=${version} and kind='edit' order by render_attempt`,
     ).toEqual([{ render_attempt: 1 }, { render_attempt: 2 }]);
+    const runningId = chained.data.jobs[0].job_id;
+    await tx`update public.jobs set status='running' where id=${runningId}`;
+    expect(
+      await call(tx, "mdf_web", "job_cancel", [other, runningId]),
+    ).toMatchObject({ ok: false, code: "not_found" });
+    expect(
+      await call(tx, "mdf_web", "job_cancel", [owner, runningId]),
+    ).toMatchObject({ ok: true, data: { job: { status: "cancelled" } } });
+    expect(
+      await call(tx, "mdf_web", "job_cancel", [owner, jobId]),
+    ).toMatchObject({ ok: false });
   });
 });

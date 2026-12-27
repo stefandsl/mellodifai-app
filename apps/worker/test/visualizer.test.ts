@@ -1,6 +1,13 @@
 import { execFileSync } from "node:child_process";
 import { EventEmitter } from "node:events";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  link,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { join } from "node:path";
 import {
   defaultVisualizerParams,
@@ -173,7 +180,12 @@ describe("visualizer stage", () => {
     };
     const { ctx, db, calls, render, storage, progress, log } =
       await setup(params);
+    const oldMaster = join(ctx.ws.renderDir, "visualizer-16x9.mp4");
+    const companion = join(ctx.ws.root, "companion.mp4");
+    await writeFile(oldMaster, "previous render");
+    await link(oldMaster, companion);
     expect(await stages.visualizer?.(ctx)).toEqual({});
+    expect(await readFile(companion, "utf8")).toBe("previous render");
     const renderCall = calls.find((c) => c.cmd === process.execPath);
     expect(renderCall?.args[0]).toBe(
       join(VISUALIZER_PACKAGE, "scripts", "render.mjs"),

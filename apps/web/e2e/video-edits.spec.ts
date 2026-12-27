@@ -1,0 +1,206 @@
+import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { mkdir, readFile, rm } from "node:fs/promises";
+import { join } from "node:path";
+import { expect } from "@playwright/test";
+import { test } from "./auth-fixture";
+import {
+  E2E_ADMIN_EMAIL,
+  getAdminId,
+  serviceClient,
+  signIn,
+  startFakeWorker,
+  stopWorker,
+} from "./support";
+
+test("owner creates a Short and downloads the timeline and subtitles", async ({
+  page,
+  browser,
+  baseURL,
+  accountEmail,
+}) => {
+  const db = serviceClient();
+  const owner = await getAdminId();
+  const project = randomUUID(),
+    version = randomUUID(),
+    take = randomUUID();
+  const root = process.env.RUNNER_TEMP ?? process.env.MELLODIFAI_ROOT;
+  if (!root) throw new Error("Missing test workspace");
+  const dir = join(root, "projects", project, "it");
+  const source = join(dir, "source.mp4");
+  const path = `previews/${owner}/${project}/it/source.mp4`;
+  const title = "Studio " + project.slice(0, 8);
+  const workerId = "edit-" + project;
+  let worker: Awaited<ReturnType<typeof startFakeWorker>> | undefined;
+  const files = [path];
+  try {
+    await mkdir(dir, { recursive: true });
+    execFileSync("ffmpeg", [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "color=size=128x72:duration=2",
+      "-f",
+      "lavfi",
+      "-i",
+      "anullsrc",
+      "-shortest",
+      "-c:v",
+      "libx264",
+      "-c:a",
+      "aac",
+      source,
+    ]);
+    const upload = await db.storage
+      .from("previews")
+      .upload(path, await readFile(source), { contentType: "video/mp4" });
+    if (upload.error) throw upload.error;
+    await db
+      .from("projects")
+      .insert({ id: project, owner_id: owner, topic: title })
+      .throwOnError();
+    await db
+      .from("versions")
+      .insert({
+        id: version,
+        project_id: project,
+        owner_id: owner,
+        display_title: title,
+        lang: "it",
+        status: "audio_ready",
+      })
+      .throwOnError();
+    await db
+      .from("takes")
+      .insert({
+        id: take,
+        version_id: version,
+        owner_id: owner,
+        take_number: 1,
+        generation: 1,
+        audio_preview_path: path,
+        lyric_timing: {
+          source: "timing",
+          lines: [
+            { text: "Prima luce", start: 0, end: 0.7 },
+            { text: "Sale il sole", start: 1, end: 1.9 },
+          ],
+        },
+      })
+      .throwOnError();
+    await db
+      .from("versions")
+      .update({ chosen_take_id: take })
+      .eq("id", version)
+      .throwOnError();
+    await db
+      .from("renders")
+      .insert({
+        owner_id: owner,
+        version_id: version,
+        kind: "master",
+        render_attempt: 1,
+        path: source,
+        preview_path: path,
+      })
+      .throwOnError();
+    await signIn(page, E2E_ADMIN_EMAIL, "/library");
+    await page
+      .getByRole("button", {
+        name: "Crea video visualizer: " + title,
+        exact: true,
+      })
+      .click();
+    const dialog = page.getByTestId("video-studio");
+    await dialog.getByRole("tab", { name: "Modifica", exact: true }).click();
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      const panel = dialog.getByRole("tabpanel");
+      expect(
+        await panel.evaluate((el) => el.scrollWidth <= el.clientWidth),
+      ).toBe(true);
+      for (const name of [
+        "Crea Short",
+        "Esporta per DaVinci / Premiere",
+        "Applica sottotitoli",
+      ]) {
+        const button = panel.getByRole("button", { name, exact: true });
+        await button.scrollIntoViewIfNeeded();
+        await expect(button).toBeInViewport();
+      }
+    }
+    await dialog.getByLabel("Dalla riga").selectOption("2");
+    await dialog
+      .getByRole("button", { name: "Crea Short", exact: true })
+      .click();
+    await expect(dialog.getByText("In coda", { exact: true })).toBeVisible();
+    worker = await startFakeWorker(owner, workerId);
+    const short = dialog.getByRole("link", { name: "Scarica video" });
+    await expect(short).toHaveAttribute(
+      "href",
+      /^\/media\/edit-files\/[a-f0-9-]+\?download=video\.mp4$/u,
+    );
+    const download = page.waitForEvent("download");
+    await short.click();
+    expect((await download).suggestedFilename()).toBe("video.mp4");
+    await dialog
+      .getByRole("button", {
+        name: "Esporta per DaVinci / Premiere",
+        exact: true,
+      })
+      .click();
+    for (const [name, filename] of [
+      ["XML", "edit.fcpxml"],
+      ["SRT", "edit.srt"],
+    ]) {
+      const link = dialog.getByRole("link", { name, exact: true });
+      const downloaded = page.waitForEvent("download");
+      await link.click();
+      expect((await downloaded).suggestedFilename()).toBe(filename);
+    }
+    const companion = dialog.locator(
+      'a[download][href*="download=source.mp4"]',
+    );
+    await expect(companion).toHaveAttribute("href", /^\/media\/edit-files\//u);
+    const fullSource = await page.request.get(
+      (await companion.getAttribute("href"))!,
+    );
+    expect(fullSource.ok()).toBe(true);
+    expect((await fullSource.body()).equals(await readFile(source))).toBe(true);
+    const foreign = await browser.newContext({ baseURL });
+    try {
+      const visitor = await foreign.newPage();
+      await signIn(visitor, accountEmail, "/library");
+      await expect(
+        visitor.getByRole("button", {
+          name: "Crea video visualizer: " + title,
+        }),
+      ).toHaveCount(0);
+      const href = await short.getAttribute("href");
+      if (!href) throw new Error("Missing download link");
+      expect(
+        (await visitor.request.get(href, { maxRedirects: 0 })).status(),
+      ).toBe(404);
+    } finally {
+      await foreign.close();
+    }
+  } finally {
+    if (worker) await stopWorker(worker);
+    const { data } = await db
+      .from("renders")
+      .select("preview_path,subtitle_path,interchange_path")
+      .eq("version_id", version);
+    for (const row of data ?? [])
+      files.push(
+        ...[row.preview_path, row.subtitle_path, row.interchange_path].filter(
+          Boolean,
+        ),
+      );
+    await db.storage.from("previews").remove([...new Set(files)]);
+    await db.from("workers").delete().eq("id", workerId).throwOnError();
+    await db.from("projects").delete().eq("id", project).throwOnError();
+    await rm(join(root, "projects", project), { recursive: true, force: true });
+  }
+});
