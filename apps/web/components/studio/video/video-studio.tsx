@@ -331,6 +331,12 @@ function SetupControl() {
   );
 }
 
+function hasEditSource(clip: Clip | null) {
+  return Boolean(
+    clip?.videoUrl || clip?.visualizers?.some((video) => video.url),
+  );
+}
+
 // The Video Studio (ace-ui-replica-prompt.md item G): one modal for the song card, the details
 // panel, the Videos page and the Create panel's Video card. Settings on the left, the live
 // preview on the right; full height on a phone, preview on top.
@@ -350,7 +356,8 @@ export function VideoStudio({ remote = false }: { remote?: boolean }) {
     !remote &&
       clip &&
       !clip.trashedAt &&
-      (clip.videoUrl || clip.visualizers?.some((v) => v.url)),
+      // A refresh can omit a signed preview while the open edit still has downloads.
+      (hasEditSource(clip) || hasEditSource(snapshot)),
   );
   const currentTitle = usePlayer((s) => s.queue[s.index]?.title ?? "");
   const title = clip ? clip.title || st(lang, "clip.untitled") : currentTitle;

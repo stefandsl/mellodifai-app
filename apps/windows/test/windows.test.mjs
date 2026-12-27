@@ -1758,6 +1758,36 @@ describe("installer build", () => {
       "Build with the official Node.js 24.24.0 Windows x64 binary",
     );
   });
+  it("rejects a modified runtime at the installer entry point before staging", () => {
+    const dir = mkdtempSync(join(tmpdir(), "installer-runtime-"));
+    try {
+      const binary = join(dir, "node.exe");
+      writeFileSync(binary, "modified node.exe");
+      const preload = `Object.defineProperty(process, "execPath", { value: ${JSON.stringify(binary)} })`;
+      const result = spawnSync(
+        process.execPath,
+        [
+          "--import",
+          `data:text/javascript,${encodeURIComponent(preload)}`,
+          fileURLToPath(new URL("../src/build.mjs", import.meta.url)),
+          "--allow-dirty",
+          "--out",
+          join(dir, "out"),
+        ],
+        {
+          encoding: "utf8",
+          env: { ...process.env, MELLODIFAI_FONTS: join(dir, "absent") },
+        },
+      );
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(
+        "Build with the official Node.js 24.24.0 Windows x64 binary",
+      );
+      expect(existsSync(join(dir, "out"))).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
   it("makes a file-safe version name", () => {
     expect(versionName("agent-remake-20261110-r1-5-gabc1234")).toBe(
       "agent-remake-20261110-r1-5-gabc1234",

@@ -1192,6 +1192,34 @@ describe("owner edit controls", () => {
     );
     expect(view.queryByRole("tab", { name: "Modifica" })).toBeNull();
   });
+  it("keeps an expanded export when a library refresh loses the source preview", async () => {
+    edits.listVideoEdits.mockResolvedValue({
+      jobs: [
+        { id: "export", operation: "video_export_interchange", status: "done" },
+      ],
+      more: false,
+    });
+    edits.readVideoEdit.mockResolvedValue({
+      status: "done",
+      files: {
+        download_path: "edit-files/export",
+        interchange_path: "previews/edit.fcpxml",
+        subtitle_path: "previews/edit.srt",
+        warnings: [],
+      },
+    });
+    const view = within(studio({ ...clip, videoUrl: "/media/source.mp4" }));
+    fireEvent.click(view.getByRole("tab", { name: "Modifica" }));
+    fireEvent.click(
+      await view.findByRole("button", { name: "Mostra dettagli" }),
+    );
+    const source = await view.findByRole("link", {
+      name: "Scarica source.mp4",
+    });
+    act(() => useKnownClips.getState().sync([clip]));
+    expect(source).toBeVisible();
+    expect(view.getByRole("link", { name: "SRT" })).toBeVisible();
+  });
   it("explains absent timing while keeping failed and cancelled versions visible", async () => {
     edits.readVideoEdit.mockClear();
     edits.listVideoEdits

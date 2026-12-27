@@ -49,7 +49,7 @@ it.each(["approved", "published"] as const)(
   },
 );
 
-it("enables approval and regeneration when the last active job leaves video review idle", async () => {
+it("allows approval during an active job and enables regeneration when it finishes", async () => {
   const view = (activeJob: boolean) => (
     <LocaleProvider value="it">
       <ProjectWorkspace
@@ -80,7 +80,11 @@ it("enables approval and regeneration when the last active job leaves video revi
   const { rerender } = render(view(true));
   const button = screen.getByRole("button", { name: "Rigenera video" });
   const approve = screen.getByRole("button", { name: "Approva video" });
-  expect(approve).toBeDisabled();
+  await userEvent.click(approve);
+  expect(mocks.approveVideo).toHaveBeenCalledWith({
+    versionId: "v",
+    overrideReason: "",
+  });
   expect(button).toBeDisabled();
   rerender(view(false));
   expect(approve).toBeEnabled();

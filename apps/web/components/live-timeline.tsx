@@ -121,7 +121,7 @@ export function LiveTimeline({
         },
         show,
       ),
-    [versionId, initialJobs],
+    [versionId, initialJobs, status],
   );
   const ids = jobs
     .map((j) => j.id)

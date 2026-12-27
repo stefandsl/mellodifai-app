@@ -184,6 +184,22 @@ it("refreshes the workspace when the last job finishes during video review", asy
   expect(mock.refresh).toHaveBeenCalledTimes(1);
 });
 
+it("reconciles an older review response that lands after approval with unchanged jobs", async () => {
+  const jobs: TimelineJob[] = [{ ...queued, stage: "art", status: "done" }];
+  Object.assign(stored(), jobs[0]);
+  Object.assign(db.tables.versions?.[0] as object, { status: "approved" });
+  const view = timeline(false, jobs);
+  view.update(jobs, "approved");
+  await advance(0);
+  expect(mock.refresh).not.toHaveBeenCalled();
+  view.update(jobs, "video_review");
+  await advance(0);
+  expect(mock.refresh).toHaveBeenCalledOnce();
+  view.update(jobs, "approved");
+  await advance(15_000);
+  expect(mock.refresh).toHaveBeenCalledOnce();
+});
+
 it("recovers a lower event id committed after another job's higher id", async () => {
   const second: TimelineJob = {
     ...queued,

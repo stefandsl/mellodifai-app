@@ -119,6 +119,8 @@ export function verifyNodeBinary(nodeBinary) {
 }
 
 function main(argv) {
+  const nodeBinary = readFileSync(process.execPath);
+  verifyNodeBinary(nodeBinary);
   const at = argv.indexOf("--out");
   const out = resolve(
     at >= 0 && argv[at + 1]
@@ -172,8 +174,6 @@ function main(argv) {
   );
   for (const dll of ["msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll"])
     cpSync(join(crt, dll), join(stage, "node", dll));
-  const nodeBinary = readFileSync(process.execPath);
-  verifyNodeBinary(nodeBinary);
   writeFileSync(join(stage, "node", "node.exe"), nodeBinary);
   const { packageManager } = JSON.parse(
     readFileSync(join(repo, "package.json"), "utf8"),
