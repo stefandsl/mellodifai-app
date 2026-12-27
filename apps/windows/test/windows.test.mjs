@@ -1763,7 +1763,13 @@ describe("installer build", () => {
     try {
       const binary = join(dir, "node.exe");
       writeFileSync(binary, "modified node.exe");
-      const preload = `Object.defineProperty(process, "execPath", { value: ${JSON.stringify(binary)} })`;
+      const preload = `
+        import childProcess from "node:child_process";
+        import { syncBuiltinESMExports } from "node:module";
+        childProcess.execFileSync = () => { throw new Error("Installer reached staging prerequisites"); };
+        syncBuiltinESMExports();
+        Object.defineProperty(process, "execPath", { value: ${JSON.stringify(binary)} });
+      `;
       const result = spawnSync(
         process.execPath,
         [
@@ -1774,10 +1780,7 @@ describe("installer build", () => {
           "--out",
           join(dir, "out"),
         ],
-        {
-          encoding: "utf8",
-          env: { ...process.env, MELLODIFAI_FONTS: join(dir, "absent") },
-        },
+        { encoding: "utf8" },
       );
       expect(result.status).toBe(1);
       expect(result.stderr).toContain(

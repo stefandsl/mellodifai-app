@@ -2,7 +2,7 @@ import { SongSettingsSchema } from "@mellodifai/shared";
 import { beforeEach, describe, expect, it } from "vitest";
 import { CreateSongInput } from "@/app/actions/schemas";
 import { payloadFor } from "@/components/studio/create/create-panel";
-import { clipBadge } from "@/components/studio/feed/clip-card";
+import { clipBadge, trackFor } from "@/components/studio/feed/clip-card";
 import {
   dayLabel,
   type Filter,
@@ -467,6 +467,7 @@ describe("feed", () => {
       );
       return chain;
     };
+    let signingUnavailable = false;
     const supabase = {
       from: query,
       rpc: async (name: string) => ({
@@ -478,11 +479,13 @@ describe("feed", () => {
       storage: {
         from: () => ({
           createSignedUrls: async (paths: string[]) => ({
-            data: paths.map((path) =>
-              stored.has(path)
-                ? { path, signedUrl: `https://s/${path}`, error: null }
-                : { path, signedUrl: null, error: "Object not found" },
-            ),
+            data: signingUnavailable
+              ? null
+              : paths.map((path) =>
+                  stored.has(path)
+                    ? { path, signedUrl: `https://s/${path}`, error: null }
+                    : { path, signedUrl: null, error: "Object not found" },
+                ),
           }),
         }),
       },
@@ -537,6 +540,29 @@ describe("feed", () => {
       playCount: 0,
       queuePosition: 3,
     });
+    signingUnavailable = true;
+    const refreshed = await loadClips(supabase as never);
+    expect(
+      refreshed.map(({ audioUrl, videoUrl }) => [audioUrl, videoUrl]),
+    ).toEqual([
+      ["/media/a/t2.mp3", "/media/r/new.mp4"],
+      ["/media/q/fr/video-720p.mp4", "/media/q/fr/video-720p.mp4"],
+    ]);
+    expect(refreshed[0]?.coverUrl).toBe("/media/a/cover-1-2.jpg");
+    expect(refreshed[1]?.coverUrl).toBeNull();
+    expect(refreshed.map(trackFor)).toEqual([
+      expect.objectContaining({
+        audioUrl: "/media/a/t2.mp3",
+        videoUrl: "/media/r/new.mp4",
+      }),
+      expect.objectContaining({
+        audioUrl: "/media/q/fr/video-720p.mp4",
+        videoUrl: "/media/q/fr/video-720p.mp4",
+      }),
+    ]);
+    signingUnavailable = false;
+    stored.delete("r/new.mp4");
+    expect((await loadClips(supabase as never))[0]?.videoUrl).toBeNull();
     // The trash view asks for the other half and needs no queue positions.
     trashFilters.length = 0;
     await loadClips(supabase as never, 50, { trash: true });

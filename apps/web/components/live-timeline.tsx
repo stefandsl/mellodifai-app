@@ -82,34 +82,39 @@ export function LiveTimeline({
     )
       lastRefresh.current = { versionId, status: serverState, retryAt: null };
   }, [serverState, versionId]);
-  const show = useEffectEvent((snapshot: TimelineSnapshot) => {
-    if (snapshot.status !== null) setJobs(snapshot.jobs);
-    const previous = lastRefresh.current;
-    const state = refreshState(snapshot.status, snapshot.jobs);
-    const retry = state === previous.status;
-    if (
-      retry &&
-      (previous.retryAt === null ||
-        Date.now() < previous.retryAt ||
-        document.visibilityState === "hidden")
-    )
-      return;
-    const delivery: typeof previous = {
-      versionId,
-      status: state,
-      retryAt: null,
-    };
-    lastRefresh.current = delivery;
-    // Keep delivering job changes and coalescing later status transitions
-    // while Next holds this request. A stale completion only updates its own record.
-    void refreshStudioConfirmed().then((delivered) => {
-      // A settled action can precede the matching server render. Matching
-      // props replace this record during the grace period and cancel its retry.
-      const staleAtSend = state !== null && state !== serverState;
-      if (!retry && (!delivered || staleAtSend))
-        delivery.retryAt = Date.now() + RETRY_DELAY_MS;
-    });
-  });
+  const show = useEffectEvent(
+    (snapshot: TimelineSnapshot, { initial }: { initial: boolean }) => {
+      if (snapshot.status !== null) setJobs(snapshot.jobs);
+      const previous = lastRefresh.current;
+      const state = refreshState(snapshot.status, snapshot.jobs);
+      const retry = state === previous.status;
+      // The first read after a server render checks what actually committed.
+      // A previous action may have settled while the page still showed review.
+      const staleRender = initial && state !== null && state !== serverState;
+      if (
+        retry &&
+        ((!staleRender &&
+          (previous.retryAt === null || Date.now() < previous.retryAt)) ||
+          document.visibilityState === "hidden")
+      )
+        return;
+      const delivery: typeof previous = {
+        versionId,
+        status: state,
+        retryAt: null,
+      };
+      lastRefresh.current = delivery;
+      // Keep delivering job changes and coalescing later status transitions
+      // while Next holds this request. A stale completion only updates its own record.
+      void refreshStudioConfirmed().then((delivered) => {
+        // A settled action can precede the matching server render. Matching
+        // props replace this record during the grace period and cancel its retry.
+        const staleAtSend = state !== null && state !== serverState;
+        if (!retry && (!delivered || staleAtSend))
+          delivery.retryAt = Date.now() + RETRY_DELAY_MS;
+      });
+    },
+  );
   // biome-ignore lint/correctness/useExhaustiveDependencies: new server data restarts the watch, so a value read before that data cannot stay on screen.
   useEffect(
     () =>
