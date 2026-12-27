@@ -117,9 +117,13 @@ for (const journey of [
       if (journey.startsWith("owner splits")) {
         await dialog.getByRole("link", { name: "Montaggio video" }).click();
         await expect(
-          page.getByRole("button", { name: "Riproduci" }),
+          page
+            .getByRole("region", { name: "Sequenza" })
+            .getByRole("button", { name: "Riproduci" }),
         ).toBeEnabled();
-        const playhead = page.getByRole("slider", { name: "Posizione" });
+        const playhead = page
+          .getByRole("region", { name: "Sequenza" })
+          .getByRole("slider", { name: "Posizione" });
         // Click the midpoint of the two-second source, a timed lyric boundary.
         const box = await playhead.boundingBox();
         if (!box) throw Error("Missing playhead");
