@@ -10,7 +10,11 @@ import {
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { expect, it } from "vitest";
-import { installE2EDependencies, prepareE2EServer } from "../e2e-server.js";
+import {
+  installE2EDependencies,
+  prepareE2EServer,
+  serveBuiltE2EWorkspace,
+} from "../e2e-server.js";
 
 import { createGitHistory } from "./git-history.js";
 import { testTempBase } from "./temp-base.js";
@@ -117,6 +121,43 @@ it("passes the restored pnpm store to the isolated dependency install", () => {
     const args: string[] = JSON.parse(readFileSync(argv, "utf8"));
     expect(args.includes("--store-dir")).toBe(true);
     expect(args[args.indexOf("--store-dir") + 1] === store).toBe(true);
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+});
+
+it("serves a completed production build and stops on a failed build", async () => {
+  const temp = mkdtempSync(join(testTempBase(), "e2e-next-"));
+  try {
+    const recorder = join(temp, "next.cjs");
+    const calls = join(temp, "calls");
+    writeFileSync(
+      recorder,
+      `
+      const fs = require("node:fs");
+      const args = process.argv.slice(2);
+      fs.appendFileSync("calls", JSON.stringify(args) + "\\n");
+      if (args.includes("build") && process.env.FAIL_BUILD) process.exitCode = 1;
+    `,
+    );
+    const args = ["--filter", "@mellodifai/web", "exec", "next"];
+    await expect(
+      serveBuiltE2EWorkspace(temp, recorder, 3234, { FAIL_BUILD: "1" }),
+    ).rejects.toThrow("build failed");
+    expect(readFileSync(calls, "utf8").trim()).toBe(
+      JSON.stringify([...args, "build"]),
+    );
+    writeFileSync(calls, "");
+    await serveBuiltE2EWorkspace(temp, recorder, 3234, {});
+    expect(
+      readFileSync(calls, "utf8")
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line)),
+    ).toEqual([
+      [...args, "build"],
+      [...args, "start", "-H", "127.0.0.1", "-p", "3234"],
+    ]);
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }

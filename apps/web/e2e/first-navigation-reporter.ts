@@ -26,7 +26,9 @@ function dynamic(part: string) {
 export default class FirstNavigationReporter implements Reporter {
   private seen = new Set<string>();
 
-  onStepEnd(test: TestCase, _result: TestResult, step: TestStep) {
+  private first = new WeakMap<TestStep, string>();
+
+  onStepBegin(test: TestCase, _result: TestResult, step: TestStep) {
     if (
       step.category !== "pw:api" ||
       !/^(?:Navigate\b|page\.goto\b)/u.test(step.title)
@@ -35,12 +37,14 @@ export default class FirstNavigationReporter implements Reporter {
     const url = step.params?.url;
     if (typeof url !== "string" || !URL.canParse(url, "http://localhost"))
       return;
-    const parts = new URL(url, "http://localhost").pathname
-      .split("/")
-      .filter(Boolean);
+    const target = new URL(url, "http://localhost");
+    if (!["http:", "https:"].includes(target.protocol)) return;
+    const parts = target.pathname.split("/").filter(Boolean);
     const route = patterns.find(
       (pattern) =>
-        pattern.length === parts.length &&
+        (pattern.length === parts.length ||
+          (pattern.at(-1)?.startsWith("[...") &&
+            parts.length >= pattern.length)) &&
         pattern.every((part, i) => dynamic(part) || part === parts[i]),
     );
     if (!route) return;
@@ -48,6 +52,12 @@ export default class FirstNavigationReporter implements Reporter {
     const key = `${test.parent.project()?.name} ${label}`;
     if (this.seen.has(key)) return;
     this.seen.add(key);
+    this.first.set(step, key);
+  }
+
+  onStepEnd(_test: TestCase, _result: TestResult, step: TestStep) {
+    const key = this.first.get(step);
+    if (!key) return;
     console.log(
       `E2E first navigation ${key}: ${step.duration} ms (${step.error ? "failed" : "completed"})`,
     );

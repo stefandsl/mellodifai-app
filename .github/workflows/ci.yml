@@ -222,24 +222,6 @@ jobs:
       - name: Public site checks on ${{ matrix.browser }}
         run: |
           & ./.github/scripts/measure-e2e.ps1 { pnpm --filter @mellodifai/web exec playwright test -c playwright.site.config.ts --project=${{ matrix.browser }} }
-      - name: Measure first Turbopack ensure-page span per route
-        if: always()
-        run: |
-          Get-ChildItem "$env:RUNNER_TEMP/e2e-servers/web-*/apps/web/.next/dev/trace" -ErrorAction SilentlyContinue | ForEach-Object {
-            $seen = @{}
-            foreach ($line in [IO.File]::ReadLines($_.FullName)) {
-              foreach ($span in (ConvertFrom-Json -InputObject $line)) {
-                if ($span.name -ne 'ensure-page') { continue }
-                $page = $span.tags.inputPage
-                if (!$page -or $seen.ContainsKey($page)) { continue }
-                $seen[$page] = $true
-                $route = $page.TrimStart('/')
-                if ((Test-Path -LiteralPath "apps/web/app/$route.tsx") -or (Test-Path -LiteralPath "apps/web/app/$route.ts")) {
-                  Write-Host "E2E first ensure-page $route $([math]::Round($span.duration / 1000)) ms"
-                }
-              }
-            }
-          }
       - name: Prepare credential-free Playwright failure diagnostics
         id: diagnostics
         if: failure()
