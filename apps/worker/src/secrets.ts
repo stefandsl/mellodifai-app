@@ -50,9 +50,11 @@ export async function loadSecrets(
       );
       if (match?.[1] && match[2] !== undefined) {
         const value = match[2].trim();
-        values[match[1]] = /^(".*"|'.*')$/u.test(value)
+        const unquoted = /^(".*"|'.*')$/u.test(value)
           ? value.slice(1, -1)
           : value;
+        if (match[1] === "WORKER_ID" && !unquoted.trim()) continue;
+        values[match[1]] = unquoted;
       }
     }
   }

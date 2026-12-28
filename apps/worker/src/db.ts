@@ -182,6 +182,8 @@ export type Render = {
   visualizer_params?: unknown;
 };
 export type Publication = {
+  upload_quota_day?: string;
+  upload_worker_id?: string;
   upload_state?: string;
   privacy_applied?: string | null;
   publish_at?: string | null;
@@ -758,6 +760,10 @@ export class InMemoryDb implements Db {
   public renders: Render[] = [];
   public publications: Publication[] = [];
   public workers: WorkerUpdate[] = [];
+  public uploadQuotas = new Map<
+    string | undefined,
+    { day: string; count: number }
+  >();
   public profiles: { id: string; role: string; email?: string }[] = [];
   public sectionEdits: SectionEdit[] = [];
   public remakes: Remake[] = [];
@@ -1066,14 +1072,19 @@ export class InMemoryDb implements Db {
       worker = { id: workerId };
       this.workers.push(worker);
     }
+    const quota = this.uploadQuotas.get(render.owner_id);
+    const ownerCount = quota?.day === day ? quota.count : 0;
+    if (ownerCount >= 4) return { kind: "quota" };
+    this.uploadQuotas.set(render.owner_id, { day, count: ownerCount + 1 });
     const count =
       worker.youtube_quota_day === day
         ? (worker.youtube_uploads_today ?? 0)
         : 0;
-    if (count >= 4) return { kind: "quota" };
     worker.youtube_quota_day = day;
     worker.youtube_uploads_today = count + 1;
     const publication: Publication = {
+      upload_quota_day: day,
+      upload_worker_id: workerId,
       id: crypto.randomUUID(),
       render_id: render.id,
       privacy: "private",
@@ -1087,9 +1098,13 @@ export class InMemoryDb implements Db {
   async releaseUpload(publicationId: string, workerId: string, _error: string) {
     const publication = this.publications.find((p) => p.id === publicationId);
     if (publication?.upload_state !== "uploading") return;
+    if (publication.upload_worker_id !== workerId)
+      throw new Error("reservation worker mismatch");
     publication.upload_state = "pending";
+    const quota = this.uploadQuotas.get(publication.owner_id);
+    if (quota && quota.day === publication.upload_quota_day) quota.count--;
     const worker = this.workers.find((w) => w.id === workerId);
-    if (worker)
+    if (worker && worker.youtube_quota_day === publication.upload_quota_day)
       worker.youtube_uploads_today = Math.max(
         0,
         (worker.youtube_uploads_today ?? 0) - 1,

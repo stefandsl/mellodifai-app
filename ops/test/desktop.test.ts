@@ -252,9 +252,9 @@ describe("desktop env files", () => {
     );
     expect(web.NEXT_PUBLIC_SUPABASE_URL).toBe(API_URL);
     expect(web.SITE_URL).toBe(SITE_URL);
-    expect(worker.SUPABASE_URL === API_URL).toBe(true);
-    expect(worker.SUPABASE_ANON_KEY === secrets.anon).toBe(true);
-    expect(worker.SUPABASE_SERVICE_ROLE_KEY === secrets.service).toBe(true);
+    expect(worker.SUPABASE_URL).toBe(API_URL);
+    expect(worker.SUPABASE_ANON_KEY).toBe(secrets.anon);
+    expect(worker.SUPABASE_SERVICE_ROLE_KEY).toBe(secrets.service);
     expect(Object.hasOwn(worker, "MDF_WEB_DATABASE_URL")).toBe(false);
   });
 
@@ -265,7 +265,7 @@ describe("desktop env files", () => {
     const paths = desktopPaths(fixture());
     const settings = () =>
       workerSettings(app, paths, undefined, engineSettings({}, app));
-    expect(settings().WORKER_ID === `desktop-${hostname()}`).toBe(true);
+    expect(settings().WORKER_ID).toBe(`desktop-${hostname()}`);
     vi.stubEnv("WORKER_ID", "operator-id");
     expect(settings().WORKER_ID).toBe("operator-id");
   });
