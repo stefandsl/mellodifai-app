@@ -12,8 +12,11 @@ vi.mock("@/app/actions/refresh-studio", () => ({
 }));
 vi.mock("@/lib/supabase/browser", () => ({ createClient: () => db.client }));
 
+vi.mock("@/app/actions/checkpoints", () => ({}));
+
 import { LiveTimeline, type TimelineJob } from "./live-timeline";
 import { LocaleProvider } from "./locale-provider";
+import { ProjectWorkspace } from "./project-workspace";
 
 const queued: TimelineJob = {
   id: "j1",
@@ -184,18 +187,74 @@ it("refreshes the workspace when the last job finishes during video review", asy
   expect(mock.refresh).toHaveBeenCalledTimes(1);
 });
 
+it.each(["approved", "published"] as const)(
+  "enables Nuovo render after a video edit finishes while %s",
+  async (status) => {
+    const job: TimelineJob = {
+      ...queued,
+      stage: "video_edit",
+      status: "running",
+    };
+    Object.assign(stored(), job);
+    Object.assign(db.tables.versions?.[0] as object, { status });
+    const page = (jobs: TimelineJob[]) => (
+      <LocaleProvider value="it">
+        <ProjectWorkspace
+          version={{
+            id: "v1",
+            lang: "it",
+            status,
+            lyric_pack: null,
+            generation_count: 1,
+            render_attempt: 1,
+          }}
+          takes={[]}
+          renders={[]}
+          publication={null}
+          activeJob={jobs.some((j) => j.status === "running")}
+        />
+        <LiveTimeline
+          versionId="v1"
+          status={status}
+          initialJobs={jobs}
+          initialEvents={[]}
+        />
+      </LocaleProvider>
+    );
+    const view = render(page([job]));
+    mock.refresh.mockImplementation(async () => {
+      view.rerender(page([{ ...job, status: "done" }]));
+    });
+    await advance(0);
+    const button = screen.getByRole("button", { name: "Nuovo render" });
+    expect(button).toBeDisabled();
+    stored().status = "done";
+    await advance(2000);
+    expect(button).toBeEnabled();
+  },
+);
+
 it("reconciles an older review response that lands after approval with unchanged jobs", async () => {
   const jobs: TimelineJob[] = [{ ...queued, stage: "art", status: "done" }];
   Object.assign(stored(), jobs[0]);
   Object.assign(db.tables.versions?.[0] as object, { status: "approved" });
-  const view = timeline(false, jobs);
-  view.update(jobs, "approved");
+  const page = (status: VersionStatus) => (
+    <LocaleProvider value="en">
+      <LiveTimeline
+        versionId="v1"
+        status={status}
+        initialJobs={jobs}
+        initialEvents={[]}
+      />
+    </LocaleProvider>
+  );
+  const view = render(page("approved"));
   await advance(0);
   expect(mock.refresh).not.toHaveBeenCalled();
-  view.update(jobs, "video_review");
+  view.rerender(page("video_review"));
   await advance(0);
   expect(mock.refresh).toHaveBeenCalledOnce();
-  view.update(jobs, "approved");
+  view.rerender(page("approved"));
   await advance(15_000);
   expect(mock.refresh).toHaveBeenCalledOnce();
 });

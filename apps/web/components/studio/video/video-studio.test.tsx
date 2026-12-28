@@ -1217,6 +1217,13 @@ describe("owner edit controls", () => {
       name: "Scarica source.mp4",
     });
     act(() => useKnownClips.getState().sync([clip]));
+    expect(view.getByText(/Il video sorgente non è disponibile/)).toBeVisible();
+    expect(
+      view.queryByRole("button", { name: "Crea Short" }),
+    ).not.toBeInTheDocument();
+    expect(
+      view.queryByRole("link", { name: "Montaggio video" }),
+    ).not.toBeInTheDocument();
     expect(source).toBeVisible();
     expect(view.getByRole("link", { name: "SRT" })).toBeVisible();
   });

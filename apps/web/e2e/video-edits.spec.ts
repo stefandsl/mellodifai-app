@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { expect } from "@playwright/test";
+import { expect, type Request } from "@playwright/test";
 import { test } from "./auth-fixture";
 import {
   E2E_ADMIN_EMAIL,
@@ -196,7 +196,9 @@ for (const journey of [
         "href",
         /^\/media\/edit-files\/[a-f0-9-]+\?download=video\.mp4$/u,
       );
-      // Selecting the interchange export below can replace the Short in the dialog.
+      // Keep the owner’s URL for the foreign-account check. The WebKit trace
+      // stalled re-reading this link after the XML/SRT downloads and sign-in
+      // in the second context. Those downloads used to navigate to storage.
       const shortHref = await short.getAttribute("href");
       if (!shortHref) throw new Error("Missing download link");
       const download = page.waitForEvent("download");
@@ -210,25 +212,30 @@ for (const journey of [
         .click();
       const editorOrigin = new URL(page.url()).origin;
       let crossOriginNavigations = 0;
-      page.on("request", (request) => {
+      const countNavigation = (request: Request) => {
         if (
           request.isNavigationRequest() &&
           new URL(request.url()).origin !== editorOrigin
         )
           crossOriginNavigations++;
-      });
-      for (const [name, filename] of [
-        ["XML", "edit.fcpxml"],
-        ["SRT", "edit.srt"],
-      ]) {
-        const link = dialog.getByRole("link", { name, exact: true });
-        const downloaded = page.waitForEvent("download");
-        await link.click();
-        expect((await downloaded).suggestedFilename()).toBe(filename);
+      };
+      page.on("request", countNavigation);
+      try {
+        for (const [name, filename] of [
+          ["XML", "edit.fcpxml"],
+          ["SRT", "edit.srt"],
+        ]) {
+          const link = dialog.getByRole("link", { name, exact: true });
+          const downloaded = page.waitForEvent("download");
+          await link.click();
+          expect((await downloaded).suggestedFilename()).toBe(filename);
+        }
+        // Redirects to storage made WebKit start document navigations between
+        // the downloads and the next lookup in the open editor.
+        expect(crossOriginNavigations).toBe(0);
+      } finally {
+        page.off("request", countNavigation);
       }
-      // Redirects to storage made WebKit start document navigations between
-      // the downloads and the next lookup in the open editor.
-      expect(crossOriginNavigations).toBe(0);
       const companion = dialog.locator(
         'a[download][href*="download=source.mp4"]',
       );

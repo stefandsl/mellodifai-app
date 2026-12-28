@@ -38,11 +38,13 @@ export type TimelineEvent = {
   message: string;
   progress: number | null;
 };
-// render_again requires every job to have finished, even after art exposes video_review.
+// The workspace enables a new render only after the last active job finishes.
 function refreshState(status: VersionStatus | null, jobs: TimelineJob[]) {
-  return status === "video_review" &&
+  return (status === "video_review" ||
+    status === "approved" ||
+    status === "published") &&
     jobs.some((job) => job.status === "running" || job.status === "queued")
-    ? "video_review_busy"
+    ? (`${status}_busy` as const)
     : status;
 }
 

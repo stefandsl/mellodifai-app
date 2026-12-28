@@ -484,7 +484,11 @@ describe("feed", () => {
               : paths.map((path) =>
                   stored.has(path)
                     ? { path, signedUrl: `https://s/${path}`, error: null }
-                    : { path, signedUrl: null, error: "Object not found" },
+                    : {
+                        path,
+                        signedUrl: "https://s/",
+                        error: "Object not found",
+                      },
                 ),
           }),
         }),

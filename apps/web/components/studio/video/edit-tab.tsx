@@ -10,7 +10,7 @@ import {
 } from "@/app/actions/video-edits";
 import { useLocale } from "@/components/locale-provider";
 import { mediaUrl } from "@/lib/media";
-import type { Clip } from "@/lib/studio/clips";
+import { type Clip, hasEditSource } from "@/lib/studio/clips";
 import { type StudioKey, st } from "@/lib/studio/i18n";
 import { useVideoStudio } from "@/store/video-studio";
 import { Section } from "./style-tab";
@@ -273,125 +273,131 @@ export function EditTab({ clip }: { clip: Clip }) {
   }
   return (
     <section className="space-y-5">
-      <Link
-        className={button + " inline-flex items-center"}
-        onClick={close}
-        href={`/timeline/${clip.id}`}
-      >
-        {st(lang, "timeline.title")}
-      </Link>
+      {hasEditSource(clip) ? (
+        <>
+          <Link
+            className={button + " inline-flex items-center"}
+            onClick={close}
+            href={`/timeline/${clip.id}`}
+          >
+            {st(lang, "timeline.title")}
+          </Link>
+          <Section title={st(lang, "vedit.style")}>
+            <Choice
+              label={st(lang, "vedit.style")}
+              value={style}
+              change={setStyle}
+              options={captionStyle.options.map((id) => [
+                id,
+                st(lang, `vedit.${id}`),
+              ])}
+            />
+            {!lines.length ? (
+              <p>{st(lang, "vedit.needTiming")}</p>
+            ) : (
+              timing?.lines.some((line) => !line.words?.length) && (
+                <p className="text-xs text-[var(--fg-muted)]">
+                  {st(lang, "vedit.lineTiming")}
+                </p>
+              )
+            )}
+            <button
+              type="button"
+              className={button}
+              disabled={busy || !jobs || !lines.length}
+              onClick={() => submit("video_captions", { style })}
+            >
+              {st(lang, "vedit.captions")}
+            </button>
+          </Section>
+          <Section title={st(lang, "vedit.short")}>
+            <p className="text-xs">{st(lang, "vedit.shortInfo")}</p>
+            <Choice
+              label={st(lang, "vedit.shortStyle")}
+              value={shortStyle}
+              change={setShortStyle}
+              options={[
+                ["none", st(lang, "vedit.none")],
+                ...captionStyle.options.map(
+                  (id) => [id, st(lang, `vedit.${id}`)] as const,
+                ),
+              ]}
+            />
+            <Choice
+              label={st(lang, "vedit.first")}
+              value={first}
+              options={lines}
+              change={(v) => {
+                setFirst(v);
+                if (+v > +last) setLast(v);
+              }}
+            />
+            <Choice
+              label={st(lang, "vedit.last")}
+              value={last}
+              options={lines.filter(([n]) => +n >= +first)}
+              change={setLast}
+            />
+            <Choice
+              label={st(lang, "vedit.platform")}
+              value={platform}
+              change={setPlatform}
+              options={[
+                ["shorts", "Shorts"],
+                ["reels", "Reels"],
+                ["tiktok", "TikTok"],
+              ]}
+            />
+            <Choice
+              label={st(lang, "vedit.layout")}
+              value={layout}
+              change={setLayout}
+              options={[
+                ["blur", st(lang, "vedit.blur")],
+                ["crop", st(lang, "vedit.crop")],
+              ]}
+            />
+            <button
+              type="button"
+              className={button}
+              disabled={busy || !jobs || !range}
+              onClick={() =>
+                submit("video_short", {
+                  first_line: Number(first),
+                  last_line: Number(last),
+                  platform,
+                  layout,
+                  style: shortStyle,
+                })
+              }
+            >
+              {st(lang, "vedit.short")}
+            </button>
+          </Section>
+          <Section title={st(lang, "vedit.export")}>
+            <Choice
+              label={st(lang, "vedit.format")}
+              value={format}
+              change={setFormat}
+              options={[
+                ["fcpxml", "DaVinci Resolve · FCPXML 1.10"],
+                ["xmeml", "Premiere Pro · FCP7 XML"],
+              ]}
+            />
+            <button
+              type="button"
+              className={button}
+              disabled={busy || !jobs || !lines.length}
+              onClick={() => submit("video_export_interchange", { format })}
+            >
+              {st(lang, "vedit.export")}
+            </button>
+          </Section>
+        </>
+      ) : (
+        <p role="status">{st(lang, "vedit.missingSource")}</p>
+      )}
       {error && <p role="alert">{error}</p>}
-      <Section title={st(lang, "vedit.style")}>
-        <Choice
-          label={st(lang, "vedit.style")}
-          value={style}
-          change={setStyle}
-          options={captionStyle.options.map((id) => [
-            id,
-            st(lang, `vedit.${id}`),
-          ])}
-        />
-        {!lines.length ? (
-          <p>{st(lang, "vedit.needTiming")}</p>
-        ) : (
-          timing?.lines.some((line) => !line.words?.length) && (
-            <p className="text-xs text-[var(--fg-muted)]">
-              {st(lang, "vedit.lineTiming")}
-            </p>
-          )
-        )}
-        <button
-          type="button"
-          className={button}
-          disabled={busy || !jobs || !lines.length}
-          onClick={() => submit("video_captions", { style })}
-        >
-          {st(lang, "vedit.captions")}
-        </button>
-      </Section>
-      <Section title={st(lang, "vedit.short")}>
-        <p className="text-xs">{st(lang, "vedit.shortInfo")}</p>
-        <Choice
-          label={st(lang, "vedit.shortStyle")}
-          value={shortStyle}
-          change={setShortStyle}
-          options={[
-            ["none", st(lang, "vedit.none")],
-            ...captionStyle.options.map(
-              (id) => [id, st(lang, `vedit.${id}`)] as const,
-            ),
-          ]}
-        />
-        <Choice
-          label={st(lang, "vedit.first")}
-          value={first}
-          options={lines}
-          change={(v) => {
-            setFirst(v);
-            if (+v > +last) setLast(v);
-          }}
-        />
-        <Choice
-          label={st(lang, "vedit.last")}
-          value={last}
-          options={lines.filter(([n]) => +n >= +first)}
-          change={setLast}
-        />
-        <Choice
-          label={st(lang, "vedit.platform")}
-          value={platform}
-          change={setPlatform}
-          options={[
-            ["shorts", "Shorts"],
-            ["reels", "Reels"],
-            ["tiktok", "TikTok"],
-          ]}
-        />
-        <Choice
-          label={st(lang, "vedit.layout")}
-          value={layout}
-          change={setLayout}
-          options={[
-            ["blur", st(lang, "vedit.blur")],
-            ["crop", st(lang, "vedit.crop")],
-          ]}
-        />
-        <button
-          type="button"
-          className={button}
-          disabled={busy || !jobs || !range}
-          onClick={() =>
-            submit("video_short", {
-              first_line: Number(first),
-              last_line: Number(last),
-              platform,
-              layout,
-              style: shortStyle,
-            })
-          }
-        >
-          {st(lang, "vedit.short")}
-        </button>
-      </Section>
-      <Section title={st(lang, "vedit.export")}>
-        <Choice
-          label={st(lang, "vedit.format")}
-          value={format}
-          change={setFormat}
-          options={[
-            ["fcpxml", "DaVinci Resolve · FCPXML 1.10"],
-            ["xmeml", "Premiere Pro · FCP7 XML"],
-          ]}
-        />
-        <button
-          type="button"
-          className={button}
-          disabled={busy || !jobs || !lines.length}
-          onClick={() => submit("video_export_interchange", { format })}
-        >
-          {st(lang, "vedit.export")}
-        </button>
-      </Section>
       <Section title={st(lang, "vedit.history")}>
         {page > 0 && (
           <button
