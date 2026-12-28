@@ -5,7 +5,7 @@ const it = {
   "postiz.postiz_auth":
     "Postiz ha rifiutato la chiave API. Verifica i permessi.",
   "postiz.postiz_url":
-    "Usa un URL HTTPS per l’API pubblica, oppure HTTP su localhost.",
+    "Usa un URL HTTPS pubblico. Su desktop puoi anche usare localhost o un indirizzo della rete locale.",
   "postiz.postiz_rejected":
     "Postiz ha rifiutato la richiesta. Verifica l’account e le impostazioni del post.",
   "postiz.postiz_media":
@@ -219,7 +219,8 @@ export type PublishKey = keyof typeof it;
 const en: Record<PublishKey, string> = {
   "postiz.postiz_missing": "Configure the Postiz public API URL and key.",
   "postiz.postiz_auth": "Postiz refused the API key. Check its permissions.",
-  "postiz.postiz_url": "Use an HTTPS public API URL, or HTTP on localhost.",
+  "postiz.postiz_url":
+    "Use a public HTTPS URL. On desktop you can also use localhost or a LAN address.",
   "postiz.postiz_rejected":
     "Postiz refused this submission. Check the account and post settings.",
   "postiz.postiz_media": "The worker could not read the approved video.",

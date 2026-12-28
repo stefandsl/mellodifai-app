@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import type { Sql, TransactionSql } from "postgres";
-import { afterAll, expect, it } from "vitest";
+import { afterAll, expect, it, vi } from "vitest";
 import {
   type DispatchDb,
   dispatchTick,
@@ -1859,6 +1859,7 @@ it.each(["session", "token"])(
 
 it("a duplicate submit and repeated worker ticks create only one HTTP post per accepted account", async () => {
   const api = await fakePostiz();
+  vi.stubEnv("MDF_DESKTOP", "1");
   try {
     await fixture(async (tx) => {
       const owner = await actor(tx);
@@ -1927,6 +1928,7 @@ it("a duplicate submit and repeated worker ticks create only one HTTP post per a
       expect(api.calls).toHaveLength(4);
     });
   } finally {
+    vi.unstubAllEnvs();
     await api.close();
   }
 });
@@ -1935,6 +1937,7 @@ it.each(["expired queue", "missing post"])(
   "releases a Postiz plan after a %s",
   async (scenario) => {
     const api = await fakePostiz();
+    vi.stubEnv("MDF_DESKTOP", "1");
     try {
       await fixture(async (tx) => {
         const owner = await actor(tx);
@@ -1990,6 +1993,7 @@ it.each(["expired queue", "missing post"])(
         await plan(tx, owner, version);
       });
     } finally {
+      vi.unstubAllEnvs();
       await api.close();
     }
   },

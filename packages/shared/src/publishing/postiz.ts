@@ -1,9 +1,11 @@
 import { execFile } from "node:child_process";
+import { lookup } from "node:dns";
 import { openAsBlob } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { BlockList, isIP } from "node:net";
+import { BlockList, isIP, type LookupFunction } from "node:net";
 import { isAbsolute, join } from "node:path";
 import { promisify } from "node:util";
+import { Agent } from "undici";
 import { z } from "zod";
 import { mediaTool } from "../media-tools.js";
 import {
@@ -53,10 +55,38 @@ nonPublic.addSubnet("127.0.0.0", 8);
 nonPublic.addSubnet("169.254.0.0", 16);
 nonPublic.addSubnet("172.16.0.0", 12);
 nonPublic.addSubnet("192.168.0.0", 16);
-nonPublic.addAddress("::", "ipv6");
-nonPublic.addAddress("::1", "ipv6");
+nonPublic.addSubnet("100.64.0.0", 10);
+nonPublic.addSubnet("192.0.0.0", 24);
+nonPublic.addSubnet("198.18.0.0", 15);
+nonPublic.addSubnet("224.0.0.0", 4);
+nonPublic.addSubnet("240.0.0.0", 4);
+nonPublic.addSubnet("::", 96, "ipv6");
+nonPublic.addSubnet("64:ff9b::", 96, "ipv6");
+nonPublic.addSubnet("2002::", 16, "ipv6");
+nonPublic.addSubnet("ff00::", 8, "ipv6");
 nonPublic.addSubnet("fc00::", 7, "ipv6");
 nonPublic.addSubnet("fe80::", 10, "ipv6");
+
+function blockedAddress(address: string) {
+  return nonPublic.check(address, isIP(address) === 6 ? "ipv6" : "ipv4");
+}
+
+// Validate the answers returned to the socket, including every auto-family candidate.
+function guardedLookup(resolve: LookupFunction): LookupFunction {
+  return (hostname, options, callback) =>
+    resolve(hostname, options, (err, result, family) => {
+      if (err) return callback(err, "");
+      const blocked =
+        typeof result === "string"
+          ? blockedAddress(result)
+          : result.some(({ address }) => blockedAddress(address));
+      if (blocked) return callback(new PostizError("postiz_url"), "");
+      callback(null, result, family);
+    });
+}
+
+const hostedAgent = new Agent({ connect: { lookup: guardedLookup(lookup) } });
+const desktopInstall = () => process.env.MDF_DESKTOP === "1";
 
 export function publicBase(value: string) {
   let url: URL;
@@ -65,20 +95,27 @@ export function publicBase(value: string) {
   } catch {
     throw new PostizError("postiz_url");
   }
-  const local = url.protocol === "http:" && url.hostname === "localhost";
-  const host = url.hostname.replace(/^\[|\]$|\.$/g, "");
-  const family = isIP(host);
+  const host = url.hostname.replace(/^\[|\]$/g, "").replace(/\.+$/, "");
+  const desktop = desktopInstall();
+  const localHttp =
+    desktop &&
+    url.protocol === "http:" &&
+    (isIP(host)
+      ? blockedAddress(host)
+      : !host.includes(".") ||
+        /\.(?:localhost|local|lan|home\.arpa)$/.test(host));
   if (
-    (!local &&
-      (url.protocol !== "https:" ||
-        host === "localhost" ||
-        host.endsWith(".localhost"))) ||
-    (family !== 0 && nonPublic.check(host, family === 6 ? "ipv6" : "ipv4")) ||
+    (url.protocol !== "https:" && !localHttp) ||
+    (!desktop &&
+      (host === "localhost" ||
+        host.endsWith(".localhost") ||
+        (isIP(host) !== 0 && blockedAddress(host)))) ||
     url.search ||
     url.hash ||
     url.username ||
     url.password ||
-    (process.env.WORKER_FAKE === "1" && !local)
+    (process.env.WORKER_FAKE === "1" &&
+      !(url.protocol === "http:" && url.hostname === "localhost"))
   )
     throw new PostizError("postiz_url");
   const base = url.href.replace(/\/+$/, "");
@@ -124,13 +161,15 @@ export class PostizProvider implements PublishingProvider {
     if (this.config.key.length < 16) throw new PostizError("postiz_auth");
     const base = publicBase(this.config.url);
     try {
-      const response = await fetch(base + path, {
+      const options = {
         ...init,
         headers: { ...init.headers, Authorization: this.config.key },
-        redirect: "error",
-        cache: "no-store",
+        redirect: "error" as const,
+        cache: "no-store" as const,
+        dispatcher: desktopInstall() ? undefined : hostedAgent,
         signal: AbortSignal.timeout(this.timeout),
-      });
+      };
+      const response = await fetch(base + path, options);
       if (!response.ok) {
         const denied = response.status === 401 || response.status === 403;
         const refused =

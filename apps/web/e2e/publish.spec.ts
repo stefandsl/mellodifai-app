@@ -426,7 +426,7 @@ test("a standing rule from the settings approves an agent's request with a long 
   }
 });
 
-test("owner connects Postiz, publishes to three accounts and retries only the refused account", async ({
+test("@desktop owner connects Postiz, publishes to three accounts and retries only the refused account", async ({
   page,
 }) => {
   const fake = await fakePostiz();
