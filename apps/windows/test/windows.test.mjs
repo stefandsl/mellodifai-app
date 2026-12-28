@@ -47,14 +47,7 @@ import {
   tsxLoaderUrl,
 } from "../src/run.mjs";
 
-function runInspector(script, ...args) {
-  const runner = fileURLToPath(new URL("./run-inspector.py", import.meta.url));
-  return execFileSync("python", ["-B", runner, ...args], {
-    input: script,
-    encoding: "utf8",
-    windowsHide: true,
-  });
-}
+import { runInspector } from "./run-inspector.mjs";
 
 function crc32(buffer) {
   let crc = ~0;

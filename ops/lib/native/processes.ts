@@ -2,12 +2,13 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import {
   mkdirSync,
+  readdirSync,
   readFileSync,
   renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { dirname } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { logOffset, observeService } from "./diagnostics.js";
 import {
   type ProcessIdentity,
@@ -17,6 +18,8 @@ import {
 import { type RotatingLog, serviceLog } from "./logs.js";
 import type { ProcessSpec } from "./plan.js";
 import { retryInitialization } from "./start-retry.js";
+
+import { windowsStatePublisher } from "./windows-state.js";
 
 export interface RunningService {
   pid: number;
@@ -111,42 +114,45 @@ export function orderDefinitions<T extends { id: string; dependsOn: string[] }>(
   return ordered;
 }
 
-export function writeState(
-  path: string,
-  state: StackState,
-  log: (message: string) => void = console.warn,
-): void {
-  mkdirSync(dirname(path), { recursive: true });
-  const temp = `${path}.${randomUUID()}.tmp`;
-  writeFileSync(temp, JSON.stringify(state, null, 2));
+const publishState =
+  process.platform === "win32" ? windowsStatePublisher() : renameSync;
+
+const stateTemp =
+  /^state\.json\.[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}\.tmp$/;
+
+function cleanStateTemps(path: string): void {
+  const run = dirname(path);
+  if (basename(run) !== "run" || basename(path) !== "state.json") return;
   try {
-    for (let attempt = 0; ; attempt++) {
+    for (const entry of readdirSync(run, { withFileTypes: true })) {
+      if (!entry.isFile() || !stateTemp.test(entry.name)) continue;
       try {
-        renameSync(temp, path);
-        if (attempt)
-          log(`state: published after ${attempt} Windows sharing retries`);
-        return;
-      } catch (error) {
-        const code = (error as NodeJS.ErrnoException).code;
-        // Windows can reject replacement while a status reader holds the old
-        // file. Keep the old complete snapshot and retry this same publication,
-        // never a service launch or database operation. Persistent denial fails.
-        if (
-          process.platform !== "win32" ||
-          !["EPERM", "EACCES", "EBUSY"].includes(code ?? "") ||
-          attempt >= 20
-        )
-          throw error;
-        if (!attempt)
-          log(
-            `state: Windows sharing conflict (${code}); retrying publication up to 20 times`,
-          );
-        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+        rmSync(join(run, entry.name));
+      } catch {
+        // A scanner may still hold this file. Try again after the next save.
       }
     }
-  } finally {
-    rmSync(temp, { force: true });
+  } catch {
+    // Cleanup is best effort. The new state is already visible.
   }
+}
+
+export function writeState(path: string, state: StackState): void {
+  mkdirSync(dirname(path), { recursive: true });
+  const temp = `${path}.${randomUUID()}.tmp`;
+  try {
+    writeFileSync(temp, JSON.stringify(state, null, 2));
+    publishState(temp, path);
+  } catch (error) {
+    // A holder of the staging file can also deny cleanup. Keep the publication error.
+    try {
+      rmSync(temp, { force: true });
+    } catch {
+      // Its unique name leaves subsequent publications independent.
+    }
+    throw error;
+  }
+  cleanStateTemps(path);
 }
 
 export function readState(path: string): StackState | null {
@@ -216,6 +222,8 @@ export class Supervisor {
   private readonly running = new Map<string, RunningService>();
   private readonly restarts = new Map<string, number[]>();
   private readonly state: StackState;
+  // A pending interval is the dirty flag. All saves publish the current state.
+  private publicationRetry?: NodeJS.Timeout | undefined;
   private stopping = false;
   private readonly identify: (pid: number) => Promise<ProcessIdentity>;
   private readonly policy: RestartPolicy;
@@ -250,7 +258,21 @@ export class Supervisor {
 
   private save(): void {
     this.state.updatedAt = new Date().toISOString();
-    writeState(this.options.statePath, this.state, this.log);
+    this.publish();
+  }
+
+  private publish(): void {
+    try {
+      writeState(this.options.statePath, this.state);
+      clearInterval(this.publicationRetry);
+      this.publicationRetry = undefined;
+    } catch (error) {
+      this.log(
+        `State publication failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      if (!this.stopping && !this.publicationRetry)
+        this.publicationRetry = setInterval(() => this.publish(), 250).unref();
+    }
   }
 
   private set(id: string, patch: Partial<ServiceState>): void {
@@ -387,8 +409,9 @@ export class Supervisor {
     error?: string,
   ): Promise<void> {
     this.stopping = true;
+    clearInterval(this.publicationRetry);
+    this.publicationRetry = undefined;
     this.state.phase = "stopping";
-    this.save();
     const failures: string[] = [];
     for (const definition of [...this.ordered].reverse()) {
       const service = this.running.get(definition.id);
@@ -397,7 +420,10 @@ export class Supervisor {
       try {
         await service.stop();
         this.running.delete(definition.id);
-        this.set(definition.id, { status: "stopped", pid: undefined });
+        Object.assign(this.state.services[definition.id]!, {
+          status: "stopped",
+          pid: undefined,
+        });
       } catch {
         failures.push(definition.id);
       }

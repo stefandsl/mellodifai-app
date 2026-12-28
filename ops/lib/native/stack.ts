@@ -36,6 +36,7 @@ import { assertStackLease, withStackLease } from "./lease.js";
 import {
   assertDataDiskFree,
   dataReserveBytes,
+  LOG_KEEP,
   securePrivateDirectory,
 } from "./logs.js";
 import { supervisorEnvironment, typescriptArgs } from "./plan.js";
@@ -255,6 +256,27 @@ async function apiReady(env: StackEnv, layout: NativeLayout): Promise<void> {
   if (!ready) throw new Error("Native stack API readiness failed after start");
 }
 
+export function startTimeoutReason(logPath: string, startedAt: string): string {
+  // The log is appended across starts and can rotate during this one.
+  for (let index = 0; index <= LOG_KEEP; index++) {
+    let log: string;
+    try {
+      log = readFileSync(index ? `${logPath}.${index}` : logPath, "utf8");
+    } catch {
+      continue;
+    }
+    const failures = log.matchAll(/^(\S+) State publication failed: (.*)$/gm);
+    let reason: string | undefined;
+    for (const [, timestamp, message] of failures) {
+      if (!timestamp || timestamp < startedAt) continue;
+      const code = message?.match(/\bWin32 \d+\b/)?.[0];
+      reason = `timed out: the status file could not be written${code ? ` (${code})` : ""}. Another program may be locking it`;
+    }
+    if (reason) return reason;
+  }
+  return "timed out";
+}
+
 async function startNative(
   env: StackEnv,
   flags: NativeFlags,
@@ -290,7 +312,9 @@ async function startNative(
   rmSync(stopRequestPath(layout), { force: true });
 
   const tsx = tsxRuntime();
-  const out = openSync(join(layout.logs, "supervisor.log"), "a");
+  const logPath = join(layout.logs, "supervisor.log");
+  const startedAt = new Date().toISOString();
+  const out = openSync(logPath, "a");
   let exitCode: number | null = null;
   try {
     const child = spawn(tsx.node, [...typescriptArgs(supervisorEntry), env], {
@@ -323,10 +347,14 @@ async function startNative(
   );
   const final = state as StackState | null;
   if (!settled || final?.phase !== "ready") {
+    const reason = settled
+      ? (final?.error ??
+        `the supervisor exited (exit code ${exitCode ?? "unknown"})`)
+      : startTimeoutReason(logPath, startedAt);
     // Never leave half a stack behind a failed start.
     await stopNative(layout).catch(() => {});
     throw new NativeDiagnosticError(
-      `Native stack start failed: ${redactServiceOutput(final?.error ?? (settled ? `the supervisor exited (exit code ${exitCode ?? "unknown"})` : "timed out"))}. See ${join(layout.logs, "supervisor.log")}`,
+      `Native stack start failed: ${redactServiceOutput(reason)}. See ${logPath}`,
     );
   }
   await apiReady(env, layout);
