@@ -33,7 +33,7 @@ export function windowsStatePublisher() {
     name.copy(info, nameOffset);
     // DELETE access, share read/write/delete, OPEN_EXISTING.
     const handle = open(toNamespacedPath(source), 0x10000, 7, null, 3, 0, null);
-    if (handle === -1 || handle === -1n)
+    if (Number(handle) === -1)
       throw new Error(`Open state publication failed (Win32 ${lastError()})`);
     try {
       if (!setInfo(handle, 22 /* FileRenameInfoEx */, info, info.length))
