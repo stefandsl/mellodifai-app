@@ -1,4 +1,7 @@
 // @vitest-environment node
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { TestCase, TestResult, TestStep } from "@playwright/test/reporter";
 import { expect, it, vi } from "vitest";
 import FirstNavigationReporter from "../e2e/first-navigation-reporter";
@@ -34,6 +37,34 @@ it("logs the first navigation started per route and keeps request values out of 
       ],
       ["E2E first navigation firefox /auth/confirm: 30 ms (completed)"],
     ]);
+    const appRoot = mkdtempSync(join(tmpdir(), "reporter-routes-"));
+    try {
+      const dir = join(
+        appRoot,
+        "(group)",
+        "@drawer",
+        "browse",
+        "[[...optional]]",
+      );
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "page.tsx"), "");
+      for (const path of ["/browse", "/browse/private/segments"]) {
+        const fixture = new FirstNavigationReporter({ appRoot });
+        const navigation = step(path, 10);
+        fixture.onStepBegin(test, result, navigation);
+        fixture.onStepEnd(test, result, navigation);
+      }
+      expect(log.mock.calls.slice(2)).toEqual([
+        [
+          "E2E first navigation firefox /browse/[[...optional]]: 10 ms (completed)",
+        ],
+        [
+          "E2E first navigation firefox /browse/[[...optional]]: 10 ms (completed)",
+        ],
+      ]);
+    } finally {
+      rmSync(appRoot, { recursive: true, force: true });
+    }
   } finally {
     log.mockRestore();
   }

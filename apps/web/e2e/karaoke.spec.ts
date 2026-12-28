@@ -1,6 +1,7 @@
 import { mkdir } from "node:fs/promises";
 import { test as base, expect, type Page } from "@playwright/test";
 import { createServerClient } from "@supabase/ssr";
+import { karaokeDiagnostics } from "./karaoke-diagnostics";
 import { screenshotDir, serviceClient } from "./support";
 
 const shots = screenshotDir();
@@ -32,7 +33,14 @@ type KaraokeSong = {
   takeId: string;
 };
 
-const test = base.extend<{ song: KaraokeSong }>({
+type Diagnostics = ReturnType<typeof karaokeDiagnostics>;
+
+const test = base.extend<{ song: KaraokeSong; diagnostics: Diagnostics }>({
+  diagnostics: async ({ page }, use, info) => {
+    const diagnostics = karaokeDiagnostics(page);
+    await use(diagnostics);
+    await diagnostics.finish(info);
+  },
   song: async ({ page, baseURL }, use) => {
     if (!baseURL) throw new Error("E2E base URL required");
     const db = serviceClient();
@@ -165,10 +173,16 @@ const test = base.extend<{ song: KaraokeSong }>({
   },
 });
 
-async function openPausedKaraoke(page: Page, title: string) {
+async function openPausedKaraoke(
+  page: Page,
+  title: string,
+  diagnostics: Diagnostics,
+) {
   await page.getByRole("button", { name: `Riproduci: ${title}` }).click();
   const audio = page.locator("audio");
-  await expect(audio).toHaveJSProperty("duration", 60);
+  await diagnostics.duration(() =>
+    expect(audio).toHaveJSProperty("duration", 60),
+  );
   await expect(audio).toHaveJSProperty("paused", false);
   await expect
     .poll(() => audio.evaluate((el: HTMLAudioElement) => el.currentTime))
@@ -186,9 +200,9 @@ async function openPausedKaraoke(page: Page, title: string) {
 
 test("timed lyrics follow playback, seek by line, and fit both desktop and mobile", {
   tag: "@audio-output",
-}, async ({ page, song }) => {
+}, async ({ page, diagnostics, song }) => {
   await page.goto("/library");
-  const dialog = await openPausedKaraoke(page, song.title);
+  const dialog = await openPausedKaraoke(page, song.title, diagnostics);
 
   await expect(
     dialog.getByText("These are not the playing lyrics"),
@@ -258,7 +272,11 @@ test("timed lyrics follow playback, seek by line, and fit both desktop and mobil
 
 test("alignment requests refresh the lyrics for the take and master preview", {
   tag: "@audio-output",
-}, async ({ page, song: { db, owner, path, title, versionId, takeId } }) => {
+}, async ({
+  page,
+  diagnostics,
+  song: { db, owner, path, title, versionId, takeId },
+}) => {
   // Fake only the local worker output; the browser uses the real action, RPC and polling.
   const original = await db
     .from("takes")
@@ -272,7 +290,7 @@ test("alignment requests refresh the lyrics for the take and master preview", {
     .eq("id", takeId);
   if (cleared.error) throw cleared.error;
   await page.goto("/library");
-  const dialog = await openPausedKaraoke(page, title);
+  const dialog = await openPausedKaraoke(page, title, diagnostics);
   await dialog.getByRole("button", { name: "Sincronizza testo" }).click();
   await expect
     .poll(async () => {
@@ -317,7 +335,7 @@ test("alignment requests refresh the lyrics for the take and master preview", {
     .eq("id", takeId);
   if (noTakeAudio.error) throw noTakeAudio.error;
   await page.reload();
-  await openPausedKaraoke(page, title);
+  await openPausedKaraoke(page, title, diagnostics);
   await dialog.getByRole("button", { name: "Sincronizza testo" }).click();
   await expect
     .poll(async () => {

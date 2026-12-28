@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import {
   copyFileSync,
   existsSync,
@@ -137,18 +138,27 @@ it("serves a completed production build and stops on a failed build", async () =
       const fs = require("node:fs");
       const args = process.argv.slice(2);
       fs.appendFileSync("calls", JSON.stringify(args) + "\\n");
-      if (args.includes("build") && process.env.FAIL_BUILD) process.exitCode = 1;
+      if (args.includes("build") && process.env.FAIL_BUILD) process.exitCode = 29;
+      if (args.includes("start")) process.exitCode = Number(process.env.START_CODE || 0);
     `,
     );
     const args = ["--filter", "@mellodifai/web", "exec", "next"];
     await expect(
       serveBuiltE2EWorkspace(temp, recorder, 3234, { FAIL_BUILD: "1" }),
-    ).rejects.toThrow("build failed");
+    ).rejects.toMatchObject({
+      message: "E2E Next build failed (exit 29)",
+      exitCode: 29,
+    });
     expect(readFileSync(calls, "utf8").trim()).toBe(
       JSON.stringify([...args, "build"]),
     );
     writeFileSync(calls, "");
-    await serveBuiltE2EWorkspace(temp, recorder, 3234, {});
+    await expect(
+      serveBuiltE2EWorkspace(temp, recorder, 3234, {}),
+    ).rejects.toMatchObject({
+      message: "E2E Next start failed (exit 0)",
+      exitCode: 1,
+    });
     expect(
       readFileSync(calls, "utf8")
         .trim()
@@ -158,6 +168,101 @@ it("serves a completed production build and stops on a failed build", async () =
       [...args, "build"],
       [...args, "start", "-H", "127.0.0.1", "-p", "3234"],
     ]);
+    await expect(
+      serveBuiltE2EWorkspace(temp, recorder, 3234, { START_CODE: "17" }),
+    ).rejects.toMatchObject({
+      message: "E2E Next start failed (exit 17)",
+      exitCode: 17,
+    });
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+});
+
+it("propagates the next start status from the wrapper and cleans its staged build", () => {
+  const temp = mkdtempSync(join(testTempBase(), "stage-cli-"));
+  try {
+    const ops = join(temp, "source", "ops");
+    mkdirSync(join(ops, "lib"), { recursive: true });
+    writeFileSync(join(ops, "package.json"), '{"type":"module"}');
+    for (const file of [
+      "e2e-server.ts",
+      "test-db-guard.ts",
+      "lib/e2e-workspace.ts",
+      "lib/envs.ts",
+      "lib/runtime.ts",
+      "lib/auth-origins.ts",
+    ]) {
+      copyFileSync(join(REPO_ROOT, "ops", file), join(ops, file));
+    }
+    const recorder = join(temp, "fake-pnpm.cjs");
+    writeFileSync(
+      recorder,
+      `
+      const fs = require("node:fs");
+      if (process.argv.includes("build")) fs.mkdirSync(".next");
+      if (process.argv.includes("start")) {
+        fs.writeFileSync(process.env.TARGET_FILE, process.cwd());
+        process.exitCode = 17;
+      }
+    `,
+    );
+    const result = spawnSync(
+      process.execPath,
+      ["--import", "tsx", join(ops, "e2e-server.ts"), "3234"],
+      {
+        cwd: join(REPO_ROOT, "ops"),
+        env: {
+          PATH: process.env.PATH,
+          SystemRoot: process.env.SystemRoot,
+          TEMP: temp,
+          TMP: temp,
+          TMPDIR: temp,
+          MELLODIFAI_ROOT: temp,
+          RUNNER_TEMP: temp,
+          npm_execpath: recorder,
+          TARGET_FILE: join(temp, "target"),
+          TEST_DB_URL: "postgres://127.0.0.1:55336/test",
+          SUPABASE_URL: "http://127.0.0.1:55335",
+        },
+      },
+    );
+    expect(result.status).toBe(17);
+    expect(existsSync(readFileSync(join(temp, "target"), "utf8"))).toBe(false);
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+});
+
+it("removes only the runner's stage when the server tree was force-stopped", () => {
+  const temp = mkdtempSync(join(testTempBase(), "stage-runner-"));
+  try {
+    const sibling = join(temp, "e2e-servers", "web-sibling");
+    mkdirSync(sibling, { recursive: true });
+    const result = spawnSync(
+      process.execPath,
+      [
+        "--import",
+        "tsx",
+        "--input-type=module",
+        "-e",
+        `
+      import { mkdirSync, writeFileSync } from "node:fs";
+      import { join } from "node:path";
+      import { stagedServerCommand, workspacePath } from "./lib/e2e-workspace.ts";
+      const [runtime] = process.argv.slice(1);
+      const id = stagedServerCommand(runtime, 3234).split(" ").at(-1);
+      const target = workspacePath(runtime, id);
+      mkdirSync(join(target, ".next"), { recursive: true });
+      writeFileSync(join(runtime, "target"), target);
+    `,
+        temp,
+      ],
+      { cwd: join(REPO_ROOT, "ops") },
+    );
+    expect(result.status).toBe(0);
+    expect(existsSync(readFileSync(join(temp, "target"), "utf8"))).toBe(false);
+    expect(existsSync(sibling)).toBe(true);
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }

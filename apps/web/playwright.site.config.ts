@@ -5,6 +5,7 @@ import {
   type PlaywrightTestConfig,
 } from "@playwright/test";
 import { AUTH_ORIGINS } from "../../ops/lib/auth-origins";
+import { stagedServerCommand } from "../../ops/lib/e2e-workspace";
 import { assertTestWebStack } from "../../ops/test-db-guard";
 import { localSupabaseUrl } from "./e2e/local-env";
 import { maskedServerEnvironment } from "./e2e/server-env";
@@ -55,7 +56,7 @@ if (
 const webServer = {
   command: productionBuild
     ? `pnpm exec next start -H 127.0.0.1 -p ${port}`
-    : `pnpm --workspace-root ops e2e-server.ts ${port}`,
+    : stagedServerCommand(runtime, port),
   url: `http://127.0.0.1:${port}/`,
   timeout: 240_000,
   stdout: process.env.CI === "true" ? "pipe" : "ignore",

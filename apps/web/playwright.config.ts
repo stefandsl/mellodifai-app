@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { defineConfig, devices } from "@playwright/test";
 import { AUTH_ORIGINS } from "../../ops/lib/auth-origins";
+import { stagedServerCommand } from "../../ops/lib/e2e-workspace";
 import { assertTestWebStack } from "../../ops/test-db-guard";
 import { localSupabaseUrl } from "./e2e/local-env";
 import { maskedServerEnvironment } from "./e2e/server-env";
@@ -109,7 +110,7 @@ export default defineConfig({
       env: { ...maskedServerEnvironment("proxy"), ...tempEnv },
     },
     {
-      command: `pnpm --workspace-root ops e2e-server.ts ${port}`,
+      command: stagedServerCommand(runtime, port),
       url: base,
       timeout: 240_000,
       stdout: process.env.CI === "true" ? "pipe" : "ignore",

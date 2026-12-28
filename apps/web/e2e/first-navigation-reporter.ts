@@ -9,21 +9,32 @@ import type {
 
 // Only a pattern derived from the checked-in App Router tree may reach CI
 // stdout. Navigation URLs can contain confirmation tokens and project IDs.
-const patterns = globSync(["**/page.tsx", "**/route.ts"], {
-  cwd: new URL("../app/", import.meta.url),
-})
-  .map((file) =>
-    dirname(file)
-      .split(sep)
-      .filter((part) => part !== "." && !part.startsWith("(")),
-  )
-  .sort((a, b) => a.filter(dynamic).length - b.filter(dynamic).length);
+function routePatterns(root: URL | string) {
+  return globSync(["**/page.tsx", "**/route.ts"], { cwd: root })
+    .map((file) =>
+      dirname(file)
+        .split(sep)
+        .filter(
+          (part) =>
+            part !== "." && !part.startsWith("(") && !part.startsWith("@"),
+        ),
+    )
+    .sort((a, b) => a.filter(dynamic).length - b.filter(dynamic).length);
+}
 
 function dynamic(part: string) {
   return part.startsWith("[");
 }
 
 export default class FirstNavigationReporter implements Reporter {
+  private patterns;
+
+  constructor(options?: { appRoot?: string }) {
+    this.patterns = routePatterns(
+      options?.appRoot ?? new URL("../app/", import.meta.url),
+    );
+  }
+
   private seen = new Set<string>();
 
   private first = new WeakMap<TestStep, string>();
@@ -40,9 +51,11 @@ export default class FirstNavigationReporter implements Reporter {
     const target = new URL(url, "http://localhost");
     if (!["http:", "https:"].includes(target.protocol)) return;
     const parts = target.pathname.split("/").filter(Boolean);
-    const route = patterns.find(
+    const route = this.patterns.find(
       (pattern) =>
         (pattern.length === parts.length ||
+          (pattern.at(-1)?.startsWith("[[...") &&
+            parts.length >= pattern.length - 1) ||
           (pattern.at(-1)?.startsWith("[...") &&
             parts.length >= pattern.length)) &&
         pattern.every((part, i) => dynamic(part) || part === parts[i]),
