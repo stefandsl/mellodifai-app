@@ -7,6 +7,7 @@ import {
 import { headers } from "next/headers";
 import type { ZodType } from "zod";
 import type { ActionResult } from "./action-result";
+import { editErrorCode } from "./edit-error";
 import { getLocale } from "./locale";
 import { sessionCtx } from "./ops/context";
 import { runOp } from "./ops/run";
@@ -17,6 +18,7 @@ import {
   type ProviderKey,
 } from "./provider-keys";
 import { isRemote } from "./remote";
+import { st } from "./studio/i18n";
 
 function missingKeysDetails(details: unknown): {
   missing: ProviderKey[];
@@ -96,6 +98,13 @@ export async function remoteAction<I, O>(
       input,
     );
     if (!result.ok) {
+      const edit = editErrorCode(result.message);
+      if (edit)
+        return {
+          ok: false,
+          code: result.code,
+          error: st(await getLocale(), `vedit.${edit}`),
+        };
       const feature = result.details as
         | { reason?: string; stage?: string }
         | undefined;

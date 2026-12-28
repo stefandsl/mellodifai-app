@@ -705,3 +705,16 @@ it.each([
     vi.unstubAllEnvs();
   }
 });
+
+it("translates the SQL edit history code in the session language", async () => {
+  const { remoteAction } = await import("../run-action");
+  mocks.callOps.mockResolvedValueOnce({
+    ok: false,
+    code: "conflict",
+    message: "edit_no_history",
+  });
+  expect(await remoteAction(def, { value: "test" })).toMatchObject({
+    ok: false,
+    error: "Questa modifica non ha una cronologia.",
+  });
+});

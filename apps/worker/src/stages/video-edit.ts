@@ -54,7 +54,6 @@ export const videoEdit: StageHandler = async (ctx) => {
     )
   )
     throw new Error("The source or destination does not belong to this song.");
-  const prefix = `previews/${ctx.job.owner_id}/${ctx.project.id}/${ctx.version.lang}/${output.id}/`;
   const result = (
     preview_path: string,
     subtitle_path: string | null,
@@ -85,13 +84,16 @@ export const videoEdit: StageHandler = async (ctx) => {
     take?.lyric_timing,
     ctx.signal,
     ctx.progress,
+    ctx.job.edit_attempt,
   );
+  const prefix = `previews/${ctx.job.owner_id}/${ctx.project.id}/${ctx.version.lang}/${output.id}/${basename(workspace)}/`;
   const uploaded: string[] = [];
   const upload = async (key: string, file: string, type: string) => {
     ctx.signal.throwIfAborted();
     uploaded.push(key);
     await ctx.storage.upload(key, file, type);
   };
+  let savePending = false;
   try {
     ctx.signal.throwIfAborted();
     await ctx.progress(85);
@@ -117,7 +119,8 @@ export const videoEdit: StageHandler = async (ctx) => {
       interchange,
       warnings,
     );
-    await ctx.db.patchRender(output.id, {
+    savePending = true;
+    const saved = await ctx.db.saveVideoEdit(ctx.job, output.id, {
       path,
       edit_has_history: true,
       edit_warnings: files.edit.warnings,
@@ -125,13 +128,16 @@ export const videoEdit: StageHandler = async (ctx) => {
       subtitle_path: files.edit.subtitle_path,
       interchange_path: interchange,
     });
+    if (!saved) throw Error("Video edit claim expired.");
     return files;
   } catch (error) {
-    // A lost patch response can leave the row pointing at these files.
-    const saved = await ctx.db.getRenderById(output.id).catch(() => {
+    // A lost response leaves publication undecided. Passing null closes the
+    // attempt under the same row lock before we remove its files.
+    if (
+      savePending &&
+      !(await ctx.db.saveVideoEdit(ctx.job, output.id, null).catch(() => false))
+    )
       throw error;
-    });
-    if (saved?.path === path) throw error;
     await Promise.allSettled([
       rm(workspace, { recursive: true, force: true }),
       Promise.resolve().then(() => ctx.storage.remove?.(uploaded)),

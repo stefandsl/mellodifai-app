@@ -188,3 +188,17 @@ it.each(["en", "it"] as const)(
     );
   },
 );
+
+it.each([
+  [
+    "edit_no_history",
+    "This edit has no history.",
+    "Questa modifica non ha una cronologia.",
+  ],
+  ["edit_no_undo", "No edit to undo.", "Nessuna modifica da annullare."],
+  ["edit_no_redo", "No edit to redo.", "Nessuna modifica da ripristinare."],
+])("translates %s in the reader's language", (code, en, it) => {
+  expect(formatJobError(code, "en")).toBe(en);
+  expect(formatJobError(code, "it")).toBe(it);
+  expect(formatJobError(en, "it")).toBe(it);
+});

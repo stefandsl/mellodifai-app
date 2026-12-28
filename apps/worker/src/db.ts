@@ -1,3 +1,4 @@
+import { hostname } from "node:os";
 import type {
   EditWarning,
   JobStatus,
@@ -8,6 +9,7 @@ import type {
   VersionStatus,
 } from "@mellodifai/shared";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { processIdentities } from "../../../ops/lib/native/host.js";
 import type { WorkerEnginesPayload } from "./comfy/availability.js";
 import {
   MemoryMusicVideoStore,
@@ -29,6 +31,8 @@ export type Job = {
   heartbeat_at?: string | null;
   error?: string | null;
   worker_id?: string | null;
+  edit_attempt?: string | null;
+  edit_save_closed?: boolean;
   token_id?: string | null;
   run_id?: string | null;
   fake_providers?: boolean;
@@ -258,6 +262,11 @@ export interface Db {
   getRender(versionId: string, kind: Render["kind"]): Promise<Render | null>;
   getRenderById(id: string): Promise<Render | null>;
   patchRender(id: string, patch: Partial<Render>): Promise<void>;
+  saveVideoEdit(
+    job: Job,
+    id: string,
+    patch: Partial<Render> | null,
+  ): Promise<boolean>;
   createPublication(publication: Omit<Publication, "id">): Promise<Publication>;
   getPublicationForVersion(versionId: string): Promise<Publication | null>;
   getPublicationForRender(renderId: string): Promise<Publication | null>;
@@ -328,8 +337,15 @@ export class SupabaseDb implements Db {
     this.client = createClient(url, serviceRoleKey);
     this.musicVideo = new SupabaseMusicVideoStore(this.client);
   }
+  private processStart?: Promise<string | null>;
   async claim(workerId: string): Promise<Job | null> {
-    const { data, error } = await this.client.rpc("claim_job", {
+    this.processStart ??= processIdentities([process.pid])
+      .then((live) => live.get(process.pid)?.startedAt ?? null)
+      .catch(() => null);
+    const { data, error } = await this.client.rpc("claim_worker_job", {
+      p_host: hostname(),
+      p_started: await this.processStart,
+      p_pid: process.pid,
       p_worker: workerId,
     });
     if (error) throw new Error(error.message);
@@ -577,6 +593,17 @@ export class SupabaseDb implements Db {
     if (error) throw new Error(error.message);
     return data as Render | null;
   }
+  async saveVideoEdit(job: Job, id: string, patch: Partial<Render> | null) {
+    const { data, error } = await this.client.rpc("save_video_edit", {
+      p_job: job.id,
+      p_attempt: job.edit_attempt,
+      p_render: id,
+      p_files: patch,
+    });
+    if (error) throw new Error(error.message);
+    if (typeof data !== "boolean") throw Error("Missing edit save decision.");
+    return data;
+  }
   async patchRender(id: string, patch: Partial<Render>): Promise<void> {
     const { error } = await this.client
       .from("renders")
@@ -785,6 +812,10 @@ export class InMemoryDb implements Db {
     if (!job) return null;
     job.status = "running";
     job.worker_id = workerId;
+    if (job.stage === "video_edit") {
+      job.edit_attempt = crypto.randomUUID();
+      job.edit_save_closed = false;
+    }
     job.attempts = (job.attempts ?? 0) + 1;
     job.heartbeat_at = new Date().toISOString();
     return job;
@@ -805,6 +836,7 @@ export class InMemoryDb implements Db {
     let count = 0;
     for (const job of this.jobs)
       if (
+        job.stage !== "video_edit" &&
         job.status === "running" &&
         job.heartbeat_at &&
         Date.parse(job.heartbeat_at) < cutoff
@@ -979,6 +1011,24 @@ export class InMemoryDb implements Db {
   }
   async getRenderById(id: string) {
     return this.renders.find((item) => item.id === id) ?? null;
+  }
+  async saveVideoEdit(job: Job, id: string, patch: Partial<Render> | null) {
+    const render = await this.getRenderById(id);
+    const claim = this.jobs.find((row) => row.id === job.id);
+    if (
+      !render ||
+      render.path ||
+      claim?.status !== "running" ||
+      claim.edit_save_closed ||
+      claim.edit_attempt !== job.edit_attempt
+    )
+      return false;
+    if (!patch) {
+      claim.edit_save_closed = true;
+      return true;
+    }
+    await this.patchRender(id, patch);
+    return true;
   }
   async patchRender(id: string, patch: Partial<Render>) {
     Object.assign(this.renders.find((item) => item.id === id) ?? {}, patch);

@@ -2,6 +2,8 @@ import {
   desktopFeatureReason,
   KIE_SUBMISSION_UNKNOWN,
 } from "@mellodifai/shared";
+import { editErrorCode } from "./edit-error";
+import { st } from "./studio/i18n";
 
 // Maps raw worker errors to plain localized messages and strips any filesystem paths
 // so users never see ENOENT dumps or local directory paths on screen.
@@ -35,6 +37,8 @@ export function formatJobError(
   options?: FormatJobErrorOptions,
 ): string {
   const text = raw.trim();
+  const edit = editErrorCode(text);
+  if (edit) return st(lang, `vedit.${edit}`);
   if (!text) return "";
   const feature = /^desktop_feature:(\w+)$/u.exec(text)?.[1];
   if (feature) return desktopFeatureReason(feature, lang) ?? "";

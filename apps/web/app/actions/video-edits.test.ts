@@ -60,3 +60,16 @@ it("gives the owner the timed range error", async () => {
     reason: "invalidRange",
   });
 });
+
+it.each(["edit_no_history", "edit_no_undo", "edit_no_redo"])(
+  "passes %s through to the localized edit view",
+  async (error) => {
+    mocks.runOp.mockResolvedValue({
+      ok: true,
+      data: { job: { stage: "video_edit", status: "failed", error } },
+    });
+    expect(await readVideoEdit(crypto.randomUUID())).toMatchObject({
+      reason: error,
+    });
+  },
+);

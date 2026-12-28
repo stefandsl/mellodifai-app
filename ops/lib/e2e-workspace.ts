@@ -11,6 +11,7 @@ import {
 import { hostname } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { runtimePath } from "./envs.js";
+import { confirmedDead } from "./worker-id.js";
 
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
 const ownerSuffix = ".owner.json";
@@ -36,16 +37,6 @@ function removeStage(target: string) {
     rmSync(target + ownerSuffix, { force: true });
   } catch {
     console.warn("E2E workspace cleanup failed; leaving stage for a later run");
-  }
-}
-
-function confirmedDead(pid: number) {
-  if (!Number.isSafeInteger(pid) || pid <= 0) return false;
-  try {
-    process.kill(pid, 0);
-    return false;
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "ESRCH";
   }
 }
 

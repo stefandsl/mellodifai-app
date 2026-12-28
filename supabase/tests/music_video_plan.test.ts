@@ -376,7 +376,7 @@ it.each([31, 32])(
         ).toMatchObject({
           ok: false,
           code: "conflict",
-          message: "This edit has no history.",
+          message: "edit_no_history",
         });
       }
       expect(

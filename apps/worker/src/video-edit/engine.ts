@@ -3,6 +3,7 @@ import {
   access,
   copyFile,
   lstat,
+  mkdir,
   mkdtemp,
   readdir,
   realpath,
@@ -57,8 +58,8 @@ const publicEditorMessages = new Set([
   "The timeline has no picture track to apply a preset to.",
   "No clip under the range.",
   "Invalid source range",
-  "No edit to undo.",
-  "No edit to redo.",
+  "edit_no_undo",
+  "edit_no_redo",
 ]);
 
 export async function editVideo(
@@ -68,6 +69,7 @@ export async function editVideo(
   rawTiming: unknown,
   signal: AbortSignal,
   progress?: (percent: number) => Promise<void>,
+  attempt?: string | null,
 ) {
   const base = await realpath(root);
   const input = await realpath(source).catch(() => {
@@ -95,7 +97,15 @@ export async function editVideo(
       : null;
   if (edit.operation === "video_short" && !range)
     throw new Error("Choose a range within the song's timed lyric lines.");
-  const workspace = await mkdtemp(join(base, "video-edit-"));
+  if (
+    attempt &&
+    !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u.test(attempt)
+  )
+    throw Error("Invalid edit attempt");
+  const workspace = attempt
+    ? join(base, "video-edit-" + attempt.replaceAll("-", ""))
+    : await mkdtemp(join(base, "video-edit-"));
+  if (attempt) await mkdir(workspace);
   let validation: string | undefined;
   try {
     const editorInput = join(workspace, "source.mp4");
@@ -117,7 +127,7 @@ export async function editVideo(
       ]) {
         const file = join(dir, name);
         const entry = await lstat(file).catch((err: NodeJS.ErrnoException) => {
-          if (err.code === "ENOENT") validation = "This edit has no history.";
+          if (err.code === "ENOENT") validation = "edit_no_history";
           throw err;
         });
         if (!entry.isFile()) throw Error("Invalid edit history");
