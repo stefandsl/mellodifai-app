@@ -608,6 +608,9 @@ const it = {
   "next.visualizerStarted": "Video visualizer in coda sul PC",
   "vedit.missingSource":
     "Il video sorgente non è disponibile sul PC di render. Rigenera il video e riprova.",
+  "vedit.edit_no_history": "Questa modifica non ha una cronologia.",
+  "vedit.edit_no_undo": "Nessuna modifica da annullare.",
+  "vedit.edit_no_redo": "Nessuna modifica da ripristinare.",
   "vedit.invalidRange":
     "Scegli un intervallo tra le righe con tempi della take selezionata.",
   "vedit.tab": "Modifica",
@@ -1888,6 +1891,9 @@ const en: Record<StudioKey, string> = {
   "next.visualizerStarted": "Visualizer video queued on the PC",
   "vedit.missingSource":
     "The source video is missing on the render PC. Render the source video again.",
+  "vedit.edit_no_history": "This edit has no history.",
+  "vedit.edit_no_undo": "No edit to undo.",
+  "vedit.edit_no_redo": "No edit to redo.",
   "vedit.invalidRange":
     "Choose a range within the selected take's timed lines.",
   "vedit.tab": "Edit",

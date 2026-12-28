@@ -123,9 +123,9 @@ export async function renderEdit() {
       ],
     ]);
     if (edit.operation === "video_undo" && !(await undoLastDocOp()).undone)
-      throw Error("No edit to undo.");
+      throw Error("edit_no_undo");
     if (edit.operation === "video_redo" && !(await redoDocOp()).redone)
-      throw Error("No edit to redo.");
+      throw Error("edit_no_redo");
     const comp = await readComposition();
     if (
       edit.operation === "video_check" &&

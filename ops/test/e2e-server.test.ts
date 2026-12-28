@@ -193,6 +193,7 @@ it("propagates the next start status from the wrapper and cleans its staged buil
       "e2e-server.ts",
       "test-db-guard.ts",
       "lib/e2e-workspace.ts",
+      "lib/worker-id.ts",
       "lib/envs.ts",
       "lib/runtime.ts",
       "lib/auth-origins.ts",

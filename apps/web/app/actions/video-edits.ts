@@ -3,6 +3,7 @@
 import { EditResult, JobStatus } from "@mellodifai/shared";
 import { headers } from "next/headers";
 import { z } from "zod";
+import { editErrorCode } from "@/lib/edit-error";
 import { sessionCtx } from "@/lib/ops/context";
 import { jobCancel } from "@/lib/ops/defs/job-cancel";
 import { jobStatus } from "@/lib/ops/defs/job-status";
@@ -76,7 +77,12 @@ export async function readVideoEdit(jobId: string) {
         : error?.includes("range within")
           ? "invalidRange"
           : null;
-    return { status, progress, reason, files: null } as const;
+    return {
+      status,
+      progress,
+      reason: editErrorCode(error) ?? reason,
+      files: null,
+    } as const;
   }
   const output = await runOp(tokenOps.edit_get, ctx, input);
   if (!output.ok || "committed" in output) throw new Error("Unavailable");

@@ -1,6 +1,6 @@
 import { hostname } from "node:os";
 import { afterEach, expect, it, vi } from "vitest";
-import { resolveWorkerId } from "../lib/worker-id.js";
+import { confirmedDead, resolveWorkerId } from "../lib/worker-id.js";
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -21,4 +21,22 @@ it("trims configured IDs and computer names and skips blank values", () => {
   expect(resolveWorkerId("  ")).toBe("worker-PC1");
   vi.stubEnv("COMPUTERNAME", "   ");
   expect(resolveWorkerId("")).toBe(`worker-${hostname()}`);
+});
+
+it("requires a valid PID and ESRCH to prove the owner is gone", () => {
+  expect(confirmedDead(process.pid)).toBe(false);
+  expect(confirmedDead(0)).toBe(false);
+  const probe = vi.spyOn(process, "kill");
+  try {
+    probe.mockImplementationOnce(() => {
+      throw Object.assign(Error(), { code: "EPERM" });
+    });
+    expect(confirmedDead(42)).toBe(false);
+    probe.mockImplementationOnce(() => {
+      throw Object.assign(Error(), { code: "ESRCH" });
+    });
+    expect(confirmedDead(42)).toBe(true);
+  } finally {
+    probe.mockRestore();
+  }
 });

@@ -45,6 +45,7 @@ import { SupabaseStorage } from "./storage.js";
 import { measureMissingTakes } from "./take-durations.js";
 import {
   editWorkspaceProtection,
+  recoverEditAttempts,
   sweepEditWorkspaces,
 } from "./video-edit/sweep.js";
 import { WorkspaceFactory } from "./workspace.js";
@@ -231,10 +232,15 @@ export async function main() {
   const workerId = resolveWorkerId(secrets.values.WORKER_ID);
   const db = new SupabaseDb(url, key, secrets.values.WORKER_OWNER_ID);
   const client = createClient(url, key);
-  await sweepEditWorkspaces(
-    join(workerRuntimeRoot(), "projects"),
-    editWorkspaceProtection(client),
-  ).catch(() => report("Edit workspace cleanup could not finish."));
+  await recoverEditAttempts(client)
+    .then((recovered) =>
+      sweepEditWorkspaces(
+        join(workerRuntimeRoot(), "projects"),
+        editWorkspaceProtection(client),
+        recovered,
+      ),
+    )
+    .catch(() => report("Edit workspace cleanup could not finish."));
   const engine = new Engine({
     validateEntries: (entries, providers) =>
       validateEngineEntries(client, entries, providers),

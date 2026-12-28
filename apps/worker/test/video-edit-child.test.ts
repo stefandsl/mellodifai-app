@@ -57,6 +57,8 @@ vi.mock("@makemyclip/editor", async (importOriginal) => ({
     ref: { durationSec: 10, video: { width: 1280, height: 720, fps: 30 } },
   }),
   checkCuts: vi.fn(async () => ({ flagged: 1 })),
+  undoLastDocOp: async () => ({ undone: false }),
+  redoDocOp: async () => ({ redone: false }),
   appendOp: vi.fn(),
   writeComposition: vi.fn(),
   applyVerbs: apply,
@@ -234,5 +236,17 @@ it("checks stored cuts with the private source and reports flagged audio", async
     fixture.operation = "video_short";
     if (original) process.send = original;
     else delete process.send;
+  }
+});
+
+it.each([
+  ["video_undo", "edit_no_undo"],
+  ["video_redo", "edit_no_redo"],
+])("returns a code for empty %s", async (operation, code) => {
+  fixture.operation = operation;
+  try {
+    await expect(renderEdit()).rejects.toThrow(code);
+  } finally {
+    fixture.operation = "video_short";
   }
 });

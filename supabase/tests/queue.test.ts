@@ -120,6 +120,72 @@ describe("job queue RPCs", () => {
     );
   });
 
+  it.each(["save", "discard"])(
+    "serializes an edit %s against the other decision",
+    async (first) => {
+      const { data: render } = await service
+        .from("renders")
+        .insert({
+          owner_id: ownerId,
+          version_id: versionId,
+          kind: "edit",
+          render_attempt: first === "save" ? 1 : 2,
+        })
+        .select("id")
+        .single()
+        .throwOnError();
+      const job = await insertJob("edit-" + first);
+      await service
+        .from("jobs")
+        .update({
+          stage: "video_edit",
+          payload: { edit_render_id: render!.id },
+        })
+        .eq("id", job.id)
+        .throwOnError();
+      const { data: claims } = await service
+        .rpc("claim_worker_job", {
+          p_worker: "worker-a",
+          p_host: "host-a",
+          p_pid: 1234,
+          p_started: "process birth",
+        })
+        .throwOnError();
+      const claim = claims[0];
+      expect(claim).toMatchObject({
+        id: job.id,
+        edit_host: "host-a",
+        edit_pid: 1234,
+        edit_process_start: "process birth",
+        edit_attempt: expect.any(String),
+      });
+      const files = {
+        path: "main.mp4",
+        preview_path: "preview.mp4",
+        edit_warnings: [],
+      };
+      const decide = async (save: boolean) =>
+        (
+          await service
+            .rpc("save_video_edit", {
+              p_job: job.id,
+              p_attempt: claim.edit_attempt,
+              p_render: render!.id,
+              p_files: save ? files : null,
+            })
+            .throwOnError()
+        ).data;
+      expect(await decide(first === "save")).toBe(true);
+      expect(await decide(first !== "save")).toBe(false);
+      const { data: saved } = await service
+        .from("renders")
+        .select("path")
+        .eq("id", render!.id)
+        .single()
+        .throwOnError();
+      expect(saved!.path).toBe(first === "save" ? files.path : null);
+    },
+  );
   it("returns [job] and [] for two concurrent claims of one queued job", async () => {
     const job = await insertJob("single");
 

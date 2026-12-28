@@ -457,6 +457,7 @@ it.each([
   "large mp4",
   "large mp4 upload error",
   "lost patch response",
+  "late patch response",
   "cancel upload",
   "upload failure",
   "local cleanup failure",
@@ -497,10 +498,13 @@ it.each([
       format === "mp4" ||
       largeMp4 ||
       uploadFailure ||
-      format === "lost patch response";
+      format.endsWith("patch response");
     const ctx = {
       db,
       job: {
+        id: randomUUID(),
+        status: "running",
+        edit_attempt: randomUUID(),
         owner_id,
         payload: {
           operation: mp4 ? "video_reframe" : "video_export_interchange",
@@ -519,6 +523,7 @@ it.each([
       signal: controller.signal,
       storage: { upload, remove },
     } as unknown as StageContext;
+    db.jobs.push(ctx.job);
     await expect(
       videoEdit({ ...ctx, job: { ...ctx.job, owner_id: randomUUID() } }),
     ).rejects.toThrow("does not belong to this song");
@@ -530,7 +535,7 @@ it.each([
       await writeFile(source, Buffer.concat([fullSizeClip, padding]));
       db.renders[0]!.preview_path = "previews/master-480p.mp4";
     } else await writeFile(source, sourceClip);
-    if (uploadFailure || format === "lost patch response") {
+    if (uploadFailure || format.endsWith("patch response")) {
       vi.mocked(editVideo).mockImplementationOnce(async () => {
         const workspace = await mkdtemp(join(root, "video-edit-"));
         const path = join(workspace, "main.mp4");
@@ -538,18 +543,29 @@ it.each([
         return { workspace, path, subtitles: undefined, warnings: [] };
       });
     }
-    if (format === "lost patch response") {
+    if (format.endsWith("patch response")) {
       const getRender = db.getRenderById.bind(db);
       vi.spyOn(db, "getRenderById").mockImplementation(async (id) =>
         structuredClone(await getRender(id)),
       );
-      const patchRender = db.patchRender.bind(db);
+      const save = db.saveVideoEdit.bind(db);
       const lost = new Error("render response lost");
-      vi.spyOn(db, "patchRender").mockImplementationOnce(async (id, patch) => {
-        await patchRender(id, patch);
-        throw lost;
-      });
+      let commit = async () => false;
+      vi.spyOn(db, "saveVideoEdit").mockImplementationOnce(
+        async (job, id, patch) => {
+          commit = () => save(job, id, patch);
+          if (format === "lost patch response") await commit();
+          throw lost;
+        },
+      );
       await expect(videoEdit(ctx)).rejects.toBe(lost);
+      if (format === "late patch response") {
+        expect(await commit()).toBe(false);
+        expect((await db.getRenderById(edit_render_id))?.path).toBeUndefined();
+        expect(await readdir(root)).toEqual(["source.mp4"]);
+        expect(remove).toHaveBeenCalledWith([upload.mock.calls[0]![0]]);
+        return;
+      }
       const saved = await db.getRenderById(edit_render_id);
       expect(await readFile(saved!.path!)).toEqual(sourceClip);
       expect(upload).toHaveBeenCalledWith(
@@ -670,7 +686,10 @@ it.each([
     const result = await videoEdit(ctx);
     const edited = (await db.getRenderById(edit_render_id))!;
     expect(edited.edit_has_history).toBe(true);
-    const prefix = `previews/${owner_id}/${ctx.project.id}/en/${edit_render_id}/`;
+    expect(basename(dirname(edited.path!))).toBe(
+      "video-edit-" + ctx.job.edit_attempt!.replaceAll("-", ""),
+    );
+    const prefix = `previews/${owner_id}/${ctx.project.id}/en/${edit_render_id}/${basename(dirname(edited.path!))}/`;
     const filename =
       format === "mp4"
         ? "main.mp4"
@@ -1135,6 +1154,25 @@ it.each(["cancel", "deadline"])(
     }),
 );
 
+it.each(["edit_no_undo", "edit_no_redo"])(
+  "passes the child diagnostic %s to the job",
+  (code) =>
+    withFolder(async (root) => {
+      const source = join(root, "source.mp4");
+      await writeFile(source, sourceClip);
+      vi.mocked(spawn).mockImplementationOnce(() => {
+        const child = new EventEmitter();
+        setImmediate(() => {
+          child.emit("message", code);
+          child.emit("close", 1);
+        });
+        return child as ReturnType<typeof spawn>;
+      });
+      await expect(
+        editVideo(root, source, reframe, null, new AbortController().signal),
+      ).rejects.toThrow(code);
+    }),
+);
 it("removes only stale unreferenced edit folders at startup", () =>
   withFolder(async (root) => {
     const song = join(root, randomUUID(), "en");
@@ -1143,17 +1181,21 @@ it("removes only stale unreferenced edit folders at startup", () =>
       "video-edit-456abc",
       "video-edit-789abc",
       "render",
+      "video-edit-" + "a".repeat(32),
     ];
     const old = new Date(Date.now() - 2 * 86400000);
     for (const name of names) {
       const dir = join(song, name);
       await mkdir(dir, { recursive: true });
-      if (name !== "video-edit-789abc") await utimes(dir, old, old);
+      if (name.endsWith("abc") && name !== "video-edit-789abc")
+        await utimes(dir, old, old);
     }
-    await sweepEditWorkspaces(root, async (_project, _lang, dir) =>
-      dir.endsWith("456abc"),
+    await sweepEditWorkspaces(
+      root,
+      async (_project, _lang, dir) => dir.endsWith("456abc"),
+      new Set([names[4]!]),
     );
-    expect((await readdir(song)).sort()).toEqual(names.slice(1).sort());
+    expect((await readdir(song)).sort()).toEqual(names.slice(1, 4).sort());
   }));
 
 it("refuses a UUID hidden under a non-ID key on other stages", async () => {
@@ -1280,7 +1322,7 @@ it.each(["video_undo", "video_redo"] as const)(
           null,
           new AbortController().signal,
         ),
-      ).rejects.toThrow("This edit has no history.");
+      ).rejects.toThrow("edit_no_history");
       expect(await readdir(root)).toEqual([basename(dir)]);
     }),
 );
