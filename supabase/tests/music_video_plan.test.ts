@@ -367,6 +367,7 @@ it("refuses legacy undo and redo before allocating a render or job", async () =>
         ]),
       ).toMatchObject({
         ok: false,
+        code: "conflict",
         message: "This edit has no history.",
       });
     }

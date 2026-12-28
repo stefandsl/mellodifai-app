@@ -57,7 +57,7 @@ begin
       order by (kind='master') desc, created_at desc, id limit 1;
     if source_id is null then raise exception 'rendered video required'; end if;
     if operation in ('video_undo','video_redo') and not source_has_history then
-      raise exception 'This edit has no history.' using errcode='MDF08';
+      raise exception 'edit history required';
     end if;
     -- The version row lock serializes the allocation of edit numbers.
     if (select count(*) from public.renders r where r.version_id=p_version and r.kind='edit'
@@ -85,13 +85,13 @@ begin
       where i.actor_key=v_actor_key and i.key=p_ctx->>'idempotency_key' and i.request_hash=p_ctx->>'request_hash';
   exception when others then
     get stacked diagnostics detail = pg_exception_detail;
-    err := case when sqlstate='MDF08' then jsonb_build_object('code','conflict','reason','missing_edit_history')
-      else ops.map_error(sqlstate,sqlerrm) end;
+    err := ops.map_error(sqlstate,sqlerrm);
     delete from public.idempotency_keys i where i.actor_key=v_actor_key and i.key=p_ctx->>'idempotency_key' and i.request_hash=p_ctx->>'request_hash' and i.state='in_flight';
     insert into public.audit_log(owner_id,actor_kind,token_id,operation,args_hash,result,error_code,remote)
       values(a.user_id,coalesce(a.actor_kind,'unknown'),a.token_id,operation,coalesce(p_ctx->>'request_hash',''),'error',err->>'code',coalesce(a.remote,false));
     perform ops._enter();
-    return jsonb_build_object('ok',false,'code',err->>'code','message',case when err->>'code'='internal' then 'Internal error' else sqlerrm end,
+    return jsonb_build_object('ok',false,'code',err->>'code','message',case when err->>'code'='internal' then 'Internal error'
+        when sqlerrm='edit history required' then 'This edit has no history.' else sqlerrm end,
       'details',jsonb_build_object('reason',err->>'reason') || case when detail like '{%' then detail::jsonb else '{}'::jsonb end);
   end;
   insert into public.audit_log(owner_id,actor_kind,token_id,operation,args_hash,result,remote)
