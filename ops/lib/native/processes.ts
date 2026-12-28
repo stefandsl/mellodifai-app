@@ -2,12 +2,13 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import {
   mkdirSync,
+  readdirSync,
   readFileSync,
   renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { dirname } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { logOffset, observeService } from "./diagnostics.js";
 import {
   type ProcessIdentity,
@@ -116,6 +117,26 @@ export function orderDefinitions<T extends { id: string; dependsOn: string[] }>(
 const publishState =
   process.platform === "win32" ? windowsStatePublisher() : renameSync;
 
+const stateTemp =
+  /^state\.json\.[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}\.tmp$/;
+
+function cleanStateTemps(path: string): void {
+  const run = dirname(path);
+  if (basename(run) !== "run" || basename(path) !== "state.json") return;
+  try {
+    for (const entry of readdirSync(run, { withFileTypes: true })) {
+      if (!entry.isFile() || !stateTemp.test(entry.name)) continue;
+      try {
+        rmSync(join(run, entry.name));
+      } catch {
+        // A scanner may still hold this file. Try again after the next save.
+      }
+    }
+  } catch {
+    // Cleanup is best effort. The new state is already visible.
+  }
+}
+
 export function writeState(path: string, state: StackState): void {
   mkdirSync(dirname(path), { recursive: true });
   const temp = `${path}.${randomUUID()}.tmp`;
@@ -131,6 +152,7 @@ export function writeState(path: string, state: StackState): void {
     }
     throw error;
   }
+  cleanStateTemps(path);
 }
 
 export function readState(path: string): StackState | null {
@@ -200,6 +222,8 @@ export class Supervisor {
   private readonly running = new Map<string, RunningService>();
   private readonly restarts = new Map<string, number[]>();
   private readonly state: StackState;
+  // A pending interval is the dirty flag. All saves publish the current state.
+  private publicationRetry?: NodeJS.Timeout | undefined;
   private stopping = false;
   private readonly identify: (pid: number) => Promise<ProcessIdentity>;
   private readonly policy: RestartPolicy;
@@ -234,12 +258,20 @@ export class Supervisor {
 
   private save(): void {
     this.state.updatedAt = new Date().toISOString();
+    this.publish();
+  }
+
+  private publish(): void {
     try {
       writeState(this.options.statePath, this.state);
+      clearInterval(this.publicationRetry);
+      this.publicationRetry = undefined;
     } catch (error) {
       this.log(
         `State publication failed: ${error instanceof Error ? error.message : String(error)}`,
       );
+      if (!this.stopping && !this.publicationRetry)
+        this.publicationRetry = setInterval(() => this.publish(), 250).unref();
     }
   }
 
@@ -377,6 +409,8 @@ export class Supervisor {
     error?: string,
   ): Promise<void> {
     this.stopping = true;
+    clearInterval(this.publicationRetry);
+    this.publicationRetry = undefined;
     this.state.phase = "stopping";
     const failures: string[] = [];
     for (const definition of [...this.ordered].reverse()) {

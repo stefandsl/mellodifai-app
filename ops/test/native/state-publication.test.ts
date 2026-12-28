@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { EventEmitter, once } from "node:events";
 import {
   closeSync,
+  mkdirSync,
   openSync,
   readdirSync,
   readFileSync,
@@ -182,7 +183,11 @@ it
       expect(Number(h)).not.toBe(-1);
       handles.push(h);
     }
-    const file = join(fixture(), "state.json");
+    const run = join(fixture(), "run");
+    mkdirSync(run);
+    const file = join(run, "state.json");
+    const unrelated = "state.json.backup.tmp";
+    writeFileSync(join(run, unrelated), "keep");
     const original = publish.getMockImplementation()!;
     const children: ReturnType<typeof spawn>[] = [];
     const exits: Promise<unknown>[] = [];
@@ -234,6 +239,7 @@ it
       publish.mockImplementation(original);
       for (const handle of handles.splice(0)) close(handle);
     };
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     try {
       if (stage !== "start") await supervisor.start();
       const previous = readFileSync(file, "utf8");
@@ -266,6 +272,32 @@ it
         ),
       ).toBe(true);
       expect(readFileSync(file, "utf8")).toBe(previous);
+      if (stage !== "stop") {
+        const snapshot = supervisor.snapshot();
+        const failures = messages.length;
+        vi.advanceTimersByTime(750);
+        expect(messages.slice(failures)).toHaveLength(3);
+        expect(
+          messages
+            .slice(failures)
+            .every((m) => /State publication failed: .*Win32 (5|32)/.test(m)),
+        ).toBe(true);
+        expect(readFileSync(file, "utf8")).toBe(previous);
+        if (target === "temp")
+          expect(readdirSync(run).length).toBeGreaterThan(2);
+        unlock();
+        vi.advanceTimersByTime(250);
+        const published = JSON.parse(readFileSync(file, "utf8"));
+        expect(published).toEqual(snapshot);
+        expect(published.phase).toBe("ready");
+        expect(published.services.fixture.pid).toBe(children.at(-1)!.pid);
+        if (stage === "recover")
+          expect(published.services.fixture.pid).not.toBe(
+            JSON.parse(previous).services.fixture.pid,
+          );
+        expect(readdirSync(run).sort()).toEqual(["state.json", unrelated]);
+      }
+      expect(vi.getTimerCount()).toBe(0);
       unlock();
       await supervisor.stop();
       expect(JSON.parse(readFileSync(file, "utf8")).phase).toBe("stopped");
@@ -276,6 +308,7 @@ it
       unlock();
       await supervisor.stop();
       for (const child of children) child.kill();
+      vi.useRealTimers();
       await Promise.all(exits);
     }
   },

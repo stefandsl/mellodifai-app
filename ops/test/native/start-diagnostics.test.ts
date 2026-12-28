@@ -1,5 +1,5 @@
 import { ChildProcess } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { DllInitializationError } from "../../lib/native/diagnostics.js";
@@ -9,11 +9,24 @@ import {
   Supervisor,
   waitFor,
 } from "../../lib/native/processes.js";
+import { startTimeoutReason } from "../../lib/native/stack.js";
 import { fixture } from "./fixtures.js";
 
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+
+it("explains a timeout using only publication failures from this start", () => {
+  const log = join(fixture(), "supervisor.log");
+  const started = "2026-01-01T10:00:00.000Z";
+  const failure = "State publication failed: Replace state publication failed";
+  writeFileSync(log, `2025-12-31T23:59:59.999Z ${failure} (Win32 5)\n`);
+  expect(startTimeoutReason(log, started)).toBe("timed out");
+  writeFileSync(`${log}.1`, `${started} ${failure} (Win32 32)\n`);
+  expect(startTimeoutReason(log, started)).toMatch(
+    /status file could not be written \(Win32 32\).*another program may be locking it/i,
+  );
 });
 
 it("uses the service credential for readiness and refuses an unavailable database", async () => {
