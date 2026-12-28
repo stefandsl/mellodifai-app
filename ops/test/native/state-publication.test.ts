@@ -6,6 +6,7 @@ import {
   openSync,
   readdirSync,
   readFileSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { createRequire } from "node:module";
@@ -151,7 +152,7 @@ it.each([50, 87, 5, 32])(
   },
 );
 
-const stages = ["start", "recover", "stop"] as const;
+const stages = ["start", "recover", "stop", "final", "pending"] as const;
 it
   .runIf(process.platform === "win32")
   .each(
@@ -241,26 +242,37 @@ it
     };
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     try {
-      if (stage !== "start") await supervisor.start();
+      if (stage !== "start" && stage !== "pending") await supervisor.start();
       const previous = readFileSync(file, "utf8");
-      if (target === "destination") hold(file);
+      if (target === "destination" && stage !== "final") hold(file);
       const liveAtPublication: boolean[] = [];
       publish.mockImplementation((temp: string, destination: string) => {
         liveAtPublication.push(
           children.some((c) => c.exitCode === null && c.signalCode === null),
         );
-        if (target === "temp") hold(temp);
+        if (stage !== "final" || !liveAtPublication.at(-1)) {
+          if (target === "temp") hold(temp);
+          else if (stage === "final") hold(file);
+        }
         return original(temp, destination);
       });
-      if (stage === "start") await supervisor.start();
+      if (stage === "start" || stage === "pending") await supervisor.start();
       if (stage === "recover") {
         const recovered = once(events, "recovered");
         children[0]!.kill();
         await recovered;
       }
-      if (stage === "stop") {
+      if (stage === "final") {
         await supervisor.stop();
-        expect(liveAtPublication).toEqual([false]);
+        expect(JSON.parse(readFileSync(file, "utf8")).phase).toBe("stopping");
+        expect(liveAtPublication).toEqual([true, false]);
+      } else if (stage === "pending") {
+        expect(vi.getTimerCount()).toBe(1);
+        await supervisor.stop();
+        expect(vi.getTimerCount()).toBe(0);
+      } else if (stage === "stop") {
+        await supervisor.stop();
+        expect(liveAtPublication).toEqual([true, false]);
       } else {
         expect(supervisor.snapshot().services.fixture?.status).toBe("ready");
         const child = children.at(-1)!;
@@ -271,22 +283,27 @@ it
           /State publication failed: .*Win32 (5|32)/.test(m),
         ),
       ).toBe(true);
-      expect(readFileSync(file, "utf8")).toBe(previous);
-      if (stage !== "stop") {
+      if (stage !== "final") expect(readFileSync(file, "utf8")).toBe(previous);
+      if (stage === "start" || stage === "recover") {
         const snapshot = supervisor.snapshot();
-        const failures = messages.length;
+        const attempts = liveAtPublication.length;
         vi.advanceTimersByTime(750);
-        expect(messages.slice(failures)).toHaveLength(3);
+        expect(liveAtPublication.length - attempts).toBe(3);
         expect(
-          messages
-            .slice(failures)
-            .every((m) => /State publication failed: .*Win32 (5|32)/.test(m)),
-        ).toBe(true);
+          messages.filter((m) => m.startsWith("State publication failed:")),
+        ).toHaveLength(1);
         expect(readFileSync(file, "utf8")).toBe(previous);
         if (target === "temp")
           expect(readdirSync(run).length).toBeGreaterThan(2);
         unlock();
+        for (const entry of readdirSync(run)) {
+          if (entry !== unrelated && entry.endsWith(".tmp"))
+            utimesSync(join(run, entry), 1, 1);
+        }
         vi.advanceTimersByTime(250);
+        expect(messages.filter((m) => m === "State published")).toEqual([
+          "State published",
+        ]);
         const published = JSON.parse(readFileSync(file, "utf8"));
         expect(published).toEqual(snapshot);
         expect(published.phase).toBe("ready");
@@ -313,3 +330,21 @@ it
     }
   },
 );
+
+it("sweeps only old state staging files", () => {
+  const run = join(fixture(), "run");
+  mkdirSync(run);
+  const old = "state.json.00000000-0000-4000-8000-000000000001.tmp";
+  const fresh = "state.json.00000000-0000-4000-8000-000000000002.tmp";
+  writeFileSync(join(run, old), "orphan");
+  utimesSync(join(run, old), 1, 1);
+  writeFileSync(join(run, fresh), "in progress");
+  writeState(join(run, "state.json"), {
+    supervisor: { pid: 1, startedAt: "test" },
+    phase: "starting",
+    updatedAt: "test",
+    services: {},
+  });
+  expect(readdirSync(run).sort()).toEqual(["state.json", fresh]);
+  expect(readFileSync(join(run, fresh), "utf8")).toBe("in progress");
+});

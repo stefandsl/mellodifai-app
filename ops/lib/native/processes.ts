@@ -6,6 +6,7 @@ import {
   readFileSync,
   renameSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -123,11 +124,13 @@ const stateTemp =
 function cleanStateTemps(path: string): void {
   const run = dirname(path);
   if (basename(run) !== "run" || basename(path) !== "state.json") return;
+  const cutoff = Date.now() - 5_000;
   try {
     for (const entry of readdirSync(run, { withFileTypes: true })) {
       if (!entry.isFile() || !stateTemp.test(entry.name)) continue;
       try {
-        rmSync(join(run, entry.name));
+        const temp = join(run, entry.name);
+        if (statSync(temp).mtimeMs <= cutoff) rmSync(temp);
       } catch {
         // A scanner may still hold this file. Try again after the next save.
       }
@@ -222,7 +225,7 @@ export class Supervisor {
   private readonly running = new Map<string, RunningService>();
   private readonly restarts = new Map<string, number[]>();
   private readonly state: StackState;
-  // A pending interval is the dirty flag. All saves publish the current state.
+  private publicationFailed = false;
   private publicationRetry?: NodeJS.Timeout | undefined;
   private stopping = false;
   private readonly identify: (pid: number) => Promise<ProcessIdentity>;
@@ -264,12 +267,16 @@ export class Supervisor {
   private publish(): void {
     try {
       writeState(this.options.statePath, this.state);
+      if (this.publicationFailed) this.log("State published");
+      this.publicationFailed = false;
       clearInterval(this.publicationRetry);
       this.publicationRetry = undefined;
     } catch (error) {
-      this.log(
-        `State publication failed: ${error instanceof Error ? error.message : String(error)}`,
-      );
+      if (!this.publicationFailed)
+        this.log(
+          `State publication failed: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      this.publicationFailed = true;
       if (!this.stopping && !this.publicationRetry)
         this.publicationRetry = setInterval(() => this.publish(), 250).unref();
     }
@@ -412,6 +419,7 @@ export class Supervisor {
     clearInterval(this.publicationRetry);
     this.publicationRetry = undefined;
     this.state.phase = "stopping";
+    this.save();
     const failures: string[] = [];
     for (const definition of [...this.ordered].reverse()) {
       const service = this.running.get(definition.id);
