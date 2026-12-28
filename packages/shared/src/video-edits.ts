@@ -6,7 +6,25 @@ import { captionStyle, timelineHistory } from "./timeline.js";
 export { captionStyle } from "./timeline.js";
 
 import { source, validPresetRange, videoEffects } from "./video-effects.js";
+
+const historyInput = z.strictObject({
+  version_id: z.uuid(),
+  source_render_id: z.uuid(),
+});
+export const historyOperations = [
+  "video_render",
+  "video_check",
+  "video_undo",
+  "video_redo",
+] as const;
+export function isHistoryOperation(operation: string) {
+  return historyOperations.some((name) => name === operation);
+}
 export const videoEditInputs = {
+  video_render: historyInput,
+  video_check: historyInput,
+  video_undo: historyInput,
+  video_redo: historyInput,
   video_timeline: z.strictObject({
     ...source,
     history: timelineHistory.safeExtend({ fingerprint: z.string().min(1) }),

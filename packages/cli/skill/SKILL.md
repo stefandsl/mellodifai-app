@@ -164,3 +164,16 @@ credentials, change caps or spend more.
 
 Italian output glosses: "Credenziali" = credentials; "chiave di idempotenza" =
 idempotency key; "Verifica lo stato prima di riprovare" = check status before retrying.
+
+## Saved video edits
+
+Use `edit_get` on a completed edit job to obtain its `render_id`. Each command below takes the song version and an input file containing `{"source_render_id":"<render_id>"}`. The MCP tools take the same field and `version_id`. They require create scope and an idempotency key.
+
+| CLI | MCP | Result |
+| --- | --- | --- |
+| `video-render` | `video_render` | Render the stored composition again. |
+| `video-check` | `video_check` | Check hard cuts for clipped audio. The result includes the warning `cutAudio` when a cut is flagged. |
+| `video-undo` | `video_undo` | Step back once in the saved edit history and render that revision. |
+| `video-redo` | `video_redo` | Reapply one undone step and render that revision. |
+
+Poll `job_status`, then read the new version with `edit_get`. To redo an undo, pass the undo result’s render ID. Each command creates a separate edit and counts toward the limit of 32 per song version. Edits made before history was saved must be recreated to use these commands.

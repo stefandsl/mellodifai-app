@@ -63,6 +63,10 @@ const expectedArgs: Record<string, unknown[]> = {
   song_generate_again: [versionId, 1],
   take_pick: [versionId, takeId],
   video_make: [versionId],
+  video_render: [versionId, { source_render_id: takeId }],
+  video_check: [versionId, { source_render_id: takeId }],
+  video_undo: [versionId, { source_render_id: takeId }],
+  video_redo: [versionId, { source_render_id: takeId }],
   video_captions: [versionId, { style: "clean-box" }],
   video_reframe: [versionId, { aspect: "9:16", fit: "blur" }],
   video_loudness: [versionId, { lufs: -14 }],
@@ -126,7 +130,7 @@ beforeEach(() => {
 });
 
 it("registers all agent operations with their HTTP metadata", () => {
-  expect(TOKEN_OPS).toHaveLength(49);
+  expect(TOKEN_OPS).toHaveLength(53);
   expect(TOKEN_OPS.map((def) => ({ name: def.name, ...def.http }))).toEqual(
     apiCases.map(({ name, method, path }) => ({
       name,

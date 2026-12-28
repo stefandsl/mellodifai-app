@@ -172,6 +172,7 @@ export type Render = {
   version_id: string;
   // "visualizer": a Video Studio render, one per aspect (migration 20261101000022).
   kind: "master" | "hook" | "visualizer" | "edit";
+  edit_has_history?: boolean;
   edit_warnings?: EditWarning[];
   interchange_path?: string | null;
   subtitle_path?: string | null;
