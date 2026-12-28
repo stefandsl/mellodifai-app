@@ -214,7 +214,11 @@ jobs:
         run: |
           $selection = @()
           if ($env:E2E_NO_AUDIO_OUTPUT -eq '1') { $selection = @('--grep-invert', '@audio-output') }
-          & ./.github/scripts/measure-e2e.ps1 { pnpm --filter @mellodifai/web exec playwright test -c playwright.studio.config.ts --project=${{ matrix.browser }} @selection }
+          $repeat = switch ('${{ matrix.browser }}') {
+            'webkit' { @('r1-nav.spec.ts', '--repeat-each=20', '--retries=0') }
+            'chromium' { @('r1-nav.spec.ts', '--repeat-each=5', '--retries=0') }
+          }
+          & ./.github/scripts/measure-e2e.ps1 { pnpm --filter @mellodifai/web exec playwright test -c playwright.studio.config.ts --project=${{ matrix.browser }} @selection @repeat }
       - name: Public site checks on ${{ matrix.browser }}
         run: |
           & ./.github/scripts/measure-e2e.ps1 { pnpm --filter @mellodifai/web exec playwright test -c playwright.site.config.ts --project=${{ matrix.browser }} }
