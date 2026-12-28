@@ -38,13 +38,14 @@ export async function signIn(
   page: Page,
   email = E2E_ADMIN_EMAIL,
   next = "/create",
+  baseURL?: string,
 ) {
   localSupabaseUrl();
-  await page.goto("/login");
+  if (!baseURL) await page.goto("/login");
   const link = await signInLink(
     serviceClient().auth.admin,
     email,
-    new URL(page.url()).origin,
+    new URL(baseURL ?? page.url()).origin,
   );
   const confirm = new URL(link);
   confirm.searchParams.set("next", next);

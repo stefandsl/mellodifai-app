@@ -428,12 +428,18 @@ test("a standing rule from the settings approves an agent's request with a long 
 
 test("owner connects Postiz, publishes to three accounts and retries only the refused account", {
   tag: "@desktop",
-}, async ({ page }) => {
+}, async ({ page, baseURL }) => {
   const fake = await fakePostiz();
   const previous = process.env.PUBLISH_DISPATCH_INTERVAL_MS;
-  let worker: ChildProcess | undefined;
+  let worker: Promise<ChildProcess> | undefined;
   try {
-    const { project } = await approvedVideo("Postiz social video");
+    process.env.PUBLISH_DISPATCH_INTERVAL_MS = "500";
+    worker = startFakeWorker(undefined, "postiz-e2e");
+    const [{ project }] = await Promise.all([
+      approvedVideo("Postiz social video"),
+      signIn(page, E2E_ADMIN_EMAIL, "/settings/publishing", baseURL),
+      worker,
+    ]);
     await copyFile(
       fileURLToPath(
         new URL(
@@ -443,7 +449,6 @@ test("owner connects Postiz, publishes to three accounts and retries only the re
       ),
       MASTER,
     );
-    await signIn(page, E2E_ADMIN_EMAIL, "/settings/publishing");
     await page.getByLabel("URL dell’API pubblica di Postiz").fill(fake.url);
     await page.getByLabel("Chiave API di Postiz").fill(fake.key);
     await page
@@ -460,8 +465,6 @@ test("owner connects Postiz, publishes to three accounts and retries only the re
       await page.getByRole("checkbox", { name: new RegExp(a.name) }).check();
     await page.getByLabel("Didascalia", { exact: true }).fill("One video");
     fake.control.reject = "threads-fixture";
-    process.env.PUBLISH_DISPATCH_INTERVAL_MS = "500";
-    worker = await startFakeWorker(await getAdminId(), "postiz-e2e");
     await page
       .getByRole("button", { name: "Pubblica sugli account selezionati" })
       .click();
@@ -487,7 +490,7 @@ test("owner connects Postiz, publishes to three accounts and retries only the re
     expect(fake.calls.filter((id) => id === "threads-fixture")).toHaveLength(2);
     expect(fake.posts).toHaveLength(3);
   } finally {
-    if (worker) await stopWorker(worker);
+    if (worker) await worker.then(stopWorker, () => {});
     await fake.close();
     if (previous === undefined) delete process.env.PUBLISH_DISPATCH_INTERVAL_MS;
     else process.env.PUBLISH_DISPATCH_INTERVAL_MS = previous;
