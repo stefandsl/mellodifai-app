@@ -1,7 +1,10 @@
 import { spawn, spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { cpSync, existsSync, mkdirSync } from "node:fs";
+import { constants } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { createWorkspace } from "./lib/e2e-workspace.js";
 import { runtimePath } from "./lib/envs.js";
 import { runtimeRoot } from "./lib/runtime.js";
 import { assertTestStack } from "./test-db-guard.js";
@@ -21,10 +24,10 @@ const omitted = new Set([
 export async function prepareE2EServer(
   source: string,
   runtime: string,
+  id: string = randomUUID(),
+  runner = process.pid,
 ): Promise<string> {
-  const parent = runtimePath(join(runtime, "e2e-servers"));
-  mkdirSync(parent, { recursive: true });
-  const target = mkdtempSync(join(parent, "web-"));
+  const target = createWorkspace(runtime, id, runner);
   cpSync(source, target, {
     recursive: true,
     filter(path) {
@@ -90,6 +93,19 @@ export function installE2EDependencies(
     throw new Error("E2E runtime dependency installation failed");
 }
 
+class NextExitError extends Error {
+  readonly exitCode: number;
+
+  constructor(
+    command: string,
+    code: number | null,
+    signal: NodeJS.Signals | null,
+  ) {
+    super(`E2E Next ${command} failed (${signal ?? `exit ${code}`})`);
+    this.exitCode = signal ? 128 + constants.signals[signal] : code || 1;
+  }
+}
+
 export async function serveBuiltE2EWorkspace(
   target: string,
   pnpm: string,
@@ -99,22 +115,27 @@ export async function serveBuiltE2EWorkspace(
   // Build with this isolated stack's public Supabase configuration. Starting
   // only the compiled app keeps the dev watcher and lazy compilation out of
   // browser navigation (including Server Actions and client-side requests).
-  const runNext = (args: string[]) =>
+  const runNext = (args: [string, ...string[]]) =>
     new Promise<void>((done, reject) => {
       const child = spawn(
         process.execPath,
         [pnpm, "--filter", "@mellodifai/web", "exec", "next", ...args],
         { cwd: target, env, windowsHide: true, stdio: "inherit" },
       );
-      const terminate = () => child.kill("SIGTERM");
+      let stopping = false;
+      const terminate = () => {
+        stopping = true;
+        child.kill("SIGTERM");
+      };
       process.once("SIGINT", terminate);
       process.once("SIGTERM", terminate);
       child.on("error", reject);
-      child.once("close", (code) => {
+      child.once("close", (code, signal) => {
         process.off("SIGINT", terminate);
         process.off("SIGTERM", terminate);
-        if (code === 0) done();
-        else reject(new Error(`E2E Next ${args[0]} failed (exit ${code})`));
+        const [command] = args;
+        if (command === "start" ? stopping : code === 0 && !stopping) done();
+        else reject(new NextExitError(command, code, signal));
       });
     });
   await runNext(["build"]);
@@ -133,6 +154,8 @@ async function main() {
   const target = await prepareE2EServer(
     fileURLToPath(new URL("../", import.meta.url)),
     runtime,
+    process.argv[3],
+    process.argv[4] ? Number(process.argv[4]) : process.pid,
   );
   const temp = join(runtime, "tmp");
   mkdirSync(temp, { recursive: true });
@@ -156,6 +179,6 @@ if (
 ) {
   main().catch((error: unknown) => {
     console.error(error instanceof Error ? error.message : "E2E server failed");
-    process.exitCode = 1;
+    process.exitCode = error instanceof NextExitError ? error.exitCode : 1;
   });
 }
