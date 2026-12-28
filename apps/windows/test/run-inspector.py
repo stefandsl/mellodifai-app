@@ -85,7 +85,7 @@ def wait_for_empty(job, deadline):
             raise ctypes.WinError(ctypes.get_last_error())
 
 
-def run(script, args, timeout_ms):
+def run(script, args, timeout_ms, cleanup_ms=1000):
     deadline = time.monotonic() + timeout_ms / 1000
     with ExitStack() as handles:
         job = create_job(None, None)
@@ -105,9 +105,9 @@ def run(script, args, timeout_ms):
                 inspector.communicate(script, timeout=max(0, deadline - time.monotonic()))
             finally:
                 terminate(job, 1)
-                wait_for_empty(job, deadline)
+                wait_for_empty(job, time.monotonic() + cleanup_ms / 1000)
             return inspector.returncode
 
 
 if __name__ == "__main__":
-    sys.exit(run(sys.stdin.buffer.read(), sys.argv[2:], int(sys.argv[1])))
+    sys.exit(run(sys.stdin.buffer.read(), sys.argv[3:], int(sys.argv[1]), int(sys.argv[2])))

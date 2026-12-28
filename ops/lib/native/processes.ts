@@ -122,8 +122,14 @@ export function writeState(path: string, state: StackState): void {
   try {
     writeFileSync(temp, JSON.stringify(state, null, 2));
     publishState(temp, path);
-  } finally {
-    rmSync(temp, { force: true });
+  } catch (error) {
+    // A holder of the staging file can also deny cleanup. Keep the publication error.
+    try {
+      rmSync(temp, { force: true });
+    } catch {
+      // Its unique name leaves subsequent publications independent.
+    }
+    throw error;
   }
 }
 
@@ -228,7 +234,13 @@ export class Supervisor {
 
   private save(): void {
     this.state.updatedAt = new Date().toISOString();
-    writeState(this.options.statePath, this.state);
+    try {
+      writeState(this.options.statePath, this.state);
+    } catch (error) {
+      this.log(
+        `State publication failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
   }
 
   private set(id: string, patch: Partial<ServiceState>): void {
@@ -366,7 +378,6 @@ export class Supervisor {
   ): Promise<void> {
     this.stopping = true;
     this.state.phase = "stopping";
-    this.save();
     const failures: string[] = [];
     for (const definition of [...this.ordered].reverse()) {
       const service = this.running.get(definition.id);
@@ -375,7 +386,10 @@ export class Supervisor {
       try {
         await service.stop();
         this.running.delete(definition.id);
-        this.set(definition.id, { status: "stopped", pid: undefined });
+        Object.assign(this.state.services[definition.id]!, {
+          status: "stopped",
+          pid: undefined,
+        });
       } catch {
         failures.push(definition.id);
       }

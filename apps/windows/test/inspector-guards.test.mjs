@@ -8,9 +8,13 @@ vi.mock("node:child_process", async (original) => {
   return { ...actual, execFileSync: vi.fn(actual.execFileSync) };
 });
 
-it("passes the same positive deadline to Python and the blocking caller", () => {
+it("leaves time for Python to drain the job and report its deadline", () => {
   execFileSync.mockImplementationOnce((_command, args, options) => {
-    expect(Number(args[2])).toBe(INSPECTOR_TIMEOUT_MS);
+    const run = Number(args[2]);
+    const cleanup = Number(args[3]);
+    expect(run).toBeGreaterThan(0);
+    expect(cleanup).toBeGreaterThan(0);
+    expect(run + cleanup).toBeLessThan(options.timeout);
     expect(options.timeout).toBe(INSPECTOR_TIMEOUT_MS);
     expect(options.timeout).toBeGreaterThan(0);
     throw Object.assign(new Error(), { code: "ETIMEDOUT" });

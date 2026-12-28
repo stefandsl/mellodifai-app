@@ -56,6 +56,16 @@ class InspectorTests(unittest.TestCase):
             self.assertEqual(count.call_count, 3)
             self.assertTrue(all(0 < call.args[1] <= 5000 for call in wait.call_args_list))
 
+    def test_expired_inspector_gets_a_fresh_cleanup_budget(self):
+        with (
+            patch.object(runner.time, "monotonic", side_effect=[100, 101, 102, 102]),
+            patch.object(runner, "active_processes", side_effect=[1, 0]),
+            patch.object(runner, "wait", return_value=258) as wait,
+            self.assertRaises(runner.subprocess.TimeoutExpired),
+        ):
+            runner.run(b"import threading; threading.Event().wait()", [], 1, 1000)
+        wait.assert_called_once()
+
     def test_still_active_at_deadline_raises(self):
         with patch.object(runner, "active_processes", side_effect=[2, 0]), patch.object(runner, "wait", return_value=258):
             with self.assertRaisesRegex(TimeoutError, "2 active"):

@@ -3,12 +3,15 @@ import { fileURLToPath } from "node:url";
 
 export const INSPECTOR_TIMEOUT_MS = 30_000;
 
+const CLEANUP_MS = 1_000;
+const RUN_MS = INSPECTOR_TIMEOUT_MS - CLEANUP_MS - 2_000;
+
 export function runInspector(script, ...args) {
   const runner = fileURLToPath(new URL("./run-inspector.py", import.meta.url));
   try {
     return execFileSync(
       "python",
-      ["-B", runner, String(INSPECTOR_TIMEOUT_MS), ...args],
+      ["-B", runner, String(RUN_MS), String(CLEANUP_MS), ...args],
       {
         input: script,
         encoding: "utf8",
