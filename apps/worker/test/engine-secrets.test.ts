@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { expect, it, vi } from "vitest";
+import { engineSettings, workerSettings } from "../../../ops/lib/desktop.js";
 import { Engine, type Spawn } from "../src/engine.js";
 import { workerTempDir } from "../src/runtime.js";
 import { loadSecrets } from "../src/secrets.js";
@@ -29,6 +30,36 @@ it("parses exported quoted CRLF values and redacts only file values and the serv
     ).toBe("*** *** ordinary-path-value *** abc");
   } finally {
     await rm(dir, { recursive: true, force: true });
+  }
+});
+
+it("loads desktop WORKER_ID from the stack, then owner keys, then launcher", async () => {
+  const root = await mkdtemp(join(tmpdir(), "worker-id-"));
+  const app = join(root, "app");
+  const paths = {
+    root,
+    workerKeys: join(root, "owner.env"),
+    workerEnv: join(root, "stack.env"),
+  };
+  vi.stubEnv("WORKER_ID", "launcher");
+  try {
+    const settings = workerSettings(
+      app,
+      paths,
+      undefined,
+      engineSettings({}, app),
+    );
+    const id = async () => (await loadSecrets(settings)).values.WORKER_ID;
+    await writeFile(paths.workerKeys, "WORKER_ID=owner");
+    await writeFile(paths.workerEnv, "WORKER_ID=stack");
+    expect(await id()).toBe("stack");
+    await writeFile(paths.workerEnv, "");
+    expect(await id()).toBe("owner");
+    await writeFile(paths.workerKeys, "");
+    expect(await id()).toBe("launcher");
+  } finally {
+    vi.unstubAllEnvs();
+    await rm(root, { recursive: true, force: true });
   }
 });
 

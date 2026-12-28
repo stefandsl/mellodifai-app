@@ -208,6 +208,7 @@ export function workerSettings(
 ): Record<string, string> {
   return {
     MDF_DESKTOP: "1",
+    // This is the launcher fallback. loadSecrets prefers the stack file, then the owner keys file.
     WORKER_ID: resolveWorkerId(process.env.WORKER_ID, "desktop"),
     // The worker creates its own row, owned by the owner's account.
     ...(ownerId ? { WORKER_OWNER_ID: ownerId } : {}),

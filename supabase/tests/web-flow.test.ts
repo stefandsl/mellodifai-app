@@ -304,6 +304,16 @@ it("generate_again from failed advances once and queues one explicit generation"
   expect(jobs.data).toHaveLength(1);
 });
 
+async function ownerUploadsToday() {
+  const { data, error } = await service
+    .from("profiles")
+    .select("youtube_uploads_today")
+    .eq("id", owner)
+    .single();
+  expect(error).toBeNull();
+  return Number(data?.youtube_uploads_today);
+}
+
 async function uploadFixture() {
   const version = await fixture("approved");
   await service
@@ -345,6 +355,7 @@ it("release_youtube_upload is service-only and releases exactly its reservation"
     p_worker: worker,
     p_error: "redacted upload error",
   };
+  const reserved = await ownerUploadsToday();
   expect(
     (await client.rpc("release_youtube_upload", params)).error,
   ).toMatchObject({ code: "42501" });
@@ -383,6 +394,7 @@ it("release_youtube_upload is service-only and releases exactly its reservation"
         .single()
     ).data?.youtube_uploads_today,
   ).toBe(0);
+  expect(await ownerUploadsToday()).toBe(reserved - 1);
   expect(
     (await service.rpc("release_youtube_upload", params)).error,
   ).not.toBeNull();
@@ -436,6 +448,7 @@ it.each([false, true])(
   "resolve_upload owned admin outcome uploaded=%s",
   async (uploaded) => {
     const { worker, publication, version } = await uploadFixture();
+    const reserved = await ownerUploadsToday();
     const params = {
       p_publication: publication,
       p_uploaded: uploaded,
@@ -496,6 +509,7 @@ it.each([false, true])(
           .single()
       ).data?.youtube_uploads_today,
     ).toBe(uploaded ? 1 : 0);
+    expect(await ownerUploadsToday()).toBe(uploaded ? reserved : reserved - 1);
   },
 );
 it("approves lyrics atomically, denies direct edits, bad shapes, other owners and double approval", async () => {

@@ -10,6 +10,7 @@ import {
   symlink,
   writeFile,
 } from "node:fs/promises";
+import { hostname } from "node:os";
 import { delimiter, dirname, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runtimeRoot } from "@mellodifai/remake";
@@ -793,6 +794,43 @@ describe("round 2 hardening", () => {
       expect(calls.some((c) => c.args.includes("wait"))).toBe(true);
     },
   );
+  it("publishes with the hostname worker ID when COMPUTERNAME is absent", async () => {
+    const { ctx, db } = await setup();
+    approvePublish(ctx, db);
+    vi.stubEnv("COMPUTERNAME", undefined);
+    const { WORKER_ID: _configured, ...values } = ctx.secrets.values;
+    ctx.secrets = { ...ctx.secrets, values };
+    const reserve = vi.spyOn(db, "reserveUpload");
+    await stages.publish?.(ctx);
+    expect(reserve).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "master" }),
+      `worker-${hostname()}`,
+    );
+  });
+  it("charges a replacement worker to the same owner's upload budget", async () => {
+    const { db } = await setup();
+    const render = {
+      version_id: "version",
+      owner_id: "owner",
+      kind: "master",
+    } as const;
+    for (let i = 0; i < 4; i++) {
+      expect(
+        (await db.reserveUpload({ ...render, id: String(i) }, "old")).kind,
+      ).toBe("reserved");
+    }
+    expect(
+      (await db.reserveUpload({ ...render, id: "fifth" }, "replacement")).kind,
+    ).toBe("quota");
+    expect(
+      (
+        await db.reserveUpload(
+          { ...render, id: "other", owner_id: "other" },
+          "other",
+        )
+      ).kind,
+    ).toBe("reserved");
+  });
   it("limits concurrent quota reservations and deduplicates the same render", async () => {
     const { db } = await setup();
     const renders = await Promise.all(
@@ -2357,6 +2395,7 @@ describe("stage safety and behavior", () => {
     approvePublish(ctx, db);
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-10-31T06:30:00Z"));
+    db.uploadQuotas.set("owner", { day: "2026-10-30", count: 4 });
     await db.upsertWorker({
       id: "worker",
       youtube_quota_day: "2026-10-30",
@@ -2406,6 +2445,7 @@ describe("stage safety and behavior", () => {
     approvePublish(ctx, db);
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-10-31T18:00:00Z"));
+    db.uploadQuotas.set("owner", { day: "2026-10-31", count: 3 });
     await db.upsertWorker({
       id: "worker",
       youtube_quota_day: "2026-10-31",

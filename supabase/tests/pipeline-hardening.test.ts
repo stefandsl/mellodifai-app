@@ -259,21 +259,47 @@ it("quota reservation is atomic and service-only", async () => {
   expect(
     (await client.rpc("reserve_youtube_upload", { p_worker: prefix })).error,
   ).not.toBeNull();
+  const replacement = `${prefix}-replacement`;
+  const original = `${prefix}-original`;
+  expect(
+    (
+      await service.from("workers").insert([
+        { id: replacement, owner_id: otherOwner },
+        { id: original, owner_id: otherOwner },
+      ])
+    ).error,
+  ).toBeNull();
   const results = await Promise.all(
-    Array.from({ length: 10 }, () =>
-      service.rpc("reserve_youtube_upload", { p_worker: prefix }),
+    Array.from({ length: 10 }, (_, i) =>
+      service.rpc("reserve_youtube_upload", {
+        p_worker: i % 2 === 0 ? original : replacement,
+      }),
     ),
   );
   expect(results.every((r) => r.error === null)).toBe(true);
   expect(results.filter((r) => r.data === true)).toHaveLength(4);
-  const row = await service.from("workers").select().eq("id", prefix).single();
-  expect(row.data.youtube_uploads_today).toBe(4);
-  await service
+  const rows = await service
     .from("workers")
-    .update({ youtube_quota_day: "2000-01-01" })
-    .eq("id", prefix);
+    .select("youtube_uploads_today")
+    .eq("owner_id", otherOwner);
+  expect(rows.error).toBeNull();
+  expect(
+    rows.data?.reduce((total, w) => total + w.youtube_uploads_today, 0),
+  ).toBe(4);
   expect(
     (await service.rpc("reserve_youtube_upload", { p_worker: prefix })).data,
+  ).toBe(true);
+  expect(
+    (
+      await service
+        .from("profiles")
+        .update({ youtube_quota_day: "2000-01-01" })
+        .eq("id", otherOwner)
+    ).error,
+  ).toBeNull();
+  expect(
+    (await service.rpc("reserve_youtube_upload", { p_worker: replacement }))
+      .data,
   ).toBe(true);
 });
 it("publication and quota reservations are serialized for the same render", async () => {
