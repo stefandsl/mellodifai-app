@@ -214,10 +214,6 @@ jobs:
         run: |
           $selection = @()
           if ($env:E2E_NO_AUDIO_OUTPUT -eq '1') { $selection = @('--grep-invert', '@audio-output') }
-          if ('${{ matrix.browser }}' -in 'webkit','chromium') {
-            $count = if ('${{ matrix.browser }}' -eq 'webkit') { 20 } else { 5 }
-            $selection = @('video-edits.spec.ts', "--repeat-each=$count", '--reporter=list')
-          }
           & ./.github/scripts/measure-e2e.ps1 { pnpm --filter @mellodifai/web exec playwright test -c playwright.studio.config.ts --project=${{ matrix.browser }} @selection }
       - name: Public site checks on ${{ matrix.browser }}
         run: |
