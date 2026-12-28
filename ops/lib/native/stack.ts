@@ -265,11 +265,17 @@ export function startTimeoutReason(logPath: string, startedAt: string): string {
     } catch {
       continue;
     }
-    const failures = log.matchAll(/^(\S+) State publication failed: (.*)$/gm);
+    const events = log.matchAll(
+      /^(\S+) State (?:published|publication failed: (.*))\r?$/gm,
+    );
     let reason: string | undefined;
-    for (const [, timestamp, message] of failures) {
+    for (const [, timestamp, message] of events) {
       if (!timestamp || timestamp < startedAt) continue;
-      const code = message?.match(/\bWin32 \d+\b/)?.[0];
+      if (message === undefined) {
+        reason = "timed out";
+        continue;
+      }
+      const code = message.match(/\bWin32 \d+\b/)?.[0];
       reason = `timed out: the status file could not be written${code ? ` (${code})` : ""}. Another program may be locking it`;
     }
     if (reason) return reason;

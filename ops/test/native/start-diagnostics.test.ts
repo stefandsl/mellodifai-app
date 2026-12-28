@@ -1,5 +1,5 @@
 import { ChildProcess } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { DllInitializationError } from "../../lib/native/diagnostics.js";
@@ -27,6 +27,12 @@ it("explains a timeout using only publication failures from this start", () => {
   expect(startTimeoutReason(log, started)).toMatch(
     /status file could not be written \(Win32 32\).*another program may be locking it/i,
   );
+  writeFileSync(log, `${started} State published\n`);
+  expect(startTimeoutReason(log, started)).toBe("timed out");
+  appendFileSync(log, `${started} ${failure} (Win32 5)\n`);
+  expect(startTimeoutReason(log, started)).toContain("(Win32 5)");
+  appendFileSync(log, `${started} State published\n`);
+  expect(startTimeoutReason(log, started)).toBe("timed out");
 });
 
 it("uses the service credential for readiness and refuses an unavailable database", async () => {
