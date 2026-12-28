@@ -11,7 +11,7 @@ import {
 } from "node:fs";
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
-import { tmpdir } from "node:os";
+import { hostname, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { runInNewContext } from "node:vm";
@@ -258,6 +258,18 @@ describe("desktop env files", () => {
     expect(Object.hasOwn(worker, "MDF_WEB_DATABASE_URL")).toBe(false);
   });
 
+  it("uses the host name for desktop identity and honors a configured worker ID", () => {
+    vi.stubEnv("COMPUTERNAME", undefined);
+    vi.stubEnv("WORKER_ID", undefined);
+    const app = "I:/app";
+    const paths = desktopPaths(fixture());
+    const settings = () =>
+      workerSettings(app, paths, undefined, engineSettings({}, app));
+    expect(settings().WORKER_ID === `desktop-${hostname()}`).toBe(true);
+    vi.stubEnv("WORKER_ID", "operator-id");
+    expect(settings().WORKER_ID).toBe("operator-id");
+  });
+
   it("gives the worker the fonts the installer ships, never the data folder's", () => {
     const cache = fixture();
     vi.stubEnv("MELLODIFAI_NATIVE_CACHE", cache);
@@ -268,12 +280,13 @@ describe("desktop env files", () => {
       workerKeys: "D:/keys.env",
       workerEnv: "D:/stack.env",
     };
+    vi.stubEnv("COMPUTERNAME", "PC1");
+    vi.stubEnv("WORKER_ID", undefined);
     const settings = workerSettings(
       "I:/MellodifAI/app",
       paths,
       "owner-1",
       engineSettings({}, "I:/MellodifAI/app"),
-      "PC1",
     );
     expect(settings.MELLODIFAI_FONTS).toBe(join("I:/MellodifAI/app", "fonts"));
     expect(settings.MELLODIFAI_ENGINE_ROOT).toBe(
@@ -592,7 +605,6 @@ describe("desktop engine and publishing", () => {
       { ...paths, root: data },
       "owner-1",
       engineSettings({}, app),
-      "PC1",
     );
     // What baseEnv in desktop.ts adds for every process of the app.
     const env: NodeJS.ProcessEnv = {
@@ -768,7 +780,6 @@ describe("desktop worker environment", () => {
         { root: data, workerKeys: "k", workerEnv: "w" },
         "o",
         engineSettings({}, app),
-        "PC",
       ),
     };
     const outside: string[] = [];

@@ -40,9 +40,19 @@ export async function processIdentities(
           { env: { MDF_PIDS: wanted.join(",") } },
         )
       : await runner("ps", ["-o", "pid=,lstart=", "-p", wanted.join(",")]);
-  // ps exits 1 when none of the pids exist; that is an empty answer.
-  if (result.code !== 0 && (platform === "win32" || result.stdout.trim()))
+  if (result.code !== 0) {
+    // ps reports no matches with exit 1 and no output. Confirm the pids
+    // are gone before letting an ambiguous failure end a stop wait.
+    if (
+      platform !== "win32" &&
+      result.code === 1 &&
+      !result.stdout.trim() &&
+      !result.stderr.trim() &&
+      !wanted.some(pidAlive)
+    )
+      return found;
     throw new Error("Cannot read the host process table");
+  }
   for (const line of result.stdout.split(/\r?\n/)) {
     const match = /^\s*(\d+)\s+(\S.*?)\s*$/.exec(line);
     if (match)

@@ -28,6 +28,7 @@ import { databaseUrl } from "./pg.js";
 import { writePrivate } from "./private-file.js";
 import type { RolePasswords } from "./roles.js";
 import { runtimeRoot } from "./runtime.js";
+import { resolveWorkerId } from "./worker-id.js";
 
 export const DESKTOP = ENV_TABLE.desktop;
 export const SITE_URL = DESKTOP.siteUrl;
@@ -204,11 +205,10 @@ export function workerSettings(
   >,
   ownerId: string | undefined,
   engine: ReturnType<typeof engineSettings>,
-  computer = process.env.COMPUTERNAME,
 ): Record<string, string> {
   return {
     MDF_DESKTOP: "1",
-    WORKER_ID: `desktop-${computer ?? "pc"}`,
+    WORKER_ID: resolveWorkerId(process.env.WORKER_ID, "desktop"),
     // The worker creates its own row, owned by the owner's account.
     ...(ownerId ? { WORKER_OWNER_ID: ownerId } : {}),
     // Later files win: the stack's own keys override anything in the owner's file.
