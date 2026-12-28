@@ -53,9 +53,9 @@ it("loads desktop WORKER_ID from the stack, then owner keys, then launcher", asy
     await writeFile(paths.workerKeys, "WORKER_ID=owner");
     await writeFile(paths.workerEnv, "WORKER_ID=stack");
     expect(await id()).toBe("stack");
-    await writeFile(paths.workerEnv, "");
+    await writeFile(paths.workerEnv, 'WORKER_ID="  "');
     expect(await id()).toBe("owner");
-    await writeFile(paths.workerKeys, "");
+    await writeFile(paths.workerKeys, "WORKER_ID=");
     expect(await id()).toBe("launcher");
   } finally {
     vi.unstubAllEnvs();
