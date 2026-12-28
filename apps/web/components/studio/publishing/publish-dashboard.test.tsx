@@ -1,4 +1,5 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -267,45 +268,47 @@ it("lets the owner confirm an agent cancellation after checking the unknown Post
   past.destinations = [
     { ...dest, account_id: "owner-past", platform: "linkedin" },
   ];
-  render(
-    <PostizConnection
-      inspection={Promise.resolve({
-        url: "",
-        error: "",
-        accounts: [
-          {
-            accountId: "owner-current",
-            label: "Newsroom",
-            platform: "threads",
-            healthy: true,
-          },
-          {
-            accountId: "owner-past",
-            label: "Press desk",
-            platform: "linkedin",
-            healthy: true,
-          },
-        ],
-      })}
-    >
-      {dashboard(schedule, [past])}
-    </PostizConnection>,
-  );
+  await act(async () => {
+    render(
+      <PostizConnection
+        inspection={Promise.resolve({
+          url: "",
+          error: "",
+          accounts: [
+            {
+              accountId: "owner-current",
+              label: "Newsroom",
+              platform: "threads",
+              healthy: true,
+            },
+            {
+              accountId: "owner-past",
+              label: "Press desk",
+              platform: "linkedin",
+              healthy: true,
+            },
+          ],
+        })}
+      >
+        {dashboard(schedule, [past])}
+      </PostizConnection>,
+    );
+  });
   const currentCard = screen
     .getByTestId("publish-state")
     .closest('[data-slot="card"]');
   const confirm = /Ho verificato Postiz: consenti un nuovo piano/;
   if (!(currentCard instanceof HTMLElement)) throw Error("missing status card");
-  const currentButton = await within(currentCard).findByRole("button", {
+  const currentButton = within(currentCard).getByRole("button", {
     name: confirm,
   });
   expect(currentButton).toHaveAccessibleName(/Newsroom \(Threads\)/);
-  fireEvent.click(currentButton);
-  await waitFor(() =>
-    expect(actions.cancelPublication).toHaveBeenCalledWith({
-      schedule_id: schedule.schedule_id,
-    }),
-  );
+  await act(async () => {
+    fireEvent.click(currentButton);
+  });
+  expect(actions.cancelPublication).toHaveBeenCalledWith({
+    schedule_id: schedule.schedule_id,
+  });
   const historyButton = screen.getByRole("button", {
     name: /Press desk \(LinkedIn\)/,
   });
@@ -313,10 +316,11 @@ it("lets the owner confirm an agent cancellation after checking the unknown Post
   expect(
     historyButton.closest('[data-slot="card"]')?.closest("li"),
   ).toBeTruthy();
-  fireEvent.click(historyButton);
-  await waitFor(() =>
-    expect(actions.cancelPublication).toHaveBeenLastCalledWith({
-      schedule_id: past.schedule_id,
-    }),
-  );
+  expect(historyButton).toBeEnabled();
+  await act(async () => {
+    fireEvent.click(historyButton);
+  });
+  expect(actions.cancelPublication).toHaveBeenLastCalledWith({
+    schedule_id: past.schedule_id,
+  });
 });
