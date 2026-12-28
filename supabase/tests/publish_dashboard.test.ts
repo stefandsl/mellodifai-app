@@ -10,6 +10,7 @@ import {
   FakeYouTubeClient,
   YouTubeProvider,
 } from "../../apps/worker/src/publishing/youtube";
+import { mediaTool } from "../../packages/shared/src/media-tools";
 import { PostizProvider } from "../../packages/shared/src/publishing/postiz";
 import { fakePostiz } from "../../packages/shared/test/fake-postiz";
 import { ownerSql } from "./helpers/pg";
@@ -1859,6 +1860,7 @@ it.each(["session", "token"])(
 
 it("a duplicate submit and repeated worker ticks create only one HTTP post per accepted account", async () => {
   const api = await fakePostiz();
+  vi.stubEnv("MDF_FFPROBE", mediaTool("ffprobe"));
   vi.stubEnv("MDF_DESKTOP", "1");
   try {
     await fixture(async (tx) => {
