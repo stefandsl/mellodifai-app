@@ -133,7 +133,7 @@ async function main() {
       cwd: target,
       env: {
         ...env,
-        NODE_OPTIONS: `--require="${join(target, "ops/t79.cjs")}"`,
+        NODE_OPTIONS: `--require="${join(target, "ops/t79.cjs").replaceAll("\\", "/")}"`,
       },
       windowsHide: true,
       stdio: "inherit",

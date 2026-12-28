@@ -112,8 +112,18 @@ for (const journey of [
           exact: true,
         })
         .click();
+      page.on("crash", () => console.log("T79 page crashed"));
+      page.on("request", (req) => {
+        if (req.isNavigationRequest())
+          console.log(
+            "T79 document request",
+            new URL(req.url()).pathname.startsWith("/media/"),
+          );
+      });
       page.on("console", (msg) => {
-        if (/^T79 (?:true|false) (?:true|false)$/u.test(msg.text()))
+        if (
+          /^T79 (?:(?:true|false) (?:true|false)|pagehide)$/u.test(msg.text())
+        )
           console.log(msg.text());
       });
       page.on("framenavigated", (frame) => {
@@ -124,6 +134,7 @@ for (const journey of [
           );
       });
       await page.evaluate(() => {
+        window.addEventListener("pagehide", () => console.log("T79 pagehide"));
         let last = "";
         new MutationObserver(() => {
           const state =
