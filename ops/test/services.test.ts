@@ -41,6 +41,12 @@ import {
 } from "../services.js";
 import { testTempBase } from "./temp-base.js";
 
+// A Windows computer's DNS hostname can differ from its local account domain.
+vi.mock("node:os", async (original) => ({
+  ...(await original<typeof import("node:os")>()),
+  hostname: () => "dns-name.example.invalid",
+}));
+
 vi.mock("../rotate-db-passwords.js", () => ({ reapplyDbPasswords: vi.fn() }));
 vi.mock("../probe.js", () => ({ probe: vi.fn() }));
 
@@ -864,6 +870,73 @@ it.skipIf(process.platform !== "win32")(
     expect(Object.keys(owners).sort()).toEqual(["3000", "3010", "3080"]);
     for (const owner of Object.values(owners))
       expect(owner).toMatch(/^[^\\]+\\[^\\]+$/);
+  },
+);
+
+it.skipIf(process.platform !== "win32")(
+  "qualifies local port owners without COMPUTERNAME",
+  async () => {
+    const owners = await expectedPortOwners((cmd, args) =>
+      realRunner(cmd, [
+        ...args.slice(0, -1),
+        "Remove-Item Env:COMPUTERNAME -ErrorAction SilentlyContinue; function Get-LocalUser { $true }; " +
+          args.at(-1),
+      ]),
+    );
+    const result = await realRunner("powershell.exe", [
+      "-NoProfile",
+      "-NonInteractive",
+      "-Command",
+      "[Environment]::MachineName",
+    ]);
+    expect(result.code).toBe(0);
+    const machine = result.stdout.trim().toLowerCase();
+    expect(owners).toEqual({
+      3000: `${machine}\\mdf-web`,
+      3010: `${machine}\\mdf-auth`,
+      3080: `${machine}\\mdf-web`,
+    });
+  },
+);
+
+it.skipIf(process.platform !== "win32")(
+  "validates the installed service credential without COMPUTERNAME",
+  async () => {
+    const root = mkdtempSync(join(testTempBase(), "credential-identity-"));
+    const setup = `
+Remove-Item Env:COMPUTERNAME -ErrorAction SilentlyContinue
+function Import-Clixml { @{UserName=([Environment]::MachineName+'\\mdf-web')} }
+`;
+    try {
+      const provision = installCommands({ root }).find((args) =>
+        args.at(-1)?.includes("Get-LocalUser -Name 'mdf-web' -ErrorAction"),
+      );
+      expect(provision).toBeDefined();
+      const result = await realRunner("powershell.exe", [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        setup +
+          "function Get-LocalUser { $true }; function Test-Path { $true }; " +
+          provision?.at(-1),
+      ]);
+      expect(result.code).toBe(0);
+      const violations = await icaclsProbe("mdf-web", root, (cmd, args, opts) =>
+        realRunner(
+          cmd,
+          [
+            ...args.slice(0, -1),
+            setup +
+              "function Start-Job { Write-Output 'validated'; exit 0 }; " +
+              args.at(-1),
+          ],
+          opts,
+        ),
+      );
+      expect(violations).toEqual(["validated"]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   },
 );
 

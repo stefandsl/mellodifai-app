@@ -59,6 +59,33 @@ it("starts the assigned account and waits for its supervisor readiness", async (
   );
 });
 
+it
+  .skipIf(process.platform !== "win32")
+  .each(
+    ["service-host.ps1", "native-service-host.ps1"].flatMap((host) =>
+      ["missing", "wrong"].map((computerName) => ({ host, computerName })),
+    ),
+  )(
+  "uses the local logon domain in $host with $computerName COMPUTERNAME",
+  ({ host, computerName }) => {
+    const result = execFileSync(
+      "powershell.exe",
+      [
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "./test/fixtures/service-host-identity.ps1",
+        host,
+        computerName,
+      ],
+      { encoding: "utf8" },
+    );
+    expect(result.trim()).toBe("logon verified");
+  },
+);
+
 it.each(["web", "edge"] as const)(
   "gives %s the same live site switch despite a conflicting local flag",
   async (service) => {

@@ -164,8 +164,9 @@ async function stopNative(layout: NativeLayout): Promise<void> {
   if (state && (await supervisorAlive(state))) {
     mkdirSync(layout.run, { recursive: true });
     writeFileSync(stopRequestPath(layout), new Date().toISOString());
+    const { pid } = state.supervisor;
     const gone = await waitFor(
-      async () => !pidAlive(state.supervisor.pid),
+      async () => !pidAlive(pid) || !(await sameProcess(state.supervisor)),
       180_000,
       500,
     );

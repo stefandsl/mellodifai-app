@@ -119,7 +119,7 @@ export function installCommands(opts: { root: string }): string[][] {
       "powershell.exe",
       "-NoProfile",
       "-Command",
-      `$ErrorActionPreference='Stop'; $dir='${join(root, "secrets/services").replaceAll("'", "''")}'; $name=$env:COMPUTERNAME+'\\${account}'; $file=Join-Path $dir '${account}.xml'; $user=Get-LocalUser -Name '${account}' -ErrorAction SilentlyContinue; if (Test-Path -LiteralPath $file) { $credential=Import-Clixml -LiteralPath $file; if ($credential.UserName -ine $name) { throw 'Credential identity mismatch' }; if (-not $user) { New-LocalUser -Name '${account}' -Password $credential.Password -PasswordNeverExpires | Out-Null } } else { $bytes=New-Object byte[] 48; $rng=[Security.Cryptography.RandomNumberGenerator]::Create(); try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }; $plain=[Convert]::ToBase64String($bytes)+'Aa1!'; $secure=ConvertTo-SecureString $plain -AsPlainText -Force; if ($user) { Set-LocalUser -Name '${account}' -Password $secure } else { New-LocalUser -Name '${account}' -Password $secure -PasswordNeverExpires | Out-Null }; $credential=[pscredential]::new($name,$secure); $credential | Export-Clixml -LiteralPath $file; $plain=$null }`,
+      `$ErrorActionPreference='Stop'; $dir='${join(root, "secrets/services").replaceAll("'", "''")}'; $name=[Environment]::MachineName+'\\${account}'; $file=Join-Path $dir '${account}.xml'; $user=Get-LocalUser -Name '${account}' -ErrorAction SilentlyContinue; if (Test-Path -LiteralPath $file) { $credential=Import-Clixml -LiteralPath $file; if ($credential.UserName -ine $name) { throw 'Credential identity mismatch' }; if (-not $user) { New-LocalUser -Name '${account}' -Password $credential.Password -PasswordNeverExpires | Out-Null } } else { $bytes=New-Object byte[] 48; $rng=[Security.Cryptography.RandomNumberGenerator]::Create(); try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }; $plain=[Convert]::ToBase64String($bytes)+'Aa1!'; $secure=ConvertTo-SecureString $plain -AsPlainText -Force; if ($user) { Set-LocalUser -Name '${account}' -Password $secure } else { New-LocalUser -Name '${account}' -Password $secure -PasswordNeverExpires | Out-Null }; $credential=[pscredential]::new($name,$secure); $credential | Export-Clixml -LiteralPath $file; $plain=$null }`,
     ]),
     ["icacls", root, "/grant", "mdf-web:(X)", "mdf-auth:(X)", "mdf-tunnel:(X)"],
     grant(deploy, "mdf-web", "RX"),
@@ -230,7 +230,7 @@ export async function icaclsProbe(
     "secrets/services",
     `${account}.xml`,
   ).replaceAll("'", "''");
-  const script = `$ErrorActionPreference='Stop'; $payload=[Console]::In.ReadToEnd(); $credential=Import-Clixml -LiteralPath '${credential}'; if ($credential.UserName -ine ($env:COMPUTERNAME+'\\${account}')) { throw 'Credential identity mismatch' }; $job=Start-Job -Credential $credential -ArgumentList $payload -ScriptBlock {
+  const script = `$ErrorActionPreference='Stop'; $payload=[Console]::In.ReadToEnd(); $credential=Import-Clixml -LiteralPath '${credential}'; if ($credential.UserName -ine ([Environment]::MachineName+'\\${account}')) { throw 'Credential identity mismatch' }; $job=Start-Job -Credential $credential -ArgumentList $payload -ScriptBlock {
     param($json)
     $ErrorActionPreference='Stop'
     $paths=ConvertFrom-Json $json
@@ -327,7 +327,7 @@ export async function expectedPortOwners(
     "-NoProfile",
     "-NonInteractive",
     "-Command",
-    "$ErrorActionPreference='Stop'; $owner=[Security.Principal.WindowsIdentity]::GetCurrent().Name; $web=$owner; $auth=$owner; if (Get-LocalUser -Name 'mdf-web' -ErrorAction SilentlyContinue) { $web=$env:COMPUTERNAME+'\\mdf-web' }; if (Get-LocalUser -Name 'mdf-auth' -ErrorAction SilentlyContinue) { $auth=$env:COMPUTERNAME+'\\mdf-auth' }; @{'3000'=$web;'3010'=$auth;'3080'=$web} | ConvertTo-Json -Compress",
+    "$ErrorActionPreference='Stop'; $owner=[Security.Principal.WindowsIdentity]::GetCurrent().Name; $web=$owner; $auth=$owner; if (Get-LocalUser -Name 'mdf-web' -ErrorAction SilentlyContinue) { $web=[Environment]::MachineName+'\\mdf-web' }; if (Get-LocalUser -Name 'mdf-auth' -ErrorAction SilentlyContinue) { $auth=[Environment]::MachineName+'\\mdf-auth' }; @{'3000'=$web;'3010'=$auth;'3080'=$web} | ConvertTo-Json -Compress",
   ]);
   if (result.code !== 0) throw new Error("Cannot inspect service accounts");
   const owners = JSON.parse(result.stdout);

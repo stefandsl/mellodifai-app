@@ -13,14 +13,14 @@ try {
   $credential = $null
   if ($config.account -and (Get-LocalUser -Name $config.account -ErrorAction SilentlyContinue)) {
     $credential = Import-Clixml -LiteralPath (Join-Path $config.root ('secrets/services/' + $config.account + '.xml'))
-    $expected = $env:COMPUTERNAME + '\' + $config.account
+    $expected = [Environment]::MachineName + '\' + $config.account
     if ($credential.UserName -ine $expected) { throw 'Service credential identity mismatch' }
 
   }
   & (Join-Path $PSScriptRoot 'native-service-env.ps1') $config
   $executable = (Get-Command -Name $config.command -CommandType Application -ErrorAction Stop).Source
   $user = $null; $domain = $null; $password = $null
-  if ($credential) { $user = $config.account; $domain = $env:COMPUTERNAME; $password = $credential.Password }
+  if ($credential) { $user = $config.account; $domain = [Environment]::MachineName; $password = $credential.Password }
   # Tests shorten the restart backoff; production leaves it at one second.
   $backoffMs = 1000
   if ($null -ne $config.backoffMs) { $backoffMs = [int]$config.backoffMs }

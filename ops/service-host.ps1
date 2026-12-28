@@ -13,7 +13,7 @@ try {
   $credential = $null
   if ($config.account -and (Get-LocalUser -Name $config.account -ErrorAction SilentlyContinue)) {
     $credential = Import-Clixml -LiteralPath (Join-Path $config.root ('secrets/services/' + $config.account + '.xml'))
-    $expected = $env:COMPUTERNAME + '\' + $config.account
+    $expected = [Environment]::MachineName + '\' + $config.account
     if ($credential.UserName -ine $expected) { throw 'Service credential identity mismatch' }
 
   }
@@ -27,7 +27,7 @@ try {
   if ($config.ownerEmail) { $env:MELLODIFAI_OWNER_EMAIL = $config.ownerEmail }
   $executable = (Get-Command -Name $config.command -CommandType Application -ErrorAction Stop).Source
   $user = $null; $domain = $null; $password = $null
-  if ($credential) { $user = $config.account; $domain = $env:COMPUTERNAME; $password = $credential.Password }
+  if ($credential) { $user = $config.account; $domain = [Environment]::MachineName; $password = $credential.Password }
   $service = [ServiceProcess]::CreateSuspended($executable, $config.arguments, $config.cwd, $config.stdout, $config.stderr, $user, $domain, $password)
   $child = $service.Child
   $processOwner = Invoke-CimMethod -InputObject (Get-CimInstance Win32_Process -Filter ('ProcessId = ' + $child.Id)) -MethodName GetOwner
