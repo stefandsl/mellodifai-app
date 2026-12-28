@@ -20,7 +20,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useLocale } from "@/components/locale-provider";
 import { useJobError } from "@/components/use-job-error";
-import type { Clip } from "@/lib/studio/clips";
+import { type Clip, hasEditSource } from "@/lib/studio/clips";
 import { type StudioKey, st, stf } from "@/lib/studio/i18n";
 import { canRewrite, rewriteHref } from "@/lib/studio/rewrite";
 import { canSeparate } from "@/lib/studio/stems";
@@ -328,12 +328,6 @@ function SetupControl() {
       <Check className="size-4" />
       {st(lang, "vs.useLook")}
     </button>
-  );
-}
-
-function hasEditSource(clip: Clip | null) {
-  return Boolean(
-    clip?.videoUrl || clip?.visualizers?.some((video) => video.url),
   );
 }
 

@@ -49,6 +49,7 @@ export async function GET(
     return new Response(data, {
       headers: {
         "Content-Type": "application/octet-stream",
+        "X-Content-Type-Options": "nosniff",
         "Content-Disposition": `attachment; filename="${download}"`,
         "Cache-Control": "private, no-store",
       },

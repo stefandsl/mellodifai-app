@@ -108,6 +108,7 @@ it.each(["edit.fcpxml", "edit.xml", "edit.srt"])(
     expect(response.headers.get("content-disposition")).toBe(
       `attachment; filename="${name}"`,
     );
+    expect(response.headers.get("x-content-type-options")).toBe("nosniff");
     expect(await response.text()).toBe("export bytes");
   },
 );

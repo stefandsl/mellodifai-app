@@ -78,6 +78,12 @@ export type Clip = {
   sourceAudioUrl?: string | null;
 };
 
+export function hasEditSource(clip: Clip | null) {
+  return Boolean(
+    clip?.videoUrl || clip?.visualizers?.some((video) => video.url),
+  );
+}
+
 export type VisualizerVideo = {
   aspect: VisualizerAspect;
   renderId: string;
