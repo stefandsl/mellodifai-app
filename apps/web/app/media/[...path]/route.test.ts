@@ -5,13 +5,15 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { mediaUrl } from "@/lib/media";
 
 const sign = vi.hoisted(() => vi.fn());
+const download = vi.hoisted(() => vi.fn());
+const stream = vi.hoisted(() => vi.fn());
 const bucket = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
     storage: {
       from: (name: string) => {
         bucket(name);
-        return { createSignedUrl: sign };
+        return { createSignedUrl: sign, download };
       },
     },
   }),
@@ -30,6 +32,8 @@ const call = (url: string) =>
 beforeEach(() => {
   sign.mockReset();
   bucket.mockReset();
+  download.mockReset().mockReturnValue({ asStream: stream });
+  stream.mockReset();
 });
 
 it("links a stored path under /media, escaping each segment", () => {
@@ -83,4 +87,36 @@ it("serves the installed stock JPEG before trying private storage", async () => 
   } finally {
     vi.unstubAllEnvs();
   }
+});
+
+it.each(["edit.fcpxml", "edit.xml", "edit.srt"])(
+  "serves %s as an attachment without navigating the editor to storage",
+  async (name) => {
+    sign.mockResolvedValue({
+      data: { signedUrl: "http://storage/attachment" },
+    });
+    stream.mockResolvedValue({ data: new Response("export bytes").body });
+    const response = await call(
+      `/media/previews/u/p/it/render/${name}?download=${name}`,
+    );
+    expect(download).toHaveBeenCalledWith(
+      `previews/u/p/it/render/${name}`,
+      undefined,
+      { signal: expect.anything() },
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-disposition")).toBe(
+      `attachment; filename="${name}"`,
+    );
+    expect(await response.text()).toBe("export bytes");
+  },
+);
+
+it("returns 404 when storage denies the export download", async () => {
+  stream.mockResolvedValue({ data: null, error: { message: "not found" } });
+  const response = await call(
+    "/media/previews/u/p/it/render/edit.srt?download=edit.srt",
+  );
+  expect(response.status).toBe(404);
+  expect(sign).not.toHaveBeenCalled();
 });

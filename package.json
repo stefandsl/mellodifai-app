@@ -31,7 +31,8 @@
       "@makemyclip/editor>ffmpeg-static": "-"
     },
     "patchedDependencies": {
-      "@makemyclip/editor@0.7.7": "patches/makemyclip-editor-0.7.7.patch"
+      "@makemyclip/editor@0.7.7": "patches/makemyclip-editor-0.7.7.patch",
+      "next@16.4.6": "patches/next-16.4.6.patch"
     }
   }
 }

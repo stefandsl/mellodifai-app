@@ -112,44 +112,6 @@ for (const journey of [
           exact: true,
         })
         .click();
-      page.on("crash", () => console.log("T79 page crashed"));
-      page.on("request", (req) => {
-        if (req.isNavigationRequest())
-          console.log(
-            "T79 document request",
-            new URL(req.url()).pathname.startsWith("/media/"),
-          );
-      });
-      page.on("console", (msg) => {
-        if (
-          /^T79 (?:(?:true|false) (?:true|false)|pagehide)$/u.test(msg.text())
-        )
-          console.log(msg.text());
-      });
-      page.on("framenavigated", (frame) => {
-        if (frame === page.mainFrame())
-          console.log(
-            "T79 library",
-            new URL(frame.url()).pathname === "/library",
-          );
-      });
-      await page.evaluate(() => {
-        window.addEventListener("pagehide", () => console.log("T79 pagehide"));
-        let last = "";
-        new MutationObserver(() => {
-          const state =
-            "T79 " +
-            !!document.querySelector('[data-testid="video-studio"]') +
-            " " +
-            !!document.querySelector('a[href*="download=source.mp4"]');
-          if (state !== last) console.log(state);
-          last = state;
-        }).observe(document.body, {
-          subtree: true,
-          childList: true,
-          attributes: true,
-        });
-      });
       const dialog = page.getByTestId("video-studio");
       await dialog.getByRole("tab", { name: "Modifica", exact: true }).click();
       if (journey.startsWith("owner splits")) {

@@ -31,13 +31,34 @@ export async function GET(
   const download = request.nextUrl.searchParams.get("download");
   const db = await createClient();
   const uploads = path[0] === "uploads" && path.length > 1;
-  const { data } = await db.storage
-    .from(uploads ? "uploads" : "previews")
-    .createSignedUrl(
-      (uploads ? path.slice(1) : path).join("/"),
-      3600,
-      download ? { download } : undefined,
-    );
+  const bucket = db.storage.from(uploads ? "uploads" : "previews");
+  const object = (uploads ? path.slice(1) : path).join("/");
+  // Keep the XML and subtitles in the editor's origin. Following a redirect
+  // to storage turns the anchor download into a cross-origin navigation.
+  if (
+    path[0] === "previews" &&
+    download === path.at(-1) &&
+    (download === "edit.fcpxml" ||
+      download === "edit.xml" ||
+      download === "edit.srt")
+  ) {
+    const { data } = await bucket
+      .download(object, undefined, { signal: request.signal })
+      .asStream();
+    if (!data) return new NextResponse(null, { status: 404 });
+    return new Response(data, {
+      headers: {
+        "Content-Type": "application/octet-stream",
+        "Content-Disposition": `attachment; filename="${download}"`,
+        "Cache-Control": "private, no-store",
+      },
+    });
+  }
+  const { data } = await bucket.createSignedUrl(
+    object,
+    3600,
+    download ? { download } : undefined,
+  );
   if (!data?.signedUrl) return new NextResponse(null, { status: 404 });
   // The browser may reuse the redirect well within the link's hour.
   return NextResponse.redirect(data.signedUrl, {
