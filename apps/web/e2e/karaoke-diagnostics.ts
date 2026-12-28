@@ -48,19 +48,24 @@ export function karaokeDiagnostics(page: Page) {
           const url = URL.canParse(el.currentSrc)
             ? new URL(el.currentSrc)
             : null;
+          const redact = (value: string) =>
+            value
+              .replace(/\beyJ[\w-]*\.[\w-]+\.[\w-]+/gu, "[redacted]")
+              .replace(
+                /[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}/giu,
+                "[id]",
+              );
           return {
             currentSrc:
               url && /^https?:$/u.test(url.protocol)
-                ? url.origin + url.pathname
+                ? url.origin + redact(url.pathname)
                 : "",
             readyState: el.readyState,
             networkState: el.networkState,
             error: el.error && {
               code: el.error.code,
               // Decoder messages can include the failing signed request URL.
-              message: el.error.message
-                .split(/[?#]/u)[0]
-                .replace(/\beyJ[\w-]*\.[\w-]+\.[\w-]+/gu, "[redacted]"),
+              message: redact(el.error.message.split(/[?#]/u)[0]),
             },
           };
         })

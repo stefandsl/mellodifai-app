@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import {
   copyFileSync,
   existsSync,
@@ -6,8 +7,10 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
+import { hostname } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { expect, it } from "vitest";
@@ -17,6 +20,7 @@ import {
   serveBuiltE2EWorkspace,
 } from "../e2e-server.js";
 
+import { stagedServerCommand } from "../lib/e2e-workspace.js";
 import { createGitHistory } from "./git-history.js";
 import { testTempBase } from "./temp-base.js";
 
@@ -251,7 +255,7 @@ it("removes only the runner's stage when the server tree was force-stopped", () 
       import { join } from "node:path";
       import { stagedServerCommand, workspacePath } from "./lib/e2e-workspace.ts";
       const [runtime] = process.argv.slice(1);
-      const id = stagedServerCommand(runtime, 3234).split(" ").at(-1);
+      const id = stagedServerCommand(runtime, 3234).split(" ").at(-2);
       const target = workspacePath(runtime, id);
       mkdirSync(join(target, ".next"), { recursive: true });
       writeFileSync(join(runtime, "target"), target);
@@ -263,6 +267,146 @@ it("removes only the runner's stage when the server tree was force-stopped", () 
     expect(result.status).toBe(0);
     expect(existsSync(readFileSync(join(temp, "target"), "utf8"))).toBe(false);
     expect(existsSync(sibling)).toBe(true);
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+});
+
+it.each(["runner", "server"])(
+  "warns once and preserves a successful %s exit after a locked stage",
+  (entry) => {
+    const temp = mkdtempSync(join(testTempBase(), "stage-exit-"));
+    try {
+      const child = spawnSync(
+        process.execPath,
+        [
+          "--import",
+          "tsx",
+          "--input-type=module",
+          "-e",
+          `
+      import fs from "node:fs";
+      import { syncBuiltinESMExports } from "node:module";
+      import { join } from "node:path";
+      import { prepareE2EServer } from "./e2e-server.ts";
+      import { stagedServerCommand, workspacePath } from "./lib/e2e-workspace.ts";
+      const [runtime, entry] = process.argv.slice(1);
+      const source = join(runtime, "source");
+      fs.mkdirSync(source);
+      let target;
+      if (entry === "runner") {
+        const id = stagedServerCommand(runtime, 3234).split(" ").at(-2);
+        target = workspacePath(runtime, id);
+        fs.mkdirSync(target, { recursive: true });
+      } else {
+        target = await prepareE2EServer(source, runtime);
+      }
+      const remove = fs.rmSync;
+      fs.rmSync = (path, options) => {
+        if (path === target) throw Object.assign(new Error("locked"), { code: "EBUSY" });
+        return remove(path, options);
+      };
+      syncBuiltinESMExports();
+    `,
+          temp,
+          entry,
+        ],
+        { cwd: join(REPO_ROOT, "ops"), encoding: "utf8" },
+      );
+      expect(child.status).toBe(0);
+      expect(child.stderr.trim().split(/\r?\n/)).toEqual([
+        "E2E workspace cleanup failed; leaving stage for a later run",
+      ]);
+    } finally {
+      rmSync(temp, { recursive: true, force: true });
+    }
+  },
+);
+
+it.each(["runner", "server"])(
+  "sweeps only abandoned local stages at %s startup",
+  async (entry) => {
+    const temp = mkdtempSync(join(testTempBase(), "stage-sweep-"));
+    const runtime = join(temp, "runtime");
+    const source = join(temp, "source");
+    const root = join(runtime, "e2e-servers");
+    try {
+      mkdirSync(source);
+      // Leave the actual stage and its ownership record as a hard kill would.
+      const child = spawnSync(
+        process.execPath,
+        [
+          "--import",
+          "tsx",
+          "--input-type=module",
+          "-e",
+          `
+      import { prepareE2EServer } from "./e2e-server.ts";
+      import { writeFileSync } from "node:fs";
+      const [source, runtime, record] = process.argv.slice(1);
+      writeFileSync(record, await prepareE2EServer(source, runtime));
+      process.kill(process.pid, "SIGKILL");
+    `,
+          source,
+          runtime,
+          join(temp, "record"),
+        ],
+        { cwd: join(REPO_ROOT, "ops") },
+      );
+      expect(child.status).not.toBe(0);
+      const stale = readFileSync(join(temp, "record"), "utf8");
+      const outside = join(temp, "outside");
+      mkdirSync(outside);
+      writeFileSync(join(outside, "keep"), "intact");
+      symlinkSync(outside, join(stale, "nested"), "junction");
+      const owner = JSON.parse(readFileSync(stale + ".owner.json", "utf8"));
+      const retained = [];
+      for (const [name, fields] of [
+        [`web-${randomUUID()}`, { server: process.pid }],
+        [`web-${randomUUID()}`, { runner: process.pid }],
+        [`web-${randomUUID()}`, { host: hostname() + "-other" }],
+        [`web-${randomUUID()}`, { target: outside }],
+        ["web-unrelated", {}],
+      ] as const) {
+        const target = join(root, name);
+        mkdirSync(target);
+        writeFileSync(
+          target + ".owner.json",
+          JSON.stringify({ ...owner, target, ...fields }),
+        );
+        retained.push(target);
+      }
+      const linked = join(root, `web-${randomUUID()}`);
+      symlinkSync(outside, linked, "junction");
+      writeFileSync(
+        linked + ".owner.json",
+        JSON.stringify({ ...owner, target: linked }),
+      );
+      if (entry === "runner") stagedServerCommand(runtime, 3234);
+      else await prepareE2EServer(source, runtime);
+      expect(existsSync(stale)).toBe(false);
+      expect(existsSync(stale + ".owner.json")).toBe(false);
+      for (const target of [...retained, linked])
+        expect(existsSync(target)).toBe(true);
+      expect(readFileSync(join(outside, "keep"), "utf8")).toBe("intact");
+    } finally {
+      rmSync(temp, { recursive: true, force: true });
+    }
+  },
+);
+
+it("refuses a staging root redirected through a junction", async () => {
+  const temp = mkdtempSync(join(testTempBase(), "stage-junction-"));
+  try {
+    const outside = join(temp, "outside");
+    mkdirSync(outside);
+    const runtime = join(temp, "redirect");
+    symlinkSync(outside, runtime, "junction");
+    stagedServerCommand(runtime, 3234);
+    await expect(prepareE2EServer(temp, runtime)).rejects.toThrow(
+      "plain directory",
+    );
+    expect(existsSync(join(outside, "e2e-servers"))).toBe(false);
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }

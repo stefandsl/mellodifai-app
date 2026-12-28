@@ -12,7 +12,10 @@ it("attaches sanitized audio state and media responses only for a failed duratio
   const log = vi.spyOn(console, "log").mockImplementation(() => {});
   const el = document.createElement("audio");
   document.body.append(el);
-  const src = "https://storage.test/preview.wav";
+  const src =
+    "https://storage.test/storage/v1/object/sign/ABCD1234-1234-5678-90ab-fedcba987654/eyJfixture.payload.signature/preview.wav";
+  const sanitized =
+    "https://storage.test/storage/v1/object/sign/[id]/[redacted]/preview.wav";
   Object.defineProperties(el, {
     currentSrc: { value: `${src}?token=private#private` },
     readyState: { value: 0 },
@@ -64,10 +67,10 @@ it("attaches sanitized audio state and media responses only for a failed duratio
     expect(attachment.contentType).toBe("application/json");
     expect(JSON.parse(attachment.body)).toEqual({
       audio: {
-        currentSrc: src,
+        currentSrc: sanitized,
         readyState: 0,
         networkState: 3,
-        error: { code: 4, message: `Cannot decode ${src}` },
+        error: { code: 4, message: `Cannot decode ${sanitized}` },
       },
       responses: [
         { status: 307, headers: {} },
@@ -82,6 +85,9 @@ it("attaches sanitized audio state and media responses only for a failed duratio
         },
       ],
     });
+    expect(log).toHaveBeenCalledWith(
+      `Karaoke duration failure: ${attachment.body}`,
+    );
     expect(JSON.stringify(log.mock.calls)).not.toContain("private");
     expect(events.listenerCount("response")).toBe(0);
   } finally {

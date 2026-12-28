@@ -1,10 +1,10 @@
 import { spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync } from "node:fs";
 import { constants } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { workspacePath } from "./lib/e2e-workspace.js";
+import { createWorkspace } from "./lib/e2e-workspace.js";
 import { runtimePath } from "./lib/envs.js";
 import { runtimeRoot } from "./lib/runtime.js";
 import { assertTestStack } from "./test-db-guard.js";
@@ -25,12 +25,9 @@ export async function prepareE2EServer(
   source: string,
   runtime: string,
   id: string = randomUUID(),
+  runner = process.pid,
 ): Promise<string> {
-  const parent = runtimePath(join(runtime, "e2e-servers"));
-  mkdirSync(parent, { recursive: true });
-  const target = workspacePath(runtime, id);
-  mkdirSync(target);
-  process.once("exit", () => rmSync(target, { recursive: true, force: true }));
+  const target = createWorkspace(runtime, id, runner);
   cpSync(source, target, {
     recursive: true,
     filter(path) {
@@ -158,6 +155,7 @@ async function main() {
     fileURLToPath(new URL("../", import.meta.url)),
     runtime,
     process.argv[3],
+    process.argv[4] ? Number(process.argv[4]) : process.pid,
   );
   const temp = join(runtime, "tmp");
   mkdirSync(temp, { recursive: true });
