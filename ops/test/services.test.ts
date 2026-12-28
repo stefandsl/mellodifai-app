@@ -10,7 +10,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { hostname, userInfo } from "node:os";
+import { userInfo } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -40,6 +40,12 @@ import {
   SERVICE_ACCOUNTS,
 } from "../services.js";
 import { testTempBase } from "./temp-base.js";
+
+// A Windows computer's DNS hostname can differ from its local account domain.
+vi.mock("node:os", async (original) => ({
+  ...(await original<typeof import("node:os")>()),
+  hostname: () => "dns-name.example.invalid",
+}));
 
 vi.mock("../rotate-db-passwords.js", () => ({ reapplyDbPasswords: vi.fn() }));
 vi.mock("../probe.js", () => ({ probe: vi.fn() }));
@@ -877,7 +883,14 @@ it.skipIf(process.platform !== "win32")(
           args.at(-1),
       ]),
     );
-    const machine = hostname().toLowerCase();
+    const result = await realRunner("powershell.exe", [
+      "-NoProfile",
+      "-NonInteractive",
+      "-Command",
+      "[Environment]::MachineName",
+    ]);
+    expect(result.code).toBe(0);
+    const machine = result.stdout.trim().toLowerCase();
     expect(owners).toEqual({
       3000: `${machine}\\mdf-web`,
       3010: `${machine}\\mdf-auth`,

@@ -149,6 +149,25 @@ it("finishes the stop wait when the supervisor pid is reused", async () => {
     wait.mockRestore();
   }
 });
+it("finishes the stop wait without querying a dead supervisor's identity", async () => {
+  vi.stubEnv("MELLODIFAI_ROOT", fixture());
+  processes.writeState(join(nativeLayout("e2e").run, "state.json"), {
+    supervisor: self,
+    phase: "ready",
+    updatedAt: "now",
+    services: {},
+  });
+  vi.mocked(host.sameProcess).mockResolvedValueOnce(true);
+  const alive = vi.spyOn(host, "pidAlive").mockReturnValue(false);
+  try {
+    await runNativeCommand("stop", "e2e", {}, { writeEnvFile: vi.fn() });
+    expect(host.sameProcess).toHaveBeenCalledTimes(1);
+    expect(alive).toHaveBeenCalledWith(self.pid);
+    expect(host.terminateTree).not.toHaveBeenCalled();
+  } finally {
+    alive.mockRestore();
+  }
+});
 it("stops orphan records in reverse order with creation-time identities", async () => {
   vi.stubEnv("MELLODIFAI_ROOT", fixture());
   const layout = nativeLayout("e2e");
