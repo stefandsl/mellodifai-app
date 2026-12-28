@@ -208,6 +208,15 @@ for (const journey of [
           exact: true,
         })
         .click();
+      const editorOrigin = new URL(page.url()).origin;
+      let crossOriginNavigations = 0;
+      page.on("request", (request) => {
+        if (
+          request.isNavigationRequest() &&
+          new URL(request.url()).origin !== editorOrigin
+        )
+          crossOriginNavigations++;
+      });
       for (const [name, filename] of [
         ["XML", "edit.fcpxml"],
         ["SRT", "edit.srt"],
@@ -217,8 +226,9 @@ for (const journey of [
         await link.click();
         expect((await downloaded).suggestedFilename()).toBe(filename);
       }
-      // In the WebKit trace this assertion passed after SRT, then the second href
-      // lookup hung. The open export must survive library refreshes between reads.
+      // Redirects to storage made WebKit start document navigations between
+      // the downloads and the next lookup in the open editor.
+      expect(crossOriginNavigations).toBe(0);
       const companion = dialog.locator(
         'a[download][href*="download=source.mp4"]',
       );

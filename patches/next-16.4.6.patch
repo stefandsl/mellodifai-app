@@ -1,0 +1,26 @@
+diff --git a/dist/server/body-streams.js b/dist/server/body-streams.js
+--- a/dist/server/body-streams.js
++++ b/dist/server/body-streams.js
+@@ -41,6 +41,9 @@
+ }
+ function replaceRequestBody(base, stream) {
+     for(const key in stream){
++        // A replayed body is still an HTTP IncomingMessage. Keep its socket
++        // teardown and its handling of a disconnect without an error listener.
++        if (key === '_destroy') continue;
+         let v = stream[key];
+         if (typeof v === 'function') {
+             v = v.bind(base);
+diff --git a/dist/esm/server/body-streams.js b/dist/esm/server/body-streams.js
+--- a/dist/esm/server/body-streams.js
++++ b/dist/esm/server/body-streams.js
+@@ -14,6 +14,9 @@
+ }
+ function replaceRequestBody(base, stream) {
+     for(const key in stream){
++        // A replayed body is still an HTTP IncomingMessage. Keep its socket
++        // teardown and its handling of a disconnect without an error listener.
++        if (key === '_destroy') continue;
+         let v = stream[key];
+         if (typeof v === 'function') {
+             v = v.bind(base);
