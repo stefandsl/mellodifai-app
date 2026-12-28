@@ -75,6 +75,10 @@ const webServer = {
   },
 } satisfies NonNullable<Exclude<PlaywrightTestConfig["webServer"], unknown[]>>;
 export default defineConfig({
+  reporter:
+    process.env.CI === "true"
+      ? [["dot"], ["./e2e/first-navigation-reporter.ts"]]
+      : undefined,
   testDir: "./e2e/site",
   outputDir: join(runtime, "test-results/web-site"),
   timeout: 90_000,

@@ -46,6 +46,10 @@ assertTestWebStack({
 
 const desktop = process.env.MDF_DESKTOP === "1";
 export default defineConfig({
+  reporter:
+    process.env.CI === "true"
+      ? [["dot"], ["./e2e/first-navigation-reporter.ts"]]
+      : undefined,
   grep: desktop ? /@desktop/ : undefined,
   grepInvert: desktop
     ? undefined
