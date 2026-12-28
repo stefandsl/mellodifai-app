@@ -56,7 +56,7 @@ begin
         else (kind='master' and render_attempt=owned_version.render_attempt) or kind='visualizer' end)
       order by (kind='master') desc, created_at desc, id limit 1;
     if source_id is null then raise exception 'rendered video required'; end if;
-    if operation in ('video_undo','video_redo') and not source_has_history then
+    if operation in ('video_render','video_check','video_undo','video_redo') and not source_has_history then
       raise exception 'edit history required';
     end if;
     -- The version row lock serializes the allocation of edit numbers.

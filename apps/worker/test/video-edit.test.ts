@@ -456,6 +456,7 @@ it.each([
   "mp4",
   "large mp4",
   "large mp4 upload error",
+  "lost patch response",
   "cancel upload",
   "upload failure",
   "local cleanup failure",
@@ -492,19 +493,20 @@ it.each([
     const controller = new AbortController();
     const largeMp4 = format.startsWith("large mp4");
     const uploadFailure = format.endsWith("failure");
+    const mp4 =
+      format === "mp4" ||
+      largeMp4 ||
+      uploadFailure ||
+      format === "lost patch response";
     const ctx = {
       db,
       job: {
         owner_id,
         payload: {
-          operation:
-            format === "mp4" || largeMp4 || uploadFailure
-              ? "video_reframe"
-              : "video_export_interchange",
-          params:
-            format === "mp4" || largeMp4 || uploadFailure
-              ? { aspect: "9:16", fit: "fill" }
-              : { format: format === "cancel upload" ? "xmeml" : format },
+          operation: mp4 ? "video_reframe" : "video_export_interchange",
+          params: mp4
+            ? { aspect: "9:16", fit: "fill" }
+            : { format: format === "cancel upload" ? "xmeml" : format },
           render_id,
           edit_render_id,
           take_id,
@@ -528,6 +530,36 @@ it.each([
       await writeFile(source, Buffer.concat([fullSizeClip, padding]));
       db.renders[0]!.preview_path = "previews/master-480p.mp4";
     } else await writeFile(source, sourceClip);
+    if (uploadFailure || format === "lost patch response") {
+      vi.mocked(editVideo).mockImplementationOnce(async () => {
+        const workspace = await mkdtemp(join(root, "video-edit-"));
+        const path = join(workspace, "main.mp4");
+        await writeFile(path, sourceClip);
+        return { workspace, path, subtitles: undefined, warnings: [] };
+      });
+    }
+    if (format === "lost patch response") {
+      const getRender = db.getRenderById.bind(db);
+      vi.spyOn(db, "getRenderById").mockImplementation(async (id) =>
+        structuredClone(await getRender(id)),
+      );
+      const patchRender = db.patchRender.bind(db);
+      const lost = new Error("render response lost");
+      vi.spyOn(db, "patchRender").mockImplementationOnce(async (id, patch) => {
+        await patchRender(id, patch);
+        throw lost;
+      });
+      await expect(videoEdit(ctx)).rejects.toBe(lost);
+      const saved = await db.getRenderById(edit_render_id);
+      expect(await readFile(saved!.path!)).toEqual(sourceClip);
+      expect(upload).toHaveBeenCalledWith(
+        saved!.preview_path,
+        saved!.path,
+        "video/mp4",
+      );
+      expect(remove).not.toHaveBeenCalled();
+      return;
+    }
     if (format === "cancel upload") {
       upload
         .mockImplementationOnce(async () => {})
@@ -542,12 +574,6 @@ it.each([
       return;
     }
     if (uploadFailure) {
-      vi.mocked(editVideo).mockImplementationOnce(async () => {
-        const workspace = await mkdtemp(join(root, "video-edit-"));
-        const path = join(workspace, "main.mp4");
-        await writeFile(path, sourceClip);
-        return { workspace, path, subtitles: undefined, warnings: [] };
-      });
       const failure = new Error("storage failure");
       upload.mockImplementationOnce(async () => {
         if (format === "local cleanup failure")

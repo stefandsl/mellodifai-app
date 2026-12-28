@@ -127,6 +127,11 @@ export const videoEdit: StageHandler = async (ctx) => {
     });
     return files;
   } catch (error) {
+    // A lost patch response can leave the row pointing at these files.
+    const saved = await ctx.db.getRenderById(output.id).catch(() => {
+      throw error;
+    });
+    if (saved?.path === path) throw error;
     await Promise.allSettled([
       rm(workspace, { recursive: true, force: true }),
       Promise.resolve().then(() => ctx.storage.remove?.(uploaded)),

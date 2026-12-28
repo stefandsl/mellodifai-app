@@ -351,34 +351,45 @@ it("allocates separate video edits for the owner and replays the original reques
   });
 });
 
-it("refuses legacy undo and redo before allocating a render or job", async () => {
-  await fixture(async (tx) => {
-    const owner = await actor(tx);
-    const { version } = await song(tx, owner);
-    const [source] =
-      await tx`insert into public.renders(owner_id,version_id,kind,render_attempt,path)
-      values(${owner.user_id},${version},'edit',1,'main.mp4') returning id`;
-    for (const op of ["video_undo", "video_redo"]) {
+it.each([31, 32])(
+  "refuses history operations at %i legacy edits before allocating a render or job",
+  async (count) => {
+    await fixture(async (tx) => {
+      const owner = await actor(tx);
+      const { version } = await song(tx, owner);
+      const renders =
+        await tx`insert into public.renders(owner_id,version_id,kind,render_attempt,path)
+      select ${owner.user_id},${version},'edit',n,'main.mp4' from generate_series(1,${count}::int) n returning id`;
+      for (const op of [
+        "video_render",
+        "video_check",
+        "video_undo",
+        "video_redo",
+      ]) {
+        expect(
+          await call(tx, "mdf_web", op, [
+            owner,
+            version,
+            { source_render_id: renders[0]!.id },
+          ]),
+          op,
+        ).toMatchObject({
+          ok: false,
+          code: "conflict",
+          message: "This edit has no history.",
+        });
+      }
       expect(
-        await call(tx, "mdf_web", op, [
-          owner,
-          version,
-          { source_render_id: source.id },
-        ]),
-      ).toMatchObject({
-        ok: false,
-        code: "conflict",
-        message: "This edit has no history.",
-      });
-    }
-    expect(
-      await tx`select id from public.renders where version_id=${version}`,
-    ).toEqual([source]);
-    expect(
-      await tx`select id from public.jobs where version_id=${version}`,
-    ).toHaveLength(0);
-  });
-});
+        (await tx`select id from public.renders where version_id=${version}`)
+          .map((row) => row.id)
+          .sort(),
+      ).toEqual(renders.map((row) => row.id).sort());
+      expect(
+        await tx`select id from public.jobs where version_id=${version}`,
+      ).toHaveLength(0);
+    });
+  },
+);
 
 it("caps new edits at 32 while replaying the last allocation", async () => {
   await fixture(async (tx) => {
