@@ -33,7 +33,11 @@ import { useAction } from "@/components/use-action";
 import type { ActionResult } from "@/lib/action-result";
 import type { LegacySchedule, ScheduleView } from "@/lib/ops/defs/publishing";
 import { pt } from "./copy";
-import { PostizPublish, usePostiz } from "./postiz-controls";
+import {
+  ownerConfirmedCancel,
+  PostizPublish,
+  usePostiz,
+} from "./postiz-controls";
 
 const OPEN = ["draft", "awaiting_approval", "scheduled", "publishing", "held"];
 const EDITABLE = ["draft", "awaiting_approval", "rejected", "expired"];
@@ -265,6 +269,34 @@ export function PublishDashboard({
       refresh(pt(lang, "scheduled")),
     );
 
+  function confirmCancel(plan: ScheduleView) {
+    if (plan.state !== "cancelled" || ownerConfirmedCancel(plan)) return null;
+    const unknown = plan.destinations.filter(
+      (d) => d.provider === "postiz" && d.state === "unknown",
+    );
+    if (!unknown.length) return null;
+    const targets = unknown.map((d) => {
+      const account = accounts.find(
+        (a) => a.accountId === d.account_id && a.platform === d.platform,
+      );
+      return `${account?.label || d.account_id} (${PLATFORM_LABELS[d.platform]})`;
+    });
+    return (
+      <Button
+        variant="outline"
+        disabled={pending}
+        onClick={() =>
+          run(
+            () => cancelPublication({ schedule_id: plan.schedule_id }),
+            refresh(),
+          )
+        }
+      >
+        {pt(lang, "postiz.confirmCancel")} · {targets.join(", ")}
+      </Button>
+    );
+  }
+
   return (
     <div className="grid gap-6">
       <PostizPublish
@@ -412,6 +444,7 @@ export function PublishDashboard({
               </CardTitle>
             </CardHeader>
             <CardContent className="grid gap-3">
+              {confirmCancel(current)}
               {current.held_reason ? (
                 <p className="text-sm">
                   {pt(
@@ -828,21 +861,26 @@ export function PublishDashboard({
           <ul className="grid gap-1 text-sm text-muted-foreground">
             {past.map((plan) => (
               <li key={plan.schedule_id}>
-                {romeTime(plan.created_at, lang)} ·{" "}
-                {pt(lang, `state.${plan.state}`)}
-                {plan.destinations[0]?.external_url ? (
-                  <>
-                    {" · "}
-                    <a
-                      className="underline"
-                      href={plan.destinations[0].external_url}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      {pt(lang, "link")}
-                    </a>
-                  </>
-                ) : null}
+                <Card size="sm">
+                  <CardContent>
+                    {romeTime(plan.created_at, lang)} ·{" "}
+                    {pt(lang, `state.${plan.state}`)}
+                    {plan.destinations[0]?.external_url ? (
+                      <>
+                        {" · "}
+                        <a
+                          className="underline"
+                          href={plan.destinations[0].external_url}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          {pt(lang, "link")}
+                        </a>
+                      </>
+                    ) : null}
+                    {confirmCancel(plan)}
+                  </CardContent>
+                </Card>
               </li>
             ))}
           </ul>

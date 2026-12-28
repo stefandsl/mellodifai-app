@@ -1,17 +1,22 @@
 import { randomUUID } from "node:crypto";
+import type { LookupFunction } from "node:net";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { fakePostiz } from "../../test/fake-postiz.js";
-import { PostizProvider } from "./postiz.js";
+import { PostizProvider, publicBase } from "./postiz.js";
 import type { PostDraft } from "./provider.js";
 
 let fake: Awaited<ReturnType<typeof fakePostiz>>;
 let provider: PostizProvider;
 beforeEach(async () => {
+  vi.stubEnv("MDF_DESKTOP", "1");
   fake = await fakePostiz();
   provider = new PostizProvider(fake);
 });
-afterEach(() => fake.close());
+afterEach(async () => {
+  vi.unstubAllEnvs();
+  await fake.close();
+});
 const draft: PostDraft = {
   platform: "threads",
   accountId: "threads-fixture",
@@ -128,24 +133,28 @@ it("sends YouTube's public visibility, audience and AI disclosure through the Po
   expect(fake.calls).toEqual(["youtube-fixture"]);
 });
 
-it("rejects remote HTTP before fetching", async () => {
-  vi.stubEnv("WORKER_FAKE", "0");
-  const fetch = vi
-    .spyOn(globalThis, "fetch")
-    .mockRejectedValue(new Error("unexpected request"));
-  try {
-    await expect(
-      new PostizProvider({
-        ...fake,
-        url: "http://postiz.example.invalid",
-      }).accounts(),
-    ).rejects.toMatchObject({ code: "postiz_url" });
-    expect(fetch).not.toHaveBeenCalled();
-  } finally {
-    fetch.mockRestore();
-    vi.unstubAllEnvs();
-  }
-});
+it.each(["0", "1"])(
+  "rejects remote HTTP before fetching in desktop mode %s",
+  async (desktop) => {
+    vi.stubEnv("MDF_DESKTOP", desktop);
+    vi.stubEnv("WORKER_FAKE", "0");
+    const fetch = vi
+      .spyOn(globalThis, "fetch")
+      .mockRejectedValue(new Error("unexpected request"));
+    try {
+      await expect(
+        new PostizProvider({
+          ...fake,
+          url: "http://postiz.example.invalid",
+        }).accounts(),
+      ).rejects.toMatchObject({ code: "postiz_url" });
+      expect(fetch).not.toHaveBeenCalled();
+    } finally {
+      fetch.mockRestore();
+      vi.unstubAllEnvs();
+    }
+  },
+);
 it("never follows an integration redirect", async () => {
   fake.control.redirect = true;
   await expect(provider.accounts()).rejects.toMatchObject({
@@ -172,4 +181,135 @@ it("rejects an oversized integrations response", async () => {
   await expect(provider.accounts()).rejects.toMatchObject({
     code: "postiz_response",
   });
+});
+
+it("returns unknown after ten full pages without the accepted id", async () => {
+  for (let i = 0; i <= 1000; i++)
+    fake.posts.push({ id: String(i), state: "PUBLISHED" });
+  expect(await provider.status("one", new Date().toISOString() + "|1000")).toBe(
+    "unknown",
+  );
+  expect(fake.requests).toHaveLength(10);
+});
+
+it("refuses a short configured key before requesting accounts", async () => {
+  await expect(
+    new PostizProvider({ ...fake, key: "x".repeat(15) }).accounts(),
+  ).rejects.toMatchObject({ code: "postiz_auth" });
+  expect(fake.requests).toHaveLength(0);
+});
+
+it("accepts public HTTPS hosts and rejects non-public hosted endpoints", () => {
+  vi.stubEnv("MDF_DESKTOP", "0");
+  vi.stubEnv("WORKER_FAKE", "0");
+  try {
+    for (const host of [
+      "localhost",
+      "localhost.",
+      "test.localhost...",
+      "100.127.255.255",
+      "224.0.0.1",
+      "240.0.0.1",
+      "255.255.255.255",
+      "198.19.255.255",
+      "192.0.0.255",
+      "[64:ff9b::a00:1]",
+      "[2002::1]",
+      "[::a00:1]",
+      "[ff02::1]",
+      "test.localhost",
+      "127.1",
+      "127.255.255.255",
+      "0.0.0.0",
+      "10.0.0.1",
+      "172.16.0.1",
+      "172.31.255.255",
+      "192.168.0.1",
+      "169.254.255.255",
+      "[::]",
+      "[::1]",
+      "[fe80::1]",
+      "[febf::1]",
+      "[fc00::1]",
+      "[fdff::1]",
+      "[::ffff:10.0.0.1]",
+      "[::ffff:7f00:1]",
+      "[::ffff:a9fe:1]",
+    ])
+      expect(() => publicBase("https://" + host), host).toThrow("postiz_url");
+    for (const host of ["127.0.0.1", "[::1]", "localhost."])
+      expect(() => publicBase("http://" + host)).toThrow("postiz_url");
+    for (const host of [
+      "postiz.example",
+      "8.8.8.8",
+      "172.32.0.1",
+      "[2606:4700::1111]",
+      "[::ffff:8.8.8.8]",
+    ])
+      expect(publicBase("https://" + host)).toBe(
+        "https://" + new URL("https://" + host).host + "/public/v1",
+      );
+    expect(() => publicBase("http://localhost:9000")).toThrow("postiz_url");
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
+it("allows a desktop owner's local Postiz service", () => {
+  vi.stubEnv("WORKER_FAKE", "0");
+  for (const host of [
+    "localhost:9000",
+    "127.0.0.1:7777",
+    "192.168.1.12",
+    "10.0.0.2",
+    "nas.local",
+  ]) {
+    for (const scheme of ["http", "https"]) {
+      const url = scheme + "://" + host;
+      expect(publicBase(url)).toBe(url + "/public/v1");
+    }
+  }
+});
+
+it("checks every hosted socket lookup, including mixed DNS answers", async () => {
+  vi.stubEnv("MDF_DESKTOP", "0");
+  vi.stubEnv("WORKER_FAKE", "0");
+  const answers = [{ address: "8.8.8.8", family: 4 }];
+  const resolve: LookupFunction = (_host, options, cb) =>
+    cb(null, options.all ? answers : "127.0.0.1", 4);
+  vi.resetModules();
+  vi.doMock("node:dns", () => ({ lookup: resolve }));
+  // Capture the actual connect settings on the dispatcher passed to fetch.
+  class FakeAgent {
+    constructor(readonly options: { connect: { lookup: LookupFunction } }) {}
+  }
+  vi.doMock("undici", () => ({ Agent: FakeAgent }));
+  const fetch = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValue(Response.json([]));
+  try {
+    const { PostizProvider: Provider } = await import("./postiz.js");
+    const name = "127.0.0.1.nip.io";
+    await new Provider({ ...fake, url: `https://${name}` }).accounts();
+    const init = fetch.mock.calls[0]?.[1] as { dispatcher?: FakeAgent };
+    expect(init.dispatcher).toBeInstanceOf(FakeAgent);
+    const lookup = init.dispatcher?.options.connect.lookup;
+    if (!lookup) throw Error("missing connect lookup");
+    const cb = vi.fn();
+    lookup(name, { all: true }, cb);
+    expect(cb).toHaveBeenLastCalledWith(null, answers, 4);
+    answers.push({ address: "127.0.0.1", family: 4 });
+    for (const all of [true, false]) {
+      lookup(name, { all }, cb);
+      expect(cb).toHaveBeenLastCalledWith(
+        expect.objectContaining({ code: "postiz_url" }),
+        "",
+      );
+    }
+  } finally {
+    fetch.mockRestore();
+    vi.doUnmock("node:dns");
+    vi.doUnmock("undici");
+    vi.resetModules();
+  }
 });

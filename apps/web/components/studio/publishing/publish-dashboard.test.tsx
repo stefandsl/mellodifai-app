@@ -1,4 +1,11 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({
@@ -28,7 +35,7 @@ function view(over: Partial<ScheduleView> = {}): ScheduleView {
   const base = structuredClone(scheduleView) as unknown as ScheduleView;
   return { ...base, state: "draft", approval: null, ...over };
 }
-function dashboard(current: ScheduleView) {
+function dashboard(current: ScheduleView, past: ScheduleView[] = []) {
   return (
     <LocaleProvider value="it">
       <PublishDashboard
@@ -38,7 +45,7 @@ function dashboard(current: ScheduleView) {
         thumbnailUrl={null}
         defaults={defaults}
         current={current}
-        past={[]}
+        past={past}
       />
     </LocaleProvider>
   );
@@ -204,6 +211,14 @@ it("lets the owner select the cancelled unknown account and localizes submission
     label: "Published owner",
   };
   const schedule = view({ state: "cancelled" });
+  schedule.events = [
+    {
+      at: schedule.created_at,
+      kind: "cancelled",
+      actor: "session",
+      detail: {},
+    },
+  ];
   const base = schedule.destinations[0];
   if (!base) throw new Error("fixture destination missing");
   schedule.destinations = [account, accepted].map((a) => ({
@@ -237,4 +252,75 @@ it("lets the owner select the cancelled unknown account and localizes submission
   expect(
     await screen.findByText("Ricollega questo account in Postiz."),
   ).toBeInTheDocument();
+});
+
+it("lets the owner confirm an agent cancellation after checking the unknown Postiz post", async () => {
+  const schedule = view({ state: "cancelled" });
+  const dest = schedule.destinations[0];
+  if (!dest) throw new Error("fixture destination missing");
+  Object.assign(dest, { provider: "postiz", state: "unknown" });
+  schedule.events = [
+    { at: schedule.created_at, kind: "cancelled", actor: "pat", detail: {} },
+  ];
+  Object.assign(dest, { account_id: "owner-current", platform: "threads" });
+  const past = structuredClone(schedule);
+  past.schedule_id = crypto.randomUUID();
+  past.destinations = [
+    { ...dest, account_id: "owner-past", platform: "linkedin" },
+  ];
+  await act(async () => {
+    render(
+      <PostizConnection
+        inspection={Promise.resolve({
+          url: "",
+          error: "",
+          accounts: [
+            {
+              accountId: "owner-current",
+              label: "Newsroom",
+              platform: "threads",
+              healthy: true,
+            },
+            {
+              accountId: "owner-past",
+              label: "Press desk",
+              platform: "linkedin",
+              healthy: true,
+            },
+          ],
+        })}
+      >
+        {dashboard(schedule, [past])}
+      </PostizConnection>,
+    );
+  });
+  const currentCard = screen
+    .getByTestId("publish-state")
+    .closest('[data-slot="card"]');
+  const confirm = /Ho verificato Postiz: consenti un nuovo piano/;
+  if (!(currentCard instanceof HTMLElement)) throw Error("missing status card");
+  const currentButton = within(currentCard).getByRole("button", {
+    name: confirm,
+  });
+  expect(currentButton).toHaveAccessibleName(/Newsroom \(Threads\)/);
+  await act(async () => {
+    fireEvent.click(currentButton);
+  });
+  expect(actions.cancelPublication).toHaveBeenCalledWith({
+    schedule_id: schedule.schedule_id,
+  });
+  const historyButton = screen.getByRole("button", {
+    name: /Press desk \(LinkedIn\)/,
+  });
+  expect(historyButton).toHaveAccessibleName(confirm);
+  expect(
+    historyButton.closest('[data-slot="card"]')?.closest("li"),
+  ).toBeTruthy();
+  expect(historyButton).toBeEnabled();
+  await act(async () => {
+    fireEvent.click(historyButton);
+  });
+  expect(actions.cancelPublication).toHaveBeenLastCalledWith({
+    schedule_id: past.schedule_id,
+  });
 });

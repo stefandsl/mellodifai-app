@@ -13,6 +13,7 @@ it("saves a verified key privately for the signed-in owner and keeps a working c
   const root = await mkdtemp(join(tmpdir(), "postiz-settings-"));
   const owner = randomUUID(),
     api = await fakePostiz();
+  vi.stubEnv("MDF_DESKTOP", "1");
   vi.stubEnv("MELLODIFAI_ROOT", root);
   try {
     expect(await connectPostiz(owner, api.url, api.key)).toHaveLength(3);

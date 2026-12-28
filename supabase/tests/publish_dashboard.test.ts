@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import type { Sql, TransactionSql } from "postgres";
-import { afterAll, expect, it } from "vitest";
+import { afterAll, expect, it, vi } from "vitest";
 import {
   type DispatchDb,
   dispatchTick,
@@ -10,6 +10,7 @@ import {
   FakeYouTubeClient,
   YouTubeProvider,
 } from "../../apps/worker/src/publishing/youtube";
+import { mediaTool } from "../../packages/shared/src/media-tools";
 import { PostizProvider } from "../../packages/shared/src/publishing/postiz";
 import { fakePostiz } from "../../packages/shared/test/fake-postiz";
 import { ownerSql } from "./helpers/pg";
@@ -1471,7 +1472,12 @@ it("the approval hash covers each cover's content, and a plan without covers kee
       from public.publish_schedules s where s.id=${id}`;
     expect(r2?.same).toBe(true);
     const covers = await withCovers(tx, owner.user_id, render);
-    await tx`update public.renders set qa_results=jsonb_set(qa_results,'{assets,title}',to_jsonb('CaffÃ¨'::text)) where id=${render}`;
+    await tx`update public.renders set qa_results=jsonb_set(qa_results,'{assets,title}',to_jsonb('Caffè'::text)) where id=${render}`;
+    expect(
+      (
+        await tx`select qa_results #>> '{assets,title}' as title from public.renders where id=${render}`
+      )[0]?.title,
+    ).toBe("Caff\u00e8");
     await op(tx, "publish_draft_edit", owner, id, "youtube", {
       cover: "cover-2",
     });
@@ -1486,7 +1492,12 @@ it("the approval hash covers each cover's content, and a plan without covers kee
     await tx`update public.renders set qa_results=jsonb_set(qa_results,'{assets,cover_candidates,1,frame_sec}','21'::jsonb) where id=${render}`;
     const frame = await hashOf();
     expect(frame).not.toBe(etag);
-    await tx`update public.renders set qa_results=jsonb_set(qa_results,'{assets,title}',to_jsonb('CaffÃ¨!'::text)) where id=${render}`;
+    await tx`update public.renders set qa_results=jsonb_set(qa_results,'{assets,title}',to_jsonb('Caffè!'::text)) where id=${render}`;
+    expect(
+      (
+        await tx`select qa_results #>> '{assets,title}' as title from public.renders where id=${render}`
+      )[0]?.title,
+    ).toBe("Caff\u00e8!");
     expect(await hashOf()).not.toBe(frame);
   });
 });
@@ -1781,6 +1792,14 @@ it.each(["session", "token"])(
       const { version } = await video(tx, owner.user_id);
       const unknown = { platform: "threads", account_id: "threads-fixture" };
       const accepted = { platform: "linkedin", account_id: "linkedin-fixture" };
+      expect(
+        await op(tx, "publish_rule_save", owner, {
+          platform: unknown.platform,
+          max_price_eur: 1,
+          require_veto_hours: 24,
+          active: true,
+        }),
+      ).toMatchObject({ ok: true });
       const canceller =
         kind === "session"
           ? owner
@@ -1808,6 +1827,9 @@ it.each(["session", "token"])(
       ).toMatchObject([{ state: "held", held_reason: "status_unknown" }]);
       expect((await submit(canceller, unknown)).ok).toBe(false);
       expect((await op(tx, "publish_cancel", canceller, id)).ok).toBe(true);
+      expect(
+        await tx`select actor from public.publish_events where schedule_id=${id} and kind='cancelled'`,
+      ).toEqual([{ actor: kind === "session" ? "session" : "pat" }]);
       expect(await submit(canceller, accepted)).toMatchObject({
         ok: false,
         code: "conflict",
@@ -1817,12 +1839,29 @@ it.each(["session", "token"])(
           ? { ok: true, data: { state: "scheduled" } }
           : { ok: false, code: "conflict" },
       );
+      if (kind === "token") {
+        for (let i = 0; i < 2; i++)
+          expect((await op(tx, "publish_cancel", owner, id)).ok).toBe(true);
+        expect(
+          await tx`select actor from public.publish_events where schedule_id=${id} and kind='cancelled' and actor='session'`,
+        ).toEqual([{ actor: "session" }]);
+        expect(await submit(owner, accepted)).toMatchObject({
+          ok: false,
+          code: "conflict",
+        });
+        expect(await submit(owner, unknown)).toMatchObject({
+          ok: true,
+          data: { state: "scheduled" },
+        });
+      }
     });
   },
 );
 
 it("a duplicate submit and repeated worker ticks create only one HTTP post per accepted account", async () => {
   const api = await fakePostiz();
+  vi.stubEnv("MDF_FFPROBE", mediaTool("ffprobe"));
+  vi.stubEnv("MDF_DESKTOP", "1");
   try {
     await fixture(async (tx) => {
       const owner = await actor(tx);
@@ -1891,6 +1930,7 @@ it("a duplicate submit and repeated worker ticks create only one HTTP post per a
       expect(api.calls).toHaveLength(4);
     });
   } finally {
+    vi.unstubAllEnvs();
     await api.close();
   }
 });
@@ -1899,6 +1939,7 @@ it.each(["expired queue", "missing post"])(
   "releases a Postiz plan after a %s",
   async (scenario) => {
     const api = await fakePostiz();
+    vi.stubEnv("MDF_DESKTOP", "1");
     try {
       await fixture(async (tx) => {
         const owner = await actor(tx);
@@ -1954,6 +1995,7 @@ it.each(["expired queue", "missing post"])(
         await plan(tx, owner, version);
       });
     } finally {
+      vi.unstubAllEnvs();
       await api.close();
     }
   },

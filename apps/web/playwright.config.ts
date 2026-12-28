@@ -44,7 +44,14 @@ assertTestWebStack({
   MDF_WEB_DATABASE_URL: process.env.MDF_AUTH_DATABASE_URL,
 });
 
+const desktop = process.env.MDF_DESKTOP === "1";
 export default defineConfig({
+  grep: desktop ? /@desktop/ : undefined,
+  grepInvert: desktop
+    ? undefined
+    : process.env.E2E_NO_AUDIO_OUTPUT === "1"
+      ? /@desktop|@audio-output/
+      : /@desktop/,
   testDir: "./e2e",
   // The public site has its own three-engine config (playwright.site.config.ts).
   testIgnore: ["site/**"],

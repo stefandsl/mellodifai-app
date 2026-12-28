@@ -36,6 +36,7 @@ export function maskedServerEnvironment(
           "TEST_DB_URL",
           "SUPABASE_URL",
           "WORKER_FAKE",
+          "MDF_DESKTOP",
           "MELLODIFAI_SIGNUP_OPEN",
           "MELLODIFAI_OWNER_EMAIL",
           "MELLODIFAI_TRUSTED_PROXY",

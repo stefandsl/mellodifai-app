@@ -1,8 +1,11 @@
 import { execFile } from "node:child_process";
+import { lookup } from "node:dns";
 import { openAsBlob } from "node:fs";
 import { readFile } from "node:fs/promises";
+import { BlockList, isIP, type LookupFunction } from "node:net";
 import { isAbsolute, join } from "node:path";
 import { promisify } from "node:util";
+import { Agent } from "undici";
 import { z } from "zod";
 import { mediaTool } from "../media-tools.js";
 import {
@@ -44,6 +47,47 @@ export async function savedConfig(owner: string): Promise<PostizConfig> {
   throw new PostizError("postiz_missing");
 }
 
+// BlockList also matches IPv4 subnets against IPv4-mapped IPv6 literals.
+const nonPublic = new BlockList();
+nonPublic.addSubnet("0.0.0.0", 8);
+nonPublic.addSubnet("10.0.0.0", 8);
+nonPublic.addSubnet("127.0.0.0", 8);
+nonPublic.addSubnet("169.254.0.0", 16);
+nonPublic.addSubnet("172.16.0.0", 12);
+nonPublic.addSubnet("192.168.0.0", 16);
+nonPublic.addSubnet("100.64.0.0", 10);
+nonPublic.addSubnet("192.0.0.0", 24);
+nonPublic.addSubnet("198.18.0.0", 15);
+nonPublic.addSubnet("224.0.0.0", 4);
+nonPublic.addSubnet("240.0.0.0", 4);
+nonPublic.addSubnet("::", 96, "ipv6");
+nonPublic.addSubnet("64:ff9b::", 96, "ipv6");
+nonPublic.addSubnet("2002::", 16, "ipv6");
+nonPublic.addSubnet("ff00::", 8, "ipv6");
+nonPublic.addSubnet("fc00::", 7, "ipv6");
+nonPublic.addSubnet("fe80::", 10, "ipv6");
+
+function blockedAddress(address: string) {
+  return nonPublic.check(address, isIP(address) === 6 ? "ipv6" : "ipv4");
+}
+
+// Validate the answers returned to the socket, including every auto-family candidate.
+function guardedLookup(resolve: LookupFunction): LookupFunction {
+  return (hostname, options, callback) =>
+    resolve(hostname, options, (err, result, family) => {
+      if (err) return callback(err, "");
+      const blocked =
+        typeof result === "string"
+          ? blockedAddress(result)
+          : result.some(({ address }) => blockedAddress(address));
+      if (blocked) return callback(new PostizError("postiz_url"), "");
+      callback(null, result, family);
+    });
+}
+
+const hostedAgent = new Agent({ connect: { lookup: guardedLookup(lookup) } });
+const desktopInstall = () => process.env.MDF_DESKTOP === "1";
+
 export function publicBase(value: string) {
   let url: URL;
   try {
@@ -51,14 +95,27 @@ export function publicBase(value: string) {
   } catch {
     throw new PostizError("postiz_url");
   }
-  const local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+  const host = url.hostname.replace(/^\[|\]$/g, "").replace(/\.+$/, "");
+  const desktop = desktopInstall();
+  const localHttp =
+    desktop &&
+    url.protocol === "http:" &&
+    (isIP(host)
+      ? blockedAddress(host)
+      : !host.includes(".") ||
+        /\.(?:localhost|local|lan|home\.arpa)$/.test(host));
   if (
-    (url.protocol !== "https:" && !(local && url.protocol === "http:")) ||
+    (url.protocol !== "https:" && !localHttp) ||
+    (!desktop &&
+      (host === "localhost" ||
+        host.endsWith(".localhost") ||
+        (isIP(host) !== 0 && blockedAddress(host)))) ||
     url.search ||
     url.hash ||
     url.username ||
     url.password ||
-    (process.env.WORKER_FAKE === "1" && !local)
+    (process.env.WORKER_FAKE === "1" &&
+      !(url.protocol === "http:" && url.hostname === "localhost"))
   )
     throw new PostizError("postiz_url");
   const base = url.href.replace(/\/+$/, "");
@@ -78,6 +135,7 @@ function platformFor(name: string) {
   return PLATFORMS.find((platform) => platform === name);
 }
 
+const MAX_STATUS_PAGES = 10;
 const postsPage = z.object({
   hasMore: z.boolean().optional(),
   posts: z.array(
@@ -100,15 +158,18 @@ export class PostizProvider implements PublishingProvider {
     schema: z.ZodType<T>,
     init: RequestInit = {},
   ) {
+    if (this.config.key.length < 16) throw new PostizError("postiz_auth");
     const base = publicBase(this.config.url);
     try {
-      const response = await fetch(base + path, {
+      const options = {
         ...init,
         headers: { ...init.headers, Authorization: this.config.key },
-        redirect: "error",
-        cache: "no-store",
+        redirect: "error" as const,
+        cache: "no-store" as const,
+        dispatcher: desktopInstall() ? undefined : hostedAgent,
         signal: AbortSignal.timeout(this.timeout),
-      });
+      };
+      const response = await fetch(base + path, options);
       if (!response.ok) {
         const denied = response.status === 401 || response.status === 403;
         const refused =
@@ -324,7 +385,7 @@ export class PostizProvider implements PublishingProvider {
       startDate: start.toISOString(),
       endDate: new Date(start.getTime() + 3 * 86400000).toISOString(),
     });
-    for (let page = 0; ; page++) {
+    for (let page = 0; page < MAX_STATUS_PAGES; page++) {
       range.set("page", String(page));
       const result = await this.request(`/posts?${range}`, postsPage);
       const post = result.posts.find((row) => row.id === id);
@@ -347,5 +408,6 @@ export class PostizProvider implements PublishingProvider {
             ? "pending"
             : "unknown";
     }
+    return "unknown";
   }
 }
