@@ -131,7 +131,10 @@ async function main() {
     ],
     {
       cwd: target,
-      env,
+      env: {
+        ...env,
+        NODE_OPTIONS: `--require="${join(target, "ops/t79.cjs")}"`,
+      },
       windowsHide: true,
       stdio: "inherit",
     },
