@@ -18,6 +18,8 @@ import { type RotatingLog, serviceLog } from "./logs.js";
 import type { ProcessSpec } from "./plan.js";
 import { retryInitialization } from "./start-retry.js";
 
+import { windowsStatePublisher } from "./windows-state.js";
+
 export interface RunningService {
   pid: number;
   /** Settles when the process is gone, for any reason. */
@@ -111,39 +113,15 @@ export function orderDefinitions<T extends { id: string; dependsOn: string[] }>(
   return ordered;
 }
 
-export function writeState(
-  path: string,
-  state: StackState,
-  log: (message: string) => void = console.warn,
-): void {
+const publishState =
+  process.platform === "win32" ? windowsStatePublisher() : renameSync;
+
+export function writeState(path: string, state: StackState): void {
   mkdirSync(dirname(path), { recursive: true });
   const temp = `${path}.${randomUUID()}.tmp`;
-  writeFileSync(temp, JSON.stringify(state, null, 2));
   try {
-    for (let attempt = 0; ; attempt++) {
-      try {
-        renameSync(temp, path);
-        if (attempt)
-          log(`state: published after ${attempt} Windows sharing retries`);
-        return;
-      } catch (error) {
-        const code = (error as NodeJS.ErrnoException).code;
-        // Windows can reject replacement while a status reader holds the old
-        // file. Keep the old complete snapshot and retry this same publication,
-        // never a service launch or database operation. Persistent denial fails.
-        if (
-          process.platform !== "win32" ||
-          !["EPERM", "EACCES", "EBUSY"].includes(code ?? "") ||
-          attempt >= 20
-        )
-          throw error;
-        if (!attempt)
-          log(
-            `state: Windows sharing conflict (${code}); retrying publication up to 20 times`,
-          );
-        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
-      }
-    }
+    writeFileSync(temp, JSON.stringify(state, null, 2));
+    publishState(temp, path);
   } finally {
     rmSync(temp, { force: true });
   }
@@ -250,7 +228,7 @@ export class Supervisor {
 
   private save(): void {
     this.state.updatedAt = new Date().toISOString();
-    writeState(this.options.statePath, this.state, this.log);
+    writeState(this.options.statePath, this.state);
   }
 
   private set(id: string, patch: Partial<ServiceState>): void {

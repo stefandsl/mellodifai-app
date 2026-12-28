@@ -1,27 +1,48 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import {
+  closeSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { Worker } from "node:worker_threads";
 import { expect, it, vi } from "vitest";
 import { type StackState, writeState } from "../../lib/native/processes.js";
 import { fixture } from "./fixtures.js";
 
+const { publish } = vi.hoisted(() => ({ publish: vi.fn() }));
+vi.mock("../../lib/native/windows-state.js", async (original) => {
+  const { windowsStatePublisher } =
+    await original<typeof import("../../lib/native/windows-state.js")>();
+  return {
+    windowsStatePublisher: () =>
+      publish.mockImplementation(windowsStatePublisher()),
+  };
+});
+
 it.skipIf(process.platform !== "win32")(
-  "publishes atomic state while another thread continuously reads it",
+  "publishes atomic state while a reader holds the original snapshot open",
   async () => {
-    const file = join(fixture(), "state.json");
+    const dir = fixture();
+    const file = join(dir, "state.json");
     writeFileSync(file, "{}");
-    // The reader opens the file again 1 ms after each read: sharing conflicts stay frequent,
-    // but under load a loop with no pause at all held the file through every one of the 21
-    // rename tries, which no real status reader does.
-    const reader = new Worker(
-      `const {parentPort,workerData}=require('node:worker_threads'); const fs=require('node:fs');const pause=new Int32Array(new SharedArrayBuffer(4));parentPort.postMessage('ready');for(;;){try{JSON.parse(fs.readFileSync(workerData,'utf8'))}catch{}Atomics.wait(pause,0,0,1)}`,
-      { eval: true, workerData: file },
+    const reader = openSync(file, "r");
+    const stop = new Int32Array(new SharedArrayBuffer(4));
+    const worker = new Worker(
+      `const { parentPort, workerData: { file, stop } } = require("node:worker_threads");
+       const { readFileSync } = require("node:fs");
+       let reads = 0;
+       do {
+         JSON.parse(readFileSync(file, "utf8"));
+         if (++reads === 1) parentPort.postMessage("reading");
+       } while (!Atomics.load(stop, 0));`,
+      { eval: true, workerData: { file, stop } },
     );
     try {
-      await new Promise<void>((resolve, reject) => {
-        reader.once("message", () => resolve());
-        reader.once("error", reject);
-      });
+      await once(worker, "message");
       const state: StackState = {
         supervisor: { pid: process.pid, startedAt: "test" },
         phase: "ready",
@@ -32,18 +53,24 @@ it.skipIf(process.platform !== "win32")(
         state.updatedAt = String(i);
         writeState(file, state);
       }
+      const exited = once(worker, "exit");
+      Atomics.store(stop, 0, 1);
+      expect(await exited).toEqual([0]);
+      expect(readFileSync(reader, "utf8")).toBe("{}");
       expect(JSON.parse(readFileSync(file, "utf8")).updatedAt).toBe("199");
     } finally {
-      await reader.terminate();
+      closeSync(reader);
+      await worker.terminate();
     }
   },
   30_000,
 );
 
 it.skipIf(process.platform !== "win32")(
-  "bounds a persistent sharing denial and keeps the previous complete state",
+  "immediately reports a persistent sharing denial and keeps the previous complete state",
   async () => {
-    const file = join(fixture(), "state.json");
+    const dir = fixture();
+    const file = join(dir, "state.json");
     writeFileSync(file, JSON.stringify({ previous: true }));
     const holder = spawn(
       "powershell.exe",
@@ -60,10 +87,6 @@ it.skipIf(process.platform !== "win32")(
       },
     );
     const waits = vi.spyOn(Atomics, "wait");
-    // Model a scheduler that resumes the publisher 100 ms after each wait.
-    const clock = vi
-      .spyOn(performance, "now")
-      .mockImplementation(() => waits.mock.calls.length * 100);
     const exited = new Promise<void>((done) =>
       holder.once("exit", () => done()),
     );
@@ -72,30 +95,24 @@ it.skipIf(process.platform !== "win32")(
         holder.stdout.once("data", () => done());
         holder.once("error", fail);
       });
-      const messages: string[] = [];
+      publish.mockClear();
       const start = Date.now();
       expect(() =>
-        writeState(
-          file,
-          {
-            supervisor: { pid: 1, startedAt: "test" },
-            phase: "ready",
-            updatedAt: "test",
-            services: {},
-          },
-          (m) => messages.push(m),
-        ),
-      ).toThrow(/EPERM|EACCES|EBUSY/);
-      expect(waits).toHaveBeenCalledTimes(20);
+        writeState(file, {
+          supervisor: { pid: 1, startedAt: "test" },
+          phase: "ready",
+          updatedAt: "test",
+          services: {},
+        }),
+      ).toThrow(/Replace state publication failed \(Win32 (5|32)\)/);
+      expect(publish).toHaveBeenCalledTimes(1);
+      expect(waits).toHaveBeenCalledTimes(0);
       expect(Date.now() - start).toBeLessThan(5000);
-      expect(messages.some((m) => m.includes("retrying publication"))).toBe(
-        true,
-      );
+      expect(readdirSync(dir)).toEqual(["state.json"]);
       expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({
         previous: true,
       });
     } finally {
-      clock.mockRestore();
       waits.mockRestore();
       holder.stdin.end("\n");
       await exited;
@@ -103,5 +120,3 @@ it.skipIf(process.platform !== "win32")(
   },
   15_000,
 );
-
-import { spawn } from "node:child_process";
