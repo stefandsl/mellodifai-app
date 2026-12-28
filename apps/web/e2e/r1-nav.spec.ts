@@ -122,7 +122,8 @@ for (const recovery of ["queued", "one-shot", "timeout"] as const) {
         timeline.push(`${Date.now() - started}ms ${event}`);
       };
       page.on("console", (message) => {
-        if (message.text().startsWith("r1:")) record(message.text());
+        if (message.text() === "r1:library-click")
+          record("library anchor click");
       });
       page.on("framenavigated", (frame) => {
         if (frame === page.mainFrame())
@@ -140,30 +141,18 @@ for (const recovery of ["queued", "one-shot", "timeout"] as const) {
       page.on("requestfinished", (req) => logRequest("finished", req));
       page.on("requestfailed", (req) => logRequest("failed", req));
       await page.evaluate(() => {
-        for (const type of ["pointerdown", "mousedown", "mouseup", "click"]) {
-          document.addEventListener(
-            type,
-            (event) => {
-              const path = event
-                .composedPath()
-                .map((node) =>
-                  node instanceof Element
-                    ? node.tagName +
-                      "#" +
-                      node.id +
-                      "." +
-                      node.className +
-                      (node.getAttribute("href") ?? "")
-                    : node.constructor.name,
-                );
-              const { clientX, clientY } = event as MouseEvent;
-              console.info(
-                "r1:" + type + " " + JSON.stringify({ clientX, clientY, path }),
-              );
-            },
-            true,
-          );
-        }
+        document.addEventListener(
+          "click",
+          (event) => {
+            if (
+              event.target instanceof Element &&
+              event.target.closest('a[href="/library"]')
+            ) {
+              console.info("r1:library-click");
+            }
+          },
+          { capture: true },
+        );
       });
 
       page.on("response", async (res) => {
@@ -256,26 +245,6 @@ for (const recovery of ["queued", "one-shot", "timeout"] as const) {
           exact: true,
         });
         await expect(library).toBeVisible();
-        record(
-          await library.evaluate((link) => {
-            const rect = link.getBoundingClientRect();
-            const x = rect.x + rect.width / 2;
-            const y = rect.y + rect.height / 2;
-            const hit = document.elementFromPoint(x, y);
-            return (
-              "r1:centre " +
-              JSON.stringify({
-                x,
-                y,
-                tag: hit?.tagName,
-                href: hit?.closest("a")?.getAttribute("href"),
-                className: hit?.className,
-                scale: devicePixelRatio,
-                scrollY,
-              })
-            );
-          }),
-        );
         await library.click();
         await expect(page).toHaveURL(/\/library$/u);
 
