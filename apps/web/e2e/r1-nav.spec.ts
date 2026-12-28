@@ -242,7 +242,10 @@ for (const recovery of ["queued", "one-shot", "timeout"] as const) {
         // The client navigation must commit while the original request remains held.
         // Activate the link with Enter so the click goes to this anchor even
         // if WebKit changes the pointer target during the live timeline update.
-        const library = page.getByRole("link", { name: "Libreria", exact: true });
+        const library = page.getByRole("link", {
+          name: "Libreria",
+          exact: true,
+        });
         await expect(library).toBeVisible();
         await library.press("Enter");
         await expect(page).toHaveURL(/\/library$/u);
