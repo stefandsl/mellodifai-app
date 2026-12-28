@@ -90,6 +90,37 @@ export function installE2EDependencies(
     throw new Error("E2E runtime dependency installation failed");
 }
 
+export async function serveBuiltE2EWorkspace(
+  target: string,
+  pnpm: string,
+  port: number,
+  env: NodeJS.ProcessEnv,
+): Promise<void> {
+  // Build with this isolated stack's public Supabase configuration. Starting
+  // only the compiled app keeps the dev watcher and lazy compilation out of
+  // browser navigation (including Server Actions and client-side requests).
+  const runNext = (args: string[]) =>
+    new Promise<void>((done, reject) => {
+      const child = spawn(
+        process.execPath,
+        [pnpm, "--filter", "@mellodifai/web", "exec", "next", ...args],
+        { cwd: target, env, windowsHide: true, stdio: "inherit" },
+      );
+      const terminate = () => child.kill("SIGTERM");
+      process.once("SIGINT", terminate);
+      process.once("SIGTERM", terminate);
+      child.on("error", reject);
+      child.once("close", (code) => {
+        process.off("SIGINT", terminate);
+        process.off("SIGTERM", terminate);
+        if (code === 0) done();
+        else reject(new Error(`E2E Next ${args[0]} failed (exit ${code})`));
+      });
+    });
+  await runNext(["build"]);
+  await runNext(["start", "-H", "127.0.0.1", "-p", String(port)]);
+}
+
 async function main() {
   assertTestStack(process.env);
   const port = Number(process.argv[2]);
@@ -112,38 +143,11 @@ async function main() {
     TMPDIR: temp,
     npm_config_cache: join(runtime, "cache/npm"),
     NEXT_TELEMETRY_DISABLED: "1",
+    MDF_UNATTENDED_BUILD: "1",
   };
   installE2EDependencies(target, pnpm, runtime, env);
   console.log(`E2E Next runtime: ${target}`);
-  const child = spawn(
-    process.execPath,
-    [
-      pnpm,
-      "--filter",
-      "@mellodifai/web",
-      "exec",
-      "next",
-      "dev",
-      "-H",
-      "127.0.0.1",
-      "-p",
-      String(port),
-    ],
-    {
-      cwd: target,
-      env,
-      windowsHide: true,
-      stdio: "inherit",
-    },
-  );
-  for (const signal of ["SIGINT", "SIGTERM"] as const)
-    process.on(signal, () => child.kill(signal));
-  child.on("error", () => {
-    process.exitCode = 1;
-  });
-  child.on("exit", (code) => {
-    process.exitCode = code ?? 1;
-  });
+  await serveBuiltE2EWorkspace(target, pnpm, port, env);
 }
 
 if (
