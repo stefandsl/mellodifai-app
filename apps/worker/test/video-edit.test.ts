@@ -12,7 +12,7 @@ import {
   utimes,
   writeFile,
 } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { type TimelineOp, videoEffects } from "@mellodifai/shared";
@@ -1166,34 +1166,41 @@ it.each(["render", "history"])(
     }),
 );
 
-it("refuses a history directory linked to a sibling edit", () =>
-  withFolder(async (root) => {
-    const source = join(root, "clip.mp4");
-    await writeFile(source, sourceClip);
-    const saved = await editVideo(
-      root,
-      source,
-      reframe,
-      null,
-      new AbortController().signal,
-    );
-    const linked = join(root, "video-edit-linked");
-    await symlink(
-      saved.workspace,
-      linked,
-      process.platform === "win32" ? "junction" : "dir",
-    );
-    await expect(
-      editVideo(
+it.each(["junction", "traversal"])(
+  "refuses a history directory reached through %s",
+  (kind) =>
+    withFolder(async (root) => {
+      const source = join(root, "clip.mp4");
+      await writeFile(source, sourceClip);
+      const saved = await editVideo(
         root,
-        join(linked, "main.mp4"),
-        {
-          operation: "video_undo",
-          version_id: reframe.version_id,
-          source_render_id: randomUUID(),
-        },
+        source,
+        reframe,
         null,
         new AbortController().signal,
-      ),
-    ).rejects.toThrow("could not be completed");
-  }));
+      );
+      const linked = join(root, "video-edit-linked");
+      await symlink(
+        saved.workspace,
+        linked,
+        process.platform === "win32" ? "junction" : "dir",
+      );
+      const alias =
+        kind === "junction"
+          ? join(linked, "main.mp4")
+          : linked + "/../" + basename(saved.workspace) + "/main.mp4";
+      await expect(
+        editVideo(
+          root,
+          alias,
+          {
+            operation: "video_undo",
+            version_id: reframe.version_id,
+            source_render_id: randomUUID(),
+          },
+          null,
+          new AbortController().signal,
+        ),
+      ).rejects.toThrow("could not be completed");
+    }),
+);

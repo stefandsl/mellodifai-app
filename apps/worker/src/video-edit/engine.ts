@@ -102,6 +102,7 @@ export async function editVideo(
     if (isHistoryOperation(edit.operation)) {
       const dir = dirname(input);
       if (
+        source.split(/[\\/]/u).includes("..") ||
         dirname(dir) !== base ||
         !/^video-edit-[a-zA-Z0-9]+$/u.test(basename(dir)) ||
         !(await lstat(dirname(source))).isDirectory() ||
@@ -217,10 +218,7 @@ export async function editVideo(
       "composition-ops.json",
       "media-id.json",
     ]);
-    if (subtitles) {
-      outputs.add(basename(subtitles));
-      outputs.add("source.mp4");
-    }
+    if (subtitles) outputs.add(basename(subtitles));
     for (const entry of await readdir(workspace)) {
       if (!outputs.has(entry))
         await rm(join(workspace, entry), { recursive: true, force: true });
