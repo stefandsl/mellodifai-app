@@ -5,10 +5,12 @@ import * as host from "../../lib/native/host.js";
 import { nativeLayout } from "../../lib/native/layout.js";
 import { acquireLease, withStackLease } from "../../lib/native/lease.js";
 import { verifiedPostmaster } from "../../lib/native/postgres.js";
+import * as processes from "../../lib/native/processes.js";
 import { type StackState, Supervisor } from "../../lib/native/processes.js";
 import {
   assertPortsFree,
   nativeStatus,
+  runNativeCommand,
   stopOrphans,
 } from "../../lib/native/stack.js";
 import type { Runner } from "../../lib/run.js";
@@ -116,6 +118,36 @@ it("does not trust a state file pointing at a reused pid", async () => {
   expect(
     (await nativeStatus("e2e")).services.find((s) => s.id === "gateway")?.pid,
   ).toBeNull();
+});
+it("finishes the stop wait when the supervisor pid is reused", async () => {
+  vi.stubEnv("MELLODIFAI_ROOT", fixture());
+  const layout = nativeLayout("e2e");
+  const supervisor = { pid: process.pid, startedAt: "original" };
+  processes.writeState(join(layout.run, "state.json"), {
+    supervisor,
+    phase: "ready",
+    updatedAt: "now",
+    services: {},
+  });
+  // Alive at admission and at the first poll, replaced before the second.
+  vi.mocked(host.sameProcess)
+    .mockResolvedValueOnce(true)
+    .mockResolvedValueOnce(true);
+  const wait = vi
+    .spyOn(processes, "waitFor")
+    .mockImplementation(async (gone) => {
+      expect(await gone()).toBe(false);
+      expect(await gone()).toBe(true);
+      return true;
+    });
+  try {
+    await runNativeCommand("stop", "e2e", {}, { writeEnvFile: vi.fn() });
+    expect(wait).toHaveBeenCalledOnce();
+    expect(host.sameProcess).toHaveBeenNthCalledWith(3, supervisor);
+    expect(host.terminateTree).not.toHaveBeenCalled();
+  } finally {
+    wait.mockRestore();
+  }
 });
 it("stops orphan records in reverse order with creation-time identities", async () => {
   vi.stubEnv("MELLODIFAI_ROOT", fixture());

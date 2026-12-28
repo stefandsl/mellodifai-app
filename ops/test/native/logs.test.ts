@@ -17,6 +17,7 @@ import {
   watchDataDisk,
 } from "../../lib/native/logs.js";
 import { childService, runLogged } from "../../lib/native/processes.js";
+import * as commands from "../../lib/run.js";
 import { fixture } from "./fixtures.js";
 
 // Synthetic credentials: they open nothing.
@@ -229,6 +230,21 @@ it("refuses to start below the data volume reserve and warns once while running"
 
 it("stops a live service using its recorded host identity", async () => {
   const dir = fixture();
+  const identityQuery = vi.fn((pid: number) => ({
+    code: 0,
+    stdout: `${pid} recorded-creation-time\n`,
+    stderr: "",
+  }));
+  const realRunner = commands.realRunner;
+  const runner = vi
+    .spyOn(commands, "realRunner")
+    .mockImplementation((cmd, args, opts) => {
+      if (cmd === "powershell.exe" && opts?.env?.MDF_PIDS)
+        return Promise.resolve(identityQuery(Number(opts.env.MDF_PIDS)));
+      if (cmd === "ps")
+        return Promise.resolve(identityQuery(Number(args.at(-1))));
+      return realRunner(cmd, args, opts);
+    });
   const terminate = vi.spyOn(host, "terminateTree");
   const child = await childService(
     {
@@ -248,7 +264,13 @@ it("stops a live service using its recorded host identity", async () => {
     await child.stop();
     expect(terminate).toHaveBeenCalledWith(identity);
     expect(host.pidAlive(child.pid)).toBe(false);
+    expect(identityQuery.mock.calls).toEqual([
+      [child.pid],
+      [child.pid],
+      [child.pid],
+    ]);
   } finally {
+    runner.mockRestore();
     terminate.mockRestore();
     if (host.pidAlive(child.pid)) process.kill(child.pid, "SIGKILL");
     await child.exited;

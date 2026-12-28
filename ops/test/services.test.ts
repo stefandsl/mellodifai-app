@@ -10,7 +10,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { userInfo } from "node:os";
+import { hostname, userInfo } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -864,6 +864,66 @@ it.skipIf(process.platform !== "win32")(
     expect(Object.keys(owners).sort()).toEqual(["3000", "3010", "3080"]);
     for (const owner of Object.values(owners))
       expect(owner).toMatch(/^[^\\]+\\[^\\]+$/);
+  },
+);
+
+it.skipIf(process.platform !== "win32")(
+  "qualifies local port owners without COMPUTERNAME",
+  async () => {
+    const owners = await expectedPortOwners((cmd, args) =>
+      realRunner(cmd, [
+        ...args.slice(0, -1),
+        "Remove-Item Env:COMPUTERNAME -ErrorAction SilentlyContinue; function Get-LocalUser { $true }; " +
+          args.at(-1),
+      ]),
+    );
+    const machine = hostname().toLowerCase();
+    expect(owners).toEqual({
+      3000: `${machine}\\mdf-web`,
+      3010: `${machine}\\mdf-auth`,
+      3080: `${machine}\\mdf-web`,
+    });
+  },
+);
+
+it.skipIf(process.platform !== "win32")(
+  "validates the installed service credential without COMPUTERNAME",
+  async () => {
+    const root = mkdtempSync(join(testTempBase(), "credential-identity-"));
+    const setup = `
+Remove-Item Env:COMPUTERNAME -ErrorAction SilentlyContinue
+function Import-Clixml { @{UserName=([Environment]::MachineName+'\\mdf-web')} }
+`;
+    try {
+      const provision = installCommands({ root }).find((args) =>
+        args.at(-1)?.includes("Get-LocalUser -Name 'mdf-web' -ErrorAction"),
+      );
+      expect(provision).toBeDefined();
+      const result = await realRunner("powershell.exe", [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        setup +
+          "function Get-LocalUser { $true }; function Test-Path { $true }; " +
+          provision?.at(-1),
+      ]);
+      expect(result.code).toBe(0);
+      const violations = await icaclsProbe("mdf-web", root, (cmd, args, opts) =>
+        realRunner(
+          cmd,
+          [
+            ...args.slice(0, -1),
+            setup +
+              "function Start-Job { Write-Output 'validated'; exit 0 }; " +
+              args.at(-1),
+          ],
+          opts,
+        ),
+      );
+      expect(violations).toEqual(["validated"]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   },
 );
 

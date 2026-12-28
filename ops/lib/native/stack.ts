@@ -23,7 +23,6 @@ import { NativeDiagnosticError, redactServiceOutput } from "./diagnostics.js";
 import {
   assertNativeDiskFree,
   assertObjectMetadataSupport,
-  pidAlive,
   portOpen,
   processIdentities,
   sameProcess,
@@ -165,7 +164,7 @@ async function stopNative(layout: NativeLayout): Promise<void> {
     mkdirSync(layout.run, { recursive: true });
     writeFileSync(stopRequestPath(layout), new Date().toISOString());
     const gone = await waitFor(
-      async () => !pidAlive(state.supervisor.pid),
+      async () => !(await sameProcess(state.supervisor)),
       180_000,
       500,
     );
