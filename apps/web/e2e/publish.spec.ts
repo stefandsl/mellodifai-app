@@ -426,9 +426,9 @@ test("a standing rule from the settings approves an agent's request with a long 
   }
 });
 
-test("@desktop owner connects Postiz, publishes to three accounts and retries only the refused account", async ({
-  page,
-}) => {
+test("owner connects Postiz, publishes to three accounts and retries only the refused account", {
+  tag: "@desktop",
+}, async ({ page }) => {
   const fake = await fakePostiz();
   const previous = process.env.PUBLISH_DISPATCH_INTERVAL_MS;
   let worker: ChildProcess | undefined;

@@ -213,14 +213,12 @@ jobs:
           MDF_DESKTOP: "1"
         run: |
           $env:MDF_FFPROBE = (Get-Command ffprobe -CommandType Application | Select-Object -First 1).Source
-          & ./.github/scripts/measure-e2e.ps1 { pnpm --filter @mellodifai/web exec playwright test -c playwright.studio.config.ts --project=${{ matrix.browser }} --grep '@desktop' }
+          & ./.github/scripts/measure-e2e.ps1 { pnpm --filter @mellodifai/web exec playwright test -c playwright.studio.config.ts --project=${{ matrix.browser }} }
       - name: Studio journeys on ${{ matrix.browser }}
         env:
           E2E_NO_AUDIO_OUTPUT: ${{ steps.webkit-audio.outputs.no_output }}
         run: |
-          $exclude = '@desktop'
-          if ($env:E2E_NO_AUDIO_OUTPUT -eq '1') { $exclude += '|@audio-output' }
-          & ./.github/scripts/measure-e2e.ps1 { pnpm --filter @mellodifai/web exec playwright test -c playwright.studio.config.ts --project=${{ matrix.browser }} --grep-invert $exclude }
+          & ./.github/scripts/measure-e2e.ps1 { pnpm --filter @mellodifai/web exec playwright test -c playwright.studio.config.ts --project=${{ matrix.browser }} }
       - name: Public site checks on ${{ matrix.browser }}
         run: |
           & ./.github/scripts/measure-e2e.ps1 { pnpm --filter @mellodifai/web exec playwright test -c playwright.site.config.ts --project=${{ matrix.browser }} }
