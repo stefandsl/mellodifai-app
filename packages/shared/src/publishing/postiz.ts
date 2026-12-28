@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { openAsBlob } from "node:fs";
 import { readFile } from "node:fs/promises";
+import { BlockList, isIP } from "node:net";
 import { isAbsolute, join } from "node:path";
 import { promisify } from "node:util";
 import { z } from "zod";
@@ -44,6 +45,19 @@ export async function savedConfig(owner: string): Promise<PostizConfig> {
   throw new PostizError("postiz_missing");
 }
 
+// BlockList also matches IPv4 subnets against IPv4-mapped IPv6 literals.
+const nonPublic = new BlockList();
+nonPublic.addSubnet("0.0.0.0", 8);
+nonPublic.addSubnet("10.0.0.0", 8);
+nonPublic.addSubnet("127.0.0.0", 8);
+nonPublic.addSubnet("169.254.0.0", 16);
+nonPublic.addSubnet("172.16.0.0", 12);
+nonPublic.addSubnet("192.168.0.0", 16);
+nonPublic.addAddress("::", "ipv6");
+nonPublic.addAddress("::1", "ipv6");
+nonPublic.addSubnet("fc00::", 7, "ipv6");
+nonPublic.addSubnet("fe80::", 10, "ipv6");
+
 export function publicBase(value: string) {
   let url: URL;
   try {
@@ -51,9 +65,15 @@ export function publicBase(value: string) {
   } catch {
     throw new PostizError("postiz_url");
   }
-  const local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+  const local = url.protocol === "http:" && url.hostname === "localhost";
+  const host = url.hostname.replace(/^\[|\]$|\.$/g, "");
+  const family = isIP(host);
   if (
-    (url.protocol !== "https:" && !(local && url.protocol === "http:")) ||
+    (!local &&
+      (url.protocol !== "https:" ||
+        host === "localhost" ||
+        host.endsWith(".localhost"))) ||
+    (family !== 0 && nonPublic.check(host, family === 6 ? "ipv6" : "ipv4")) ||
     url.search ||
     url.hash ||
     url.username ||
@@ -78,6 +98,7 @@ function platformFor(name: string) {
   return PLATFORMS.find((platform) => platform === name);
 }
 
+const MAX_STATUS_PAGES = 10;
 const postsPage = z.object({
   hasMore: z.boolean().optional(),
   posts: z.array(
@@ -100,6 +121,7 @@ export class PostizProvider implements PublishingProvider {
     schema: z.ZodType<T>,
     init: RequestInit = {},
   ) {
+    if (this.config.key.length < 16) throw new PostizError("postiz_auth");
     const base = publicBase(this.config.url);
     try {
       const response = await fetch(base + path, {
@@ -324,7 +346,7 @@ export class PostizProvider implements PublishingProvider {
       startDate: start.toISOString(),
       endDate: new Date(start.getTime() + 3 * 86400000).toISOString(),
     });
-    for (let page = 0; ; page++) {
+    for (let page = 0; page < MAX_STATUS_PAGES; page++) {
       range.set("page", String(page));
       const result = await this.request(`/posts?${range}`, postsPage);
       const post = result.posts.find((row) => row.id === id);
@@ -347,5 +369,6 @@ export class PostizProvider implements PublishingProvider {
             ? "pending"
             : "unknown";
     }
+    return "unknown";
   }
 }

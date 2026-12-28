@@ -125,6 +125,12 @@ export function PostizSettings({ lang }: { lang: Lang }) {
     </section>
   );
 }
+export function ownerConfirmedCancel(plan: ScheduleView) {
+  return plan.events.some(
+    (event) => event.kind === "cancelled" && event.actor === "session",
+  );
+}
+
 export function PostizPublish({
   lang,
   accounts,
@@ -153,7 +159,11 @@ export function PostizPublish({
       !destinations.some(
         (d) =>
           d.account_id === a.accountId &&
-          !(current?.state === "cancelled" && d.state === "unknown") &&
+          !(
+            current?.state === "cancelled" &&
+            d.state === "unknown" &&
+            ownerConfirmedCancel(current)
+          ) &&
           !["cancelled", "vetoed", "draft"].includes(d.state),
       ),
   );

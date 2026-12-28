@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { fakePostiz } from "../../test/fake-postiz.js";
-import { PostizProvider } from "./postiz.js";
+import { PostizProvider, publicBase } from "./postiz.js";
 import type { PostDraft } from "./provider.js";
 
 let fake: Awaited<ReturnType<typeof fakePostiz>>;
@@ -172,4 +172,66 @@ it("rejects an oversized integrations response", async () => {
   await expect(provider.accounts()).rejects.toMatchObject({
     code: "postiz_response",
   });
+});
+
+it("returns unknown after ten full pages without the accepted id", async () => {
+  for (let i = 0; i <= 1000; i++)
+    fake.posts.push({ id: String(i), state: "PUBLISHED" });
+  expect(await provider.status("one", new Date().toISOString() + "|1000")).toBe(
+    "unknown",
+  );
+  expect(fake.requests).toHaveLength(10);
+});
+
+it("refuses a short configured key before requesting accounts", async () => {
+  await expect(
+    new PostizProvider({ ...fake, key: "x".repeat(15) }).accounts(),
+  ).rejects.toMatchObject({ code: "postiz_auth" });
+  expect(fake.requests).toHaveLength(0);
+});
+
+it("accepts public HTTPS hosts and only the explicit HTTP localhost exception", () => {
+  vi.stubEnv("WORKER_FAKE", "0");
+  try {
+    for (const host of [
+      "localhost",
+      "localhost.",
+      "test.localhost",
+      "127.1",
+      "127.255.255.255",
+      "0.0.0.0",
+      "10.0.0.1",
+      "172.16.0.1",
+      "172.31.255.255",
+      "192.168.0.1",
+      "169.254.255.255",
+      "[::]",
+      "[::1]",
+      "[fe80::1]",
+      "[febf::1]",
+      "[fc00::1]",
+      "[fdff::1]",
+      "[::ffff:10.0.0.1]",
+      "[::ffff:7f00:1]",
+      "[::ffff:a9fe:1]",
+    ])
+      expect(() => publicBase("https://" + host), host).toThrow("postiz_url");
+    for (const host of ["127.0.0.1", "[::1]", "localhost."])
+      expect(() => publicBase("http://" + host)).toThrow("postiz_url");
+    for (const host of [
+      "postiz.example",
+      "8.8.8.8",
+      "172.32.0.1",
+      "[2606:4700::1111]",
+      "[::ffff:8.8.8.8]",
+    ])
+      expect(publicBase("https://" + host)).toBe(
+        "https://" + new URL("https://" + host).host + "/public/v1",
+      );
+    expect(publicBase("http://localhost:9000")).toBe(
+      "http://localhost:9000/public/v1",
+    );
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });

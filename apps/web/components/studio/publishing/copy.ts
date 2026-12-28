@@ -21,6 +21,7 @@ const it = {
     "Postiz ha segnalato che la pubblicazione non è riuscita.",
   "postiz.lost_handoff_unknown": "Postiz non ha confermato l’esito.",
   "postiz.brand": "Postiz",
+  "postiz.confirmCancel": "Ho verificato Postiz: consenti un nuovo piano",
   "postiz.held":
     "Verifica il post in Postiz. Puoi eliminare questo piano prima di crearne un altro.",
   "postiz.checking": "Verifica della connessione a Postiz in corso…",
@@ -231,6 +232,7 @@ const en: Record<PublishKey, string> = {
   "postiz.lost_handoff_failed": "Postiz reported that publication failed.",
   "postiz.lost_handoff_unknown": "Postiz has not confirmed the outcome.",
   "postiz.brand": "Postiz",
+  "postiz.confirmCancel": "I checked Postiz: allow a new plan",
   "postiz.held":
     "Check the post in Postiz. You can cancel this plan before creating another.",
   "postiz.checking": "Checking Postiz connection…",

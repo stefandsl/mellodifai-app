@@ -204,6 +204,14 @@ it("lets the owner select the cancelled unknown account and localizes submission
     label: "Published owner",
   };
   const schedule = view({ state: "cancelled" });
+  schedule.events = [
+    {
+      at: schedule.created_at,
+      kind: "cancelled",
+      actor: "session",
+      detail: {},
+    },
+  ];
   const base = schedule.destinations[0];
   if (!base) throw new Error("fixture destination missing");
   schedule.destinations = [account, accepted].map((a) => ({
@@ -237,4 +245,25 @@ it("lets the owner select the cancelled unknown account and localizes submission
   expect(
     await screen.findByText("Ricollega questo account in Postiz."),
   ).toBeInTheDocument();
+});
+
+it("lets the owner confirm an agent cancellation after checking the unknown Postiz post", async () => {
+  const schedule = view({ state: "cancelled" });
+  const dest = schedule.destinations[0];
+  if (!dest) throw new Error("fixture destination missing");
+  Object.assign(dest, { provider: "postiz", state: "unknown" });
+  schedule.events = [
+    { at: schedule.created_at, kind: "cancelled", actor: "pat", detail: {} },
+  ];
+  show(schedule);
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: /Ho verificato Postiz: consenti un nuovo piano/,
+    }),
+  );
+  await waitFor(() =>
+    expect(actions.cancelPublication).toHaveBeenCalledWith({
+      schedule_id: schedule.schedule_id,
+    }),
+  );
 });

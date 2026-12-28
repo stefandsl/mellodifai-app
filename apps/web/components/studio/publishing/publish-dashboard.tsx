@@ -33,7 +33,11 @@ import { useAction } from "@/components/use-action";
 import type { ActionResult } from "@/lib/action-result";
 import type { LegacySchedule, ScheduleView } from "@/lib/ops/defs/publishing";
 import { pt } from "./copy";
-import { PostizPublish, usePostiz } from "./postiz-controls";
+import {
+  ownerConfirmedCancel,
+  PostizPublish,
+  usePostiz,
+} from "./postiz-controls";
 
 const OPEN = ["draft", "awaiting_approval", "scheduled", "publishing", "held"];
 const EDITABLE = ["draft", "awaiting_approval", "rejected", "expired"];
@@ -267,6 +271,31 @@ export function PublishDashboard({
 
   return (
     <div className="grid gap-6">
+      {[...(current ? [current] : []), ...past]
+        .filter(
+          (plan) =>
+            plan.state === "cancelled" &&
+            plan.destinations.some(
+              (d) => d.provider === "postiz" && d.state === "unknown",
+            ) &&
+            !ownerConfirmedCancel(plan),
+        )
+        .map((plan) => (
+          <Button
+            key={plan.schedule_id}
+            variant="outline"
+            disabled={pending}
+            onClick={() =>
+              run(
+                () => cancelPublication({ schedule_id: plan.schedule_id }),
+                refresh(),
+              )
+            }
+          >
+            {pt(lang, "postiz.confirmCancel")} ·{" "}
+            {romeTime(plan.created_at, lang)}
+          </Button>
+        ))}
       <PostizPublish
         lang={lang}
         accounts={accounts}

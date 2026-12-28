@@ -86,7 +86,7 @@ export async function fakePostiz() {
   });
   return {
     key,
-    url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+    url: `http://localhost:${(server.address() as AddressInfo).port}`,
     accounts,
     calls,
     requests,
