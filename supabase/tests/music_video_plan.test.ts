@@ -291,7 +291,7 @@ it("allocates separate video edits for the owner and replays the original reques
       subtitle_path: null,
       interchange_path: null,
     };
-    await tx`update public.renders set path='main.mp4',preview_path=${files.preview_path},edit_warnings=array['tiktokDuration'] where id=${renderId}`;
+    await tx`update public.renders set path='main.mp4',edit_has_history=true,preview_path=${files.preview_path},edit_warnings=array['tiktokDuration'] where id=${renderId}`;
     await tx`update public.jobs set status='done',result=${tx.json({ edit: files })} where id=${jobId}`;
     expect(await call(tx, "mdf_web", "edit_get", [reader, jobId])).toEqual({
       ok: true,
@@ -351,12 +351,40 @@ it("allocates separate video edits for the owner and replays the original reques
   });
 });
 
+it("refuses legacy undo and redo before allocating a render or job", async () => {
+  await fixture(async (tx) => {
+    const owner = await actor(tx);
+    const { version } = await song(tx, owner);
+    const [source] =
+      await tx`insert into public.renders(owner_id,version_id,kind,render_attempt,path)
+      values(${owner.user_id},${version},'edit',1,'main.mp4') returning id`;
+    for (const op of ["video_undo", "video_redo"]) {
+      expect(
+        await call(tx, "mdf_web", op, [
+          owner,
+          version,
+          { source_render_id: source.id },
+        ]),
+      ).toMatchObject({
+        ok: false,
+        message: "This edit has no history.",
+      });
+    }
+    expect(
+      await tx`select id from public.renders where version_id=${version}`,
+    ).toEqual([source]);
+    expect(
+      await tx`select id from public.jobs where version_id=${version}`,
+    ).toHaveLength(0);
+  });
+});
+
 it("caps new edits at 32 while replaying the last allocation", async () => {
   await fixture(async (tx) => {
     const owner = await actor(tx);
     const { version } = await song(tx, owner);
     await tx`insert into public.renders(owner_id,version_id,kind,render_attempt,path) values(${owner.user_id},${version},'master',1,'video.mp4')`;
-    await tx`insert into public.renders(owner_id,version_id,kind,render_attempt) select ${owner.user_id},${version},'edit',n from generate_series(1,31) n`;
+    await tx`insert into public.renders(owner_id,version_id,kind,render_attempt,path) select ${owner.user_id},${version},'edit',n,'main.mp4' from generate_series(1,31) n`;
     const writer = await token(tx, owner, ["read", "create"]);
     const edit = (ctx: Ctx) =>
       call(tx, "mdf_web", "video_loudness", [ctx, version, { lufs: -14 }]);
@@ -368,6 +396,45 @@ it("caps new edits at 32 while replaying the last allocation", async () => {
       message: "too many video edits (32 per version)",
     });
     expect(await edit(request)).toEqual(last);
+  });
+});
+
+it("counts each finished or active edit once and releases failed and cancelled slots", async () => {
+  await fixture(async (tx) => {
+    const owner = await actor(tx);
+    const { version } = await song(tx, owner);
+    await tx`insert into public.renders(owner_id,version_id,kind,render_attempt,path)
+      values(${owner.user_id},${version},'master',1,'video.mp4')`;
+    await tx`insert into public.renders(owner_id,version_id,kind,render_attempt,path)
+      select ${owner.user_id},${version},'edit',n,'main.mp4' from generate_series(1,30) n`;
+    const edit = () =>
+      call(tx, "mdf_web", "video_loudness", [owner, version, { lufs: -14 }]);
+    const cap = { ok: false, message: "too many video edits (32 per version)" };
+    const publishPath = (
+      job: string,
+    ) => tx`update public.renders set path='main.mp4' where id=(
+      select (payload->>'edit_render_id')::uuid from public.jobs where id=${job}
+    )`;
+    const published = await edit();
+    expect(published.ok).toBe(true);
+    const publishingJob = published.data.jobs[0].job_id;
+    await tx`update public.jobs set status='running' where id=${publishingJob}`;
+    await publishPath(publishingJob);
+    const queued = await edit();
+    expect(queued.ok).toBe(true);
+    const activeJob = queued.data.jobs[0].job_id;
+    expect(await edit()).toMatchObject(cap);
+    await tx`update public.jobs set status='running' where id=${activeJob}`;
+    expect(await edit()).toMatchObject(cap);
+    await tx`update public.jobs set status='failed' where id=${activeJob}`;
+    const replacement = await edit();
+    expect(replacement.ok).toBe(true);
+    await tx`update public.jobs set status='cancelled' where id=${replacement.data.jobs[0].job_id}`;
+    const final = await edit();
+    expect(final.ok).toBe(true);
+    await publishPath(final.data.jobs[0].job_id);
+    await tx`update public.jobs set status='done' where id in (${publishingJob}, ${final.data.jobs[0].job_id})`;
+    expect(await edit()).toMatchObject(cap);
   });
 });
 

@@ -101,12 +101,9 @@ export const videoEdit: StageHandler = async (ctx) => {
       const name = `edit-${output.id}-preview.mp4`;
       preview = prefix + name;
       const proxy = join(workspace, name);
-      try {
-        await makeRenderPreview(ctx, media, proxy);
-        await upload(preview, proxy, "video/mp4");
-      } finally {
-        await rm(proxy, { force: true });
-      }
+      await makeRenderPreview(ctx, media, proxy);
+      await upload(preview, proxy, "video/mp4");
+      await rm(proxy, { force: true });
     } else await upload(preview, media, "video/mp4");
     const interchange = subtitles ? prefix + basename(path) : null;
     if (subtitles && interchange) {
@@ -122,6 +119,7 @@ export const videoEdit: StageHandler = async (ctx) => {
     );
     await ctx.db.patchRender(output.id, {
       path,
+      edit_has_history: true,
       edit_warnings: files.edit.warnings,
       preview_path: preview,
       subtitle_path: files.edit.subtitle_path,
@@ -129,8 +127,10 @@ export const videoEdit: StageHandler = async (ctx) => {
     });
     return files;
   } catch (error) {
-    await rm(workspace, { recursive: true, force: true });
-    await ctx.storage.remove?.(uploaded);
+    await Promise.allSettled([
+      rm(workspace, { recursive: true, force: true }),
+      Promise.resolve().then(() => ctx.storage.remove?.(uploaded)),
+    ]);
     throw error;
   }
 };

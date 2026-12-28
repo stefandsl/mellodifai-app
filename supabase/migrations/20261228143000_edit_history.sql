@@ -1,6 +1,8 @@
+alter table public.renders add column edit_has_history boolean not null default false;
+
 create or replace function ops._video_edit(p_ctx jsonb, p_version uuid, operation text, params jsonb) returns jsonb
 language plpgsql security definer set search_path = '' set timezone = 'UTC' as $$
-declare a record; data jsonb; err jsonb; detail text; v_actor_key text; owned_version public.versions%rowtype; idem public.idempotency_keys%rowtype; jid uuid; source_id uuid; output_id uuid;
+declare a record; data jsonb; err jsonb; detail text; v_actor_key text; owned_version public.versions%rowtype; idem public.idempotency_keys%rowtype; jid uuid; source_id uuid; source_has_history boolean; output_id uuid;
 begin
   perform ops._enter();
   select null::uuid user_id,null::text actor_kind,null::uuid token_id,false remote into a;
@@ -44,7 +46,7 @@ begin
     if owned_version.status not in ('audio_ready','video_review','approved','publishing','published') then
       raise exception 'rendered video required';
     end if;
-    select id into source_id from public.renders
+    select id,edit_has_history into source_id,source_has_history from public.renders
       where owner_id=a.user_id and version_id=p_version and path is not null
         and (case when operation in ('video_render','video_check','video_undo','video_redo') then
           kind='edit' and id=(params->>'source_render_id')::uuid
@@ -54,8 +56,15 @@ begin
         else (kind='master' and render_attempt=owned_version.render_attempt) or kind='visualizer' end)
       order by (kind='master') desc, created_at desc, id limit 1;
     if source_id is null then raise exception 'rendered video required'; end if;
+    if operation in ('video_undo','video_redo') and not source_has_history then
+      raise exception 'This edit has no history.' using errcode='MDF08';
+    end if;
     -- The version row lock serializes the allocation of edit numbers.
-    if (select count(*) from public.renders where version_id=p_version and kind='edit') >= 32 then
+    if (select count(*) from public.renders r where r.version_id=p_version and r.kind='edit'
+        and (r.path is not null or exists (
+          select 1 from public.jobs j where j.version_id=p_version and j.stage='video_edit'
+            and j.status in ('queued','running') and j.payload->>'edit_render_id'=r.id::text
+        ))) >= 32 then
       raise exception 'too many video edits (32 per version)';
     end if;
     insert into public.renders(owner_id,version_id,kind,render_attempt)
@@ -76,7 +85,8 @@ begin
       where i.actor_key=v_actor_key and i.key=p_ctx->>'idempotency_key' and i.request_hash=p_ctx->>'request_hash';
   exception when others then
     get stacked diagnostics detail = pg_exception_detail;
-    err := ops.map_error(sqlstate,sqlerrm);
+    err := case when sqlstate='MDF08' then jsonb_build_object('code','conflict','reason','missing_edit_history')
+      else ops.map_error(sqlstate,sqlerrm) end;
     delete from public.idempotency_keys i where i.actor_key=v_actor_key and i.key=p_ctx->>'idempotency_key' and i.request_hash=p_ctx->>'request_hash' and i.state='in_flight';
     insert into public.audit_log(owner_id,actor_kind,token_id,operation,args_hash,result,error_code,remote)
       values(a.user_id,coalesce(a.actor_kind,'unknown'),a.token_id,operation,coalesce(p_ctx->>'request_hash',''),'error',err->>'code',coalesce(a.remote,false));

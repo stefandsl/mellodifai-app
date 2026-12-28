@@ -455,8 +455,11 @@ it.each([
   "xmeml",
   "mp4",
   "large mp4",
+  "large mp4 upload error",
   "cancel upload",
   "upload failure",
+  "local cleanup failure",
+  "storage cleanup failure",
 ])("processes a prior edit as %s", async (format) => {
   const base = workerTempDir();
   await mkdir(base, { recursive: true });
@@ -487,21 +490,19 @@ it.each([
     );
     const remove = vi.fn();
     const controller = new AbortController();
+    const largeMp4 = format.startsWith("large mp4");
+    const uploadFailure = format.endsWith("failure");
     const ctx = {
       db,
       job: {
         owner_id,
         payload: {
           operation:
-            format === "mp4" ||
-            format === "large mp4" ||
-            format === "upload failure"
+            format === "mp4" || largeMp4 || uploadFailure
               ? "video_reframe"
               : "video_export_interchange",
           params:
-            format === "mp4" ||
-            format === "large mp4" ||
-            format === "upload failure"
+            format === "mp4" || largeMp4 || uploadFailure
               ? { aspect: "9:16", fit: "fill" }
               : { format: format === "cancel upload" ? "xmeml" : format },
           render_id,
@@ -540,19 +541,35 @@ it.each([
       expect(await readdir(root)).toEqual(["source.mp4"]);
       return;
     }
-    if (format === "upload failure") {
+    if (uploadFailure) {
       vi.mocked(editVideo).mockImplementationOnce(async () => {
         const workspace = await mkdtemp(join(root, "video-edit-"));
         const path = join(workspace, "main.mp4");
         await writeFile(path, sourceClip);
         return { workspace, path, subtitles: undefined, warnings: [] };
       });
-      upload.mockRejectedValueOnce(new Error("storage failure"));
-      await expect(videoEdit(ctx)).rejects.toThrow("storage failure");
-      expect(await readdir(root)).toEqual(["source.mp4"]);
+      const failure = new Error("storage failure");
+      upload.mockImplementationOnce(async () => {
+        if (format === "local cleanup failure")
+          vi.mocked(rm).mockRejectedValueOnce(new Error("folder locked"));
+        if (format === "storage cleanup failure")
+          remove.mockRejectedValueOnce(new Error("storage unavailable"));
+        throw failure;
+      });
+      await expect(videoEdit(ctx)).rejects.toBe(failure);
+      expect(remove).toHaveBeenCalledWith(
+        upload.mock.calls.map(([key]) => key),
+      );
+      const workspace = dirname(upload.mock.calls[0]![1]);
+      expect(rm).toHaveBeenCalledWith(workspace, {
+        recursive: true,
+        force: true,
+      });
+      if (format !== "local cleanup failure")
+        expect(await readdir(root)).toEqual(["source.mp4"]);
       return;
     }
-    if (format === "large mp4" || format === "fcpxml") {
+    if (largeMp4 || format === "fcpxml") {
       ctx.ws.renderDir = root;
       ctx.version.owner_id = owner_id;
       ctx.engine = {
@@ -573,7 +590,7 @@ it.each([
         expect(dimensions(file)).toMatch(/,480$/u);
       });
     }
-    if (format === "large mp4") {
+    if (largeMp4) {
       vi.mocked(editVideo).mockImplementationOnce(async () => {
         const workspace = await mkdtemp(join(root, "video-edit-"));
         const path = join(workspace, "main.mp4");
@@ -592,6 +609,18 @@ it.each([
         ]);
         return { workspace, path, subtitles: undefined, warnings: [] };
       });
+      if (format === "large mp4 upload error") {
+        const failure = new Error("preview upload failed");
+        upload.mockReset().mockImplementationOnce(async () => {
+          vi.mocked(rm).mockRejectedValueOnce(new Error("cleanup failed"));
+          throw failure;
+        });
+        await expect(videoEdit(ctx)).rejects.toBe(failure);
+        expect(remove).toHaveBeenCalledWith(
+          upload.mock.calls.map(([key]) => key),
+        );
+        return;
+      }
       const { edit } = await videoEdit(ctx);
       expect(edit!.preview_path).toContain("-preview.mp4");
       const preview = join(root, `edit-${edit_render_id}-preview.mp4`);
@@ -614,6 +643,7 @@ it.each([
     }
     const result = await videoEdit(ctx);
     const edited = (await db.getRenderById(edit_render_id))!;
+    expect(edited.edit_has_history).toBe(true);
     const prefix = `previews/${owner_id}/${ctx.project.id}/en/${edit_render_id}/`;
     const filename =
       format === "mp4"
@@ -1202,5 +1232,29 @@ it.each(["junction", "traversal"])(
           new AbortController().signal,
         ),
       ).rejects.toThrow("could not be completed");
+    }),
+);
+
+it.each(["video_undo", "video_redo"] as const)(
+  "explains missing history for %s",
+  (operation) =>
+    withFolder(async (root) => {
+      const dir = await mkdtemp(join(root, "video-edit-"));
+      const source = join(dir, "main.mp4");
+      await writeFile(source, sourceClip);
+      await expect(
+        editVideo(
+          root,
+          source,
+          {
+            operation,
+            version_id: reframe.version_id,
+            source_render_id: randomUUID(),
+          },
+          null,
+          new AbortController().signal,
+        ),
+      ).rejects.toThrow("This edit has no history.");
+      expect(await readdir(root)).toEqual([basename(dir)]);
     }),
 );

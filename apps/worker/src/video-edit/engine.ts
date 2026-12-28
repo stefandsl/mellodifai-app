@@ -116,7 +116,11 @@ export async function editVideo(
         "media-id.json",
       ]) {
         const file = join(dir, name);
-        if (!(await lstat(file)).isFile()) throw Error("Invalid edit history");
+        const entry = await lstat(file).catch((err: NodeJS.ErrnoException) => {
+          if (err.code === "ENOENT") validation = "This edit has no history.";
+          throw err;
+        });
+        if (!entry.isFile()) throw Error("Invalid edit history");
         await copyFile(file, join(workspace, name));
       }
     } else await copyFile(input, editorInput);

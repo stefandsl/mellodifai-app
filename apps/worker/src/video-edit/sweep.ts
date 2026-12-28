@@ -60,17 +60,17 @@ export function editWorkspaceProtection(client: SupabaseClient) {
       .limit(1)
       .throwOnError();
     if (running?.length) return true;
-    const files = ["main.mp4", "short.mp4", "edit.xml", "edit.fcpxml"].map(
-      (file) => resolve(dir, file),
-    );
-    const { data: renders } = await client
-      .from("renders")
-      .select("id")
-      .in("version_id", ids)
-      .eq("kind", "edit")
-      .in("path", files)
-      .limit(1)
-      .throwOnError();
-    return !!renders?.length;
+    for (const name of ["main.mp4", "short.mp4", "edit.xml", "edit.fcpxml"]) {
+      const { data: renders } = await client
+        .from("renders")
+        .select("id")
+        .in("version_id", ids)
+        .eq("kind", "edit")
+        .eq("path", resolve(dir, name))
+        .limit(1)
+        .throwOnError();
+      if (renders?.length) return true;
+    }
+    return false;
   };
 }
