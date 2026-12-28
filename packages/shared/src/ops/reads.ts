@@ -21,6 +21,7 @@ export const editWarning = z.enum([
   "youtubeDuration",
   "targetCaptions",
   "targetWarning",
+  "cutAudio",
   "targetFps",
 ]);
 export const EditResult = z.object({

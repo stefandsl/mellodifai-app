@@ -454,6 +454,46 @@ export const tokenOps = {
     "/jobs/{job_id}/edit",
     "Read a completed edit by job id (scope read). The signed-in owner can fetch the full MP4 at /media/{download_path}. For interchange, save it beside the XML as source.mp4. Pass render_id as source_render_id to edit the MP4 again.",
   ),
+  video_render: http(
+    define(
+      "video_render",
+      videoEditInputs.video_render,
+      ({ version_id, ...params }) => [version_id, params],
+      JobsResult,
+    ),
+    "/songs/{version_id}/video/render",
+    "Render the saved composition. Pass source_render_id from edit_get for an edit saved with history. Creates a separate render (scope create). Follow with job_status and edit_get.",
+  ),
+  video_check: http(
+    define(
+      "video_check",
+      videoEditInputs.video_check,
+      ({ version_id, ...params }) => [version_id, params],
+      JobsResult,
+    ),
+    "/songs/{version_id}/video/check",
+    "Check the saved cuts for clipped audio and return cutAudio in warnings if flagged. Pass source_render_id from edit_get for an edit saved with history. Creates a separate render (scope create). Follow with job_status and edit_get.",
+  ),
+  video_undo: http(
+    define(
+      "video_undo",
+      videoEditInputs.video_undo,
+      ({ version_id, ...params }) => [version_id, params],
+      JobsResult,
+    ),
+    "/songs/{version_id}/video/undo",
+    "Undo one step in the saved MakeMyClip history. Pass source_render_id from edit_get for an edit saved with history. Creates a separate render (scope create). Follow with job_status and edit_get.",
+  ),
+  video_redo: http(
+    define(
+      "video_redo",
+      videoEditInputs.video_redo,
+      ({ version_id, ...params }) => [version_id, params],
+      JobsResult,
+    ),
+    "/songs/{version_id}/video/redo",
+    "Redo one undone step in the saved MakeMyClip history. Pass source_render_id from edit_get for an edit saved with history. Creates a separate render (scope create). Follow with job_status and edit_get.",
+  ),
   video_captions: http(
     define(
       "video_captions",

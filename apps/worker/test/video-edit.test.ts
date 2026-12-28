@@ -2,12 +2,10 @@ import { execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import {
-  link,
   mkdir,
   mkdtemp,
   readdir,
   readFile,
-  rename,
   rm,
   stat,
   symlink,
@@ -37,6 +35,7 @@ import {
   editVideo,
   timedWords,
 } from "../src/video-edit/engine.js";
+import { sweepEditWorkspaces } from "../src/video-edit/sweep.js";
 
 vi.mock("node:child_process", async (importOriginal) => {
   const original = await importOriginal<typeof import("node:child_process")>();
@@ -451,252 +450,276 @@ it("renders a styled vertical Short from the chosen lyric line", () =>
     // The engine keeps a short lead-in before the first selected word.
     expect(Number(probe.duration)).toBeCloseTo(0.73, 1);
   }));
-it.each(["fcpxml", "xmeml", "mp4", "large mp4", "upload failure"])(
-  "processes a prior edit as %s",
-  async (format) => {
-    const base = workerTempDir();
-    await mkdir(base, { recursive: true });
-    const root = await mkdtemp(join(base, "edit-stage-"));
-    try {
-      const source = join(root, "source.mp4");
-      const db = new InMemoryDb();
-      const version_id = randomUUID(),
-        owner_id = randomUUID(),
-        render_id = randomUUID(),
-        edit_render_id = randomUUID(),
-        take_id = randomUUID();
-      db.renders.push(
-        { id: render_id, kind: "edit", path: source, version_id, owner_id },
-        { id: edit_render_id, kind: "edit", version_id, owner_id },
-      );
-      db.takes.push({
-        id: take_id,
-        version_id,
+it.each([
+  "fcpxml",
+  "xmeml",
+  "mp4",
+  "large mp4",
+  "cancel upload",
+  "upload failure",
+])("processes a prior edit as %s", async (format) => {
+  const base = workerTempDir();
+  await mkdir(base, { recursive: true });
+  const root = await mkdtemp(join(base, "edit-stage-"));
+  try {
+    const source = join(root, "source.mp4");
+    const db = new InMemoryDb();
+    const version_id = randomUUID(),
+      owner_id = randomUUID(),
+      render_id = randomUUID(),
+      edit_render_id = randomUUID(),
+      take_id = randomUUID();
+    db.renders.push(
+      { id: render_id, kind: "edit", path: source, version_id, owner_id },
+      { id: edit_render_id, kind: "edit", version_id, owner_id },
+    );
+    db.takes.push({
+      id: take_id,
+      version_id,
+      owner_id,
+      lyric_timing: {
+        source: "timing",
+        lines: [{ text: "Hello world", start: 0, end: 0.9 }],
+      },
+    });
+    const upload = vi.fn(
+      async (_key: string, _file: string, _type: string) => {},
+    );
+    const remove = vi.fn();
+    const controller = new AbortController();
+    const ctx = {
+      db,
+      job: {
         owner_id,
-        lyric_timing: {
-          source: "timing",
-          lines: [{ text: "Hello world", start: 0, end: 0.9 }],
+        payload: {
+          operation:
+            format === "mp4" ||
+            format === "large mp4" ||
+            format === "upload failure"
+              ? "video_reframe"
+              : "video_export_interchange",
+          params:
+            format === "mp4" ||
+            format === "large mp4" ||
+            format === "upload failure"
+              ? { aspect: "9:16", fit: "fill" }
+              : { format: format === "cancel upload" ? "xmeml" : format },
+          render_id,
+          edit_render_id,
+          take_id,
         },
+      },
+      version: { id: version_id, lang: "en" },
+      project: { id: randomUUID() },
+      ws: { root },
+      progress: vi.fn(),
+      signal: controller.signal,
+      storage: { upload, remove },
+    } as unknown as StageContext;
+    await expect(
+      videoEdit({ ...ctx, job: { ...ctx.job, owner_id: randomUUID() } }),
+    ).rejects.toThrow("does not belong to this song");
+    expect(upload).not.toHaveBeenCalled();
+    if (format === "fcpxml") {
+      const padding = Buffer.alloc(16 * 1024 * 1024);
+      padding.writeUInt32BE(padding.length);
+      padding.write("free", 4);
+      await writeFile(source, Buffer.concat([fullSizeClip, padding]));
+      db.renders[0]!.preview_path = "previews/master-480p.mp4";
+    } else await writeFile(source, sourceClip);
+    if (format === "cancel upload") {
+      upload
+        .mockImplementationOnce(async () => {})
+        .mockImplementationOnce(async () => controller.abort());
+      await expect(videoEdit(ctx)).rejects.toThrow();
+      expect(upload).toHaveBeenCalledTimes(2);
+      expect(remove).toHaveBeenCalledWith(
+        upload.mock.calls.map(([key]) => key),
+      );
+      expect(db.renders[1]?.path).toBeUndefined();
+      expect(await readdir(root)).toEqual(["source.mp4"]);
+      return;
+    }
+    if (format === "upload failure") {
+      vi.mocked(editVideo).mockImplementationOnce(async () => {
+        const workspace = await mkdtemp(join(root, "video-edit-"));
+        const path = join(workspace, "main.mp4");
+        await writeFile(path, sourceClip);
+        return { workspace, path, subtitles: undefined, warnings: [] };
       });
-      const upload = vi.fn(async () => {});
-      const ctx = {
-        db,
-        job: {
-          owner_id,
-          payload: {
-            operation:
-              format === "mp4" ||
-              format === "large mp4" ||
-              format === "upload failure"
-                ? "video_reframe"
-                : "video_export_interchange",
-            params:
-              format === "mp4" ||
-              format === "large mp4" ||
-              format === "upload failure"
-                ? { aspect: "9:16", fit: "fill" }
-                : { format },
-            render_id,
-            edit_render_id,
-            take_id,
-          },
+      upload.mockRejectedValueOnce(new Error("storage failure"));
+      await expect(videoEdit(ctx)).rejects.toThrow("storage failure");
+      expect(await readdir(root)).toEqual(["source.mp4"]);
+      return;
+    }
+    if (format === "large mp4" || format === "fcpxml") {
+      ctx.ws.renderDir = root;
+      ctx.version.owner_id = owner_id;
+      ctx.engine = {
+        run: async (_tool: string, args: string[]) => {
+          execFileSync(mediaTool("ffmpeg"), ["-v", "error", ...args]);
+          return { code: 0 };
         },
-        version: { id: version_id, lang: "en" },
-        project: { id: randomUUID() },
-        ws: { root },
-        progress: vi.fn(),
-        signal: new AbortController().signal,
-        storage: { upload },
-      } as unknown as StageContext;
-      await expect(
-        videoEdit({ ...ctx, job: { ...ctx.job, owner_id: randomUUID() } }),
-      ).rejects.toThrow("does not belong to this song");
-      expect(upload).not.toHaveBeenCalled();
-      if (format === "fcpxml") {
-        const padding = Buffer.alloc(16 * 1024 * 1024);
-        padding.writeUInt32BE(padding.length);
-        padding.write("free", 4);
-        await writeFile(source, Buffer.concat([fullSizeClip, padding]));
-        db.renders[0]!.preview_path = "previews/master-480p.mp4";
-      } else await writeFile(source, sourceClip);
-      if (format === "upload failure") {
-        vi.mocked(editVideo).mockImplementationOnce(async () => {
-          const workspace = await mkdtemp(join(root, "video-edit-"));
-          const path = join(workspace, "main.mp4");
-          await writeFile(path, sourceClip);
-          return { workspace, path, subtitles: undefined, warnings: [] };
-        });
-        upload.mockRejectedValueOnce(new Error("storage failure"));
-        await expect(videoEdit(ctx)).rejects.toThrow("storage failure");
-        expect(await readdir(root)).toEqual(["source.mp4"]);
-        return;
-      }
-      if (format === "large mp4") {
-        vi.mocked(editVideo).mockImplementationOnce(async () => {
-          const workspace = await mkdtemp(join(root, "video-edit-"));
-          const path = join(workspace, "main.mp4");
-          execFileSync(mediaTool("ffmpeg"), [
-            "-v",
-            "error",
-            "-f",
-            "lavfi",
-            "-i",
-            "color=size=1280x720:duration=1",
-            "-c:v",
-            "libx264",
-            "-moov_size",
-            String(16 * 1024 * 1024),
-            path,
-          ]);
-          return { workspace, path, subtitles: undefined, warnings: [] };
-        });
-        ctx.ws.renderDir = root;
-        ctx.version.owner_id = owner_id;
-        ctx.engine = {
+        withWorkspace: (_dir: string, log: (s: string) => Promise<void>) => ({
           run: async (_tool: string, args: string[]) => {
-            execFileSync(mediaTool("ffmpeg"), ["-v", "error", ...args]);
+            await log(
+              execFileSync(mediaTool("ffprobe"), args, { encoding: "utf8" }),
+            );
             return { code: 0 };
           },
-          withWorkspace: (_dir: string, log: (s: string) => Promise<void>) => ({
-            run: async (_tool: string, args: string[]) => {
-              await log(
-                execFileSync(mediaTool("ffprobe"), args, { encoding: "utf8" }),
-              );
-              return { code: 0 };
-            },
-          }),
-        } as unknown as StageContext["engine"];
-        const { edit } = await videoEdit(ctx);
-        expect(edit!.preview_path).toContain("-preview.mp4");
-        const preview = join(root, `edit-${edit_render_id}-preview.mp4`);
-        const id = /^edit-files\/(.+)$/u.exec(edit!.download_path)?.[1];
+        }),
+      } as unknown as StageContext["engine"];
+      upload.mockImplementationOnce(async (_key, file) => {
+        expect(dimensions(file)).toMatch(/,480$/u);
+      });
+    }
+    if (format === "large mp4") {
+      vi.mocked(editVideo).mockImplementationOnce(async () => {
+        const workspace = await mkdtemp(join(root, "video-edit-"));
+        const path = join(workspace, "main.mp4");
+        execFileSync(mediaTool("ffmpeg"), [
+          "-v",
+          "error",
+          "-f",
+          "lavfi",
+          "-i",
+          "color=size=1280x720:duration=1",
+          "-c:v",
+          "libx264",
+          "-moov_size",
+          String(16 * 1024 * 1024),
+          path,
+        ]);
+        return { workspace, path, subtitles: undefined, warnings: [] };
+      });
+      const { edit } = await videoEdit(ctx);
+      expect(edit!.preview_path).toContain("-preview.mp4");
+      const preview = join(root, `edit-${edit_render_id}-preview.mp4`);
+      const id = /^edit-files\/(.+)$/u.exec(edit!.download_path)?.[1];
+      expect(id).toBe(edit_render_id);
+      const render = await db.getRenderById(id!);
+      const response = await editDownload(root, render!.path!, false);
+      const saved = join(root, "download.mp4");
+      const bytes = Buffer.from(await response.arrayBuffer());
+      expect(bytes.length).toBeGreaterThan(15 * 1024 * 1024);
+      await writeFile(saved, bytes);
+      await expect(stat(upload.mock.calls[0]![1])).rejects.toMatchObject({
+        code: "ENOENT",
+      });
+      await expect(stat(preview)).rejects.toMatchObject({ code: "ENOENT" });
+      expect(dimensions(saved)).toBe("1280,720");
+      expect(dimensions(saved)).toBe(dimensions(render!.path!));
+      expect(bytes.equals(await readFile(render!.path!))).toBe(true);
+      return;
+    }
+    const result = await videoEdit(ctx);
+    const edited = (await db.getRenderById(edit_render_id))!;
+    const prefix = `previews/${owner_id}/${ctx.project.id}/en/${edit_render_id}/`;
+    const filename =
+      format === "mp4"
+        ? "main.mp4"
+        : format === "fcpxml"
+          ? "edit.fcpxml"
+          : "edit.xml";
+    expect((await readdir(dirname(edited.path!))).sort()).toEqual(
+      (format === "mp4"
+        ? [filename, "source.mp4"]
+        : [filename, "source.mp4", "edit.srt"]
+      )
+        .concat(["composition.json", "composition-ops.json", "media-id.json"])
+        .sort(),
+    );
+    expect(result.edit).toEqual({
+      render_id: edit_render_id,
+      download_path: `edit-files/${edit_render_id}`,
+      warnings: [],
+      preview_path:
+        format === "fcpxml"
+          ? prefix + `edit-${edit_render_id}-preview.mp4`
+          : prefix + (format === "mp4" ? filename : "source.mp4"),
+      subtitle_path: format === "mp4" ? null : prefix + "edit.srt",
+      interchange_path: format === "mp4" ? null : prefix + filename,
+    });
+    if (format === "mp4") {
+      expect(
+        vi
+          .mocked(ctx.progress)
+          .mock.calls.some(([value]) => value > 10 && value < 85),
+      ).toBe(true);
+      const probe = JSON.parse(
+        execFileSync(
+          mediaTool("ffprobe"),
+          [
+            "-v",
+            "error",
+            "-select_streams",
+            "v:0",
+            "-show_entries",
+            "stream=width,height",
+            "-of",
+            "json",
+            edited.path!,
+          ],
+          { encoding: "utf8" },
+        ),
+      );
+      const { width, height } = probe.streams[0];
+      expect(width / height).toBeCloseTo(9 / 16, 2);
+    } else {
+      const xml = await readFile(edited.path!, "utf8");
+      expect(xml).toContain(
+        format === "fcpxml"
+          ? 'src="source.mp4"'
+          : "<pathurl>source.mp4</pathurl>",
+      );
+      expect(xml).not.toContain("file://");
+      expect(
+        (await readFile(join(edited.path!, "..", "source.mp4"))).equals(
+          await readFile(source),
+        ),
+      ).toBe(true);
+      expect(
+        await readFile(join(edited.path!, "..", "edit.srt"), "utf8"),
+      ).toMatch(/Hello[\s\S]*world/i);
+      if (format === "fcpxml") {
+        const id = /^edit-files\/(.+)$/u.exec(result.edit!.download_path)?.[1];
         expect(id).toBe(edit_render_id);
         const render = await db.getRenderById(id!);
-        const response = await editDownload(root, render!.path!, false);
-        const saved = join(root, "download.mp4");
+        const response = await editDownload(
+          root,
+          render!.path!,
+          !!render!.interchange_path,
+        );
         const bytes = Buffer.from(await response.arrayBuffer());
         expect(bytes.length).toBeGreaterThan(15 * 1024 * 1024);
+        const saved = join(root, "download.mp4");
         await writeFile(saved, bytes);
-        expect(dimensions(preview)).toMatch(/,480$/u);
-        expect(dimensions(saved)).toBe("1280,720");
-        expect(dimensions(saved)).toBe(dimensions(render!.path!));
-        expect(bytes.equals(await readFile(render!.path!))).toBe(true);
-        return;
-      }
-      if (format === "xmeml")
-        vi.mocked(link).mockRejectedValueOnce(new Error("cross-volume link"));
-      const result = await videoEdit(ctx);
-      if (format === "xmeml")
-        expect(vi.mocked(link).mock.lastCall?.[0]).toBe(source);
-      const edited = (await db.getRenderById(edit_render_id))!;
-      const prefix = `previews/${owner_id}/${ctx.project.id}/en/${edit_render_id}/`;
-      const filename =
-        format === "mp4"
-          ? "main.mp4"
-          : format === "fcpxml"
-            ? "edit.fcpxml"
-            : "edit.xml";
-      expect((await readdir(dirname(edited.path!))).sort()).toEqual(
-        (format === "mp4"
-          ? [filename]
-          : [filename, "source.mp4", "edit.srt"]
-        ).sort(),
-      );
-      expect(result.edit).toEqual({
-        render_id: edit_render_id,
-        download_path: `edit-files/${edit_render_id}`,
-        warnings: [],
-        preview_path:
-          format === "fcpxml"
-            ? "previews/master-480p.mp4"
-            : prefix + (format === "mp4" ? filename : "source.mp4"),
-        subtitle_path: format === "mp4" ? null : prefix + "edit.srt",
-        interchange_path: format === "mp4" ? null : prefix + filename,
-      });
-      if (format === "mp4") {
-        expect(
-          vi
-            .mocked(ctx.progress)
-            .mock.calls.some(([value]) => value > 10 && value < 85),
-        ).toBe(true);
-        const probe = JSON.parse(
-          execFileSync(
-            mediaTool("ffprobe"),
-            [
-              "-v",
-              "error",
-              "-select_streams",
-              "v:0",
-              "-show_entries",
-              "stream=width,height",
-              "-of",
-              "json",
-              edited.path!,
-            ],
-            { encoding: "utf8" },
-          ),
-        );
-        const { width, height } = probe.streams[0];
-        expect(width / height).toBeCloseTo(9 / 16, 2);
-      } else {
-        const xml = await readFile(edited.path!, "utf8");
-        expect(xml).toContain(
-          format === "fcpxml"
-            ? 'src="source.mp4"'
-            : "<pathurl>source.mp4</pathurl>",
-        );
-        expect(xml).not.toContain("file://");
-        expect(
-          (await readFile(join(edited.path!, "..", "source.mp4"))).equals(
-            await readFile(source),
-          ),
-        ).toBe(true);
-        expect(
-          await readFile(join(edited.path!, "..", "edit.srt"), "utf8"),
-        ).toMatch(/Hello[\s\S]*world/i);
-        if (format === "fcpxml") {
-          const id = /^edit-files\/(.+)$/u.exec(
-            result.edit!.download_path,
-          )?.[1];
-          expect(id).toBe(edit_render_id);
-          const render = await db.getRenderById(id!);
-          const response = await editDownload(
-            root,
-            render!.path!,
-            !!render!.interchange_path,
-          );
-          const bytes = Buffer.from(await response.arrayBuffer());
-          expect(bytes.length).toBeGreaterThan(15 * 1024 * 1024);
-          const saved = join(root, "download.mp4");
-          await writeFile(saved, bytes);
 
-          expect(dimensions(saved)).toBe("1280,720");
-          expect(bytes.equals(await readFile(source))).toBe(true);
-          expect((await stat(source)).nlink).toBeGreaterThan(1);
-          await writeFile(source + ".part", "replaced master");
-          await rename(source + ".part", source);
-          expect(
-            (await readFile(join(dirname(edited.path!), "source.mp4"))).equals(
-              bytes,
-            ),
-          ).toBe(true);
-        } else
-          expect(upload).toHaveBeenCalledWith(
-            prefix + "source.mp4",
-            source,
-            "video/mp4",
-          );
-      }
-      expect(db.renders[0]?.path).toBe(source);
-      expect(await videoEdit(ctx)).toEqual(result);
-      expect(upload).toHaveBeenCalledTimes(
-        format === "mp4" ? 1 : format === "fcpxml" ? 2 : 3,
-      );
-    } finally {
-      await rm(root, { recursive: true, force: true });
+        expect(dimensions(saved)).toBe("1280,720");
+        expect(bytes.equals(await readFile(source))).toBe(true);
+        expect(upload.mock.calls[0]![0]).toBe(
+          prefix + `edit-${edit_render_id}-preview.mp4`,
+        );
+        await writeFile(source, "replaced master");
+        expect(
+          (await readFile(join(dirname(edited.path!), "source.mp4"))).equals(
+            bytes,
+          ),
+        ).toBe(true);
+      } else
+        expect(upload).toHaveBeenCalledWith(
+          prefix + "source.mp4",
+          join(dirname(edited.path!), "source.mp4"),
+          "video/mp4",
+        );
     }
-  },
-);
+    expect(db.renders[0]?.path).toBe(source);
+    expect(await videoEdit(ctx)).toEqual(result);
+    expect(upload).toHaveBeenCalledTimes(format === "mp4" ? 1 : 3);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
 
 async function withFolder(test: (root: string) => Promise<void>) {
   const base = workerTempDir();
@@ -1055,3 +1078,122 @@ it.each(["cancel", "deadline"])(
       }
     }),
 );
+
+it("removes only stale unreferenced edit folders at startup", () =>
+  withFolder(async (root) => {
+    const song = join(root, randomUUID(), "en");
+    const names = [
+      "video-edit-123abc",
+      "video-edit-456abc",
+      "video-edit-789abc",
+      "render",
+    ];
+    const old = new Date(Date.now() - 2 * 86400000);
+    for (const name of names) {
+      const dir = join(song, name);
+      await mkdir(dir, { recursive: true });
+      if (name !== "video-edit-789abc") await utimes(dir, old, old);
+    }
+    await sweepEditWorkspaces(root, async (_project, _lang, dir) =>
+      dir.endsWith("456abc"),
+    );
+    expect((await readdir(song)).sort()).toEqual(names.slice(1).sort());
+  }));
+
+it("refuses a UUID hidden under a non-ID key on other stages", async () => {
+  const owner_id = randomUUID(),
+    version_id = randomUUID(),
+    project_id = randomUUID();
+  await expect(
+    authorizeStage(
+      new InMemoryDb(),
+      {
+        id: randomUUID(),
+        owner_id,
+        version_id,
+        stage: "render_master",
+        status: "running",
+        idempotency_key: "render",
+        payload: { nested: [{ text: randomUUID() }] },
+      },
+      { id: version_id, owner_id, project_id, lang: "en", status: "producing" },
+      { id: project_id, owner_id, topic: "test", theme: "test" },
+    ),
+  ).rejects.toThrow("Unauthorized payload id");
+});
+
+it.each(["render", "history"])(
+  "uses independent copies of stored edit history for %s",
+  (scenario) =>
+    withFolder(async (root) => {
+      const source = join(root, "original.mp4");
+      await writeFile(source, fullSizeClip);
+      const signal = new AbortController().signal;
+      const original = await editVideo(root, source, reframe, null, signal);
+      await writeFile(source, "replaced");
+      const follow = (
+        operation: "video_render" | "video_check" | "video_undo" | "video_redo",
+        path: string,
+      ) =>
+        editVideo(
+          root,
+          path,
+          {
+            operation,
+            version_id: reframe.version_id,
+            source_render_id: randomUUID(),
+          },
+          null,
+          signal,
+        );
+      const initial = await readFile(
+        join(original.workspace, "composition-ops.json"),
+      );
+      if (scenario === "render") {
+        const rendered = await follow("video_render", original.path);
+        expect(dimensions(rendered.path)).toBe(dimensions(original.path));
+        const checked = await follow("video_check", rendered.path);
+        expect(checked.warnings).toEqual([]);
+      } else {
+        const undone = await follow("video_undo", original.path);
+        expect(dimensions(undone.path)).toBe("1280,720");
+        const redone = await follow("video_redo", undone.path);
+        expect(dimensions(redone.path)).toBe(dimensions(original.path));
+      }
+      expect(
+        await readFile(join(original.workspace, "composition-ops.json")),
+      ).toEqual(initial);
+    }),
+);
+
+it("refuses a history directory linked to a sibling edit", () =>
+  withFolder(async (root) => {
+    const source = join(root, "clip.mp4");
+    await writeFile(source, sourceClip);
+    const saved = await editVideo(
+      root,
+      source,
+      reframe,
+      null,
+      new AbortController().signal,
+    );
+    const linked = join(root, "video-edit-linked");
+    await symlink(
+      saved.workspace,
+      linked,
+      process.platform === "win32" ? "junction" : "dir",
+    );
+    await expect(
+      editVideo(
+        root,
+        join(linked, "main.mp4"),
+        {
+          operation: "video_undo",
+          version_id: reframe.version_id,
+          source_render_id: randomUUID(),
+        },
+        null,
+        new AbortController().signal,
+      ),
+    ).rejects.toThrow("could not be completed");
+  }));

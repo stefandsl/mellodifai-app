@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { readFile, stat, unlink, writeFile } from "node:fs/promises";
+import { copyFile, readFile, stat, unlink, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -10,13 +10,18 @@ import {
   applyVerbs,
   buildMediaMap,
   type CompositionVerb,
+  checkCuts,
   compileTimeline,
+  compositionOpsPath,
+  compositionPath,
   DEFAULT_VERB_TRACK,
   emptyComposition,
   findClip,
   ingest,
   readComposition,
+  redoDocOp,
   runPlan,
+  undoLastDocOp,
   type VerbContext,
   writeComposition,
 } from "@makemyclip/editor";
@@ -99,6 +104,38 @@ export async function renderEdit() {
   } = JSON.parse(await readFile("edit.json", "utf8"));
   const { mediaId, ref } = await ingest({ path: input });
   if (!ref.video) throw new Error("Missing video");
+  if (
+    ["video_render", "video_check", "video_undo", "video_redo"].includes(
+      edit.operation,
+    )
+  ) {
+    const id = JSON.parse(await readFile("media-id.json", "utf8"));
+    if (typeof id !== "string") throw Error("Invalid edit history");
+    const media = new Map([
+      [
+        id,
+        {
+          path: input,
+          hasAudio: !!ref.audio,
+          hasVideo: true,
+          durationSec: ref.durationSec,
+        },
+      ],
+    ]);
+    if (edit.operation === "video_undo" && !(await undoLastDocOp()).undone)
+      throw Error("No edit to undo.");
+    if (edit.operation === "video_redo" && !(await redoDocOp()).redone)
+      throw Error("No edit to redo.");
+    const comp = await readComposition();
+    if (
+      edit.operation === "video_check" &&
+      (await checkCuts(comp, media)).flagged
+    )
+      process.send?.({ warning: "cutAudio" });
+    await encode(comp, media, "main");
+    return;
+  }
+  await writeFile("media-id.json", JSON.stringify(mediaId));
   // MakeMyClip parses FFmpeg’s centisecond display. Use the preview probe's
   // millisecond duration for both timeline validation and editor verbs.
   if (timelineCuts) ref.durationSec = timelineCuts.sourceDurationMs / 1000;
@@ -335,8 +372,20 @@ export async function renderEdit() {
     }
   }
   const comp = await readComposition(timeline);
+  if (timeline !== "main") {
+    await copyFile(compositionPath(timeline), compositionPath());
+    await copyFile(compositionOpsPath(timeline), compositionOpsPath());
+  }
+  await encode(comp, await buildMediaMap(), timeline);
+}
+
+async function encode(
+  comp: Awaited<ReturnType<typeof readComposition>>,
+  media: Awaited<ReturnType<typeof buildMediaMap>>,
+  timeline: string,
+) {
   const plan = compileTimeline(comp, {
-    media: await buildMediaMap(),
+    media,
     dir: process.cwd(),
     output: join(process.cwd(), timeline + ".mp4"),
   });

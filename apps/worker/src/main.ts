@@ -1,4 +1,5 @@
 import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { desktopMediaPreflight } from "@mellodifai/shared/media-tools";
 import { createClient } from "@supabase/supabase-js";
@@ -42,6 +43,10 @@ import { songlessStages, stages } from "./stages/index.js";
 import { ENGINE_ROOT } from "./stages/utils.js";
 import { SupabaseStorage } from "./storage.js";
 import { measureMissingTakes } from "./take-durations.js";
+import {
+  editWorkspaceProtection,
+  sweepEditWorkspaces,
+} from "./video-edit/sweep.js";
 import { WorkspaceFactory } from "./workspace.js";
 
 // Runs refresh now and every ten minutes, never two at once; the returned function stops it.
@@ -226,6 +231,10 @@ export async function main() {
   const workerId = resolveWorkerId(secrets.values.WORKER_ID);
   const db = new SupabaseDb(url, key, secrets.values.WORKER_OWNER_ID);
   const client = createClient(url, key);
+  await sweepEditWorkspaces(
+    join(workerRuntimeRoot(), "projects"),
+    editWorkspaceProtection(client),
+  ).catch(() => report("Edit workspace cleanup could not finish."));
   const engine = new Engine({
     validateEntries: (entries, providers) =>
       validateEngineEntries(client, entries, providers),

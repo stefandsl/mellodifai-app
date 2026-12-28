@@ -1,10 +1,14 @@
 import { rm, stat } from "node:fs/promises";
-import { basename } from "node:path";
-import { type VideoEdit, videoEditInputs } from "@mellodifai/shared";
+import { basename, join } from "node:path";
+import {
+  isHistoryOperation,
+  type VideoEdit,
+  videoEditInputs,
+} from "@mellodifai/shared";
 import { z } from "zod";
 import type { StageHandler } from "../loop.js";
 import { editVideo } from "../video-edit/engine.js";
-import { uploadRenderPreview } from "./render.js";
+import { makeRenderPreview } from "./render.js";
 
 const payload = z.object({
   operation: z.enum(
@@ -25,6 +29,7 @@ export const videoEdit: StageHandler = async (ctx) => {
   const { operation, params, render_id, edit_render_id, take_id } = parsed.data;
   const options = videoEditInputs[operation].safeParse({
     ...params,
+    ...(isHistoryOperation(operation) ? { source_render_id: render_id } : {}),
     version_id: ctx.version.id,
   });
   if (!options.success) throw new Error("Invalid video edit settings.");
@@ -37,7 +42,11 @@ export const videoEdit: StageHandler = async (ctx) => {
     !source?.path ||
     (source.kind !== "master" &&
       source.kind !== "visualizer" &&
-      !(source.kind === "edit" && source.path.endsWith(".mp4"))) ||
+      !(
+        source.kind === "edit" &&
+        (isHistoryOperation(operation) || source.path.endsWith(".mp4"))
+      )) ||
+    (isHistoryOperation(operation) && source.kind !== "edit") ||
     output?.kind !== "edit" ||
     [source, output, ...(take ? [take] : [])].some(
       (row) =>
@@ -77,27 +86,32 @@ export const videoEdit: StageHandler = async (ctx) => {
     ctx.signal,
     ctx.progress,
   );
+  const uploaded: string[] = [];
+  const upload = async (key: string, file: string, type: string) => {
+    ctx.signal.throwIfAborted();
+    uploaded.push(key);
+    await ctx.storage.upload(key, file, type);
+  };
   try {
     ctx.signal.throwIfAborted();
     await ctx.progress(85);
-    const media = subtitles ? source.path : path;
-    let preview = subtitles ? source.preview_path : null;
-    if (!preview) {
-      if ((await stat(media)).size > 15 * 1024 * 1024) {
-        preview = await uploadRenderPreview(
-          ctx,
-          media,
-          `edit-${output.id}-preview.mp4`,
-        );
-      } else {
-        preview = prefix + (subtitles ? "source.mp4" : basename(path));
-        await ctx.storage.upload(preview, media, "video/mp4");
+    const media = subtitles ? join(workspace, "source.mp4") : path;
+    let preview = prefix + basename(media);
+    if ((await stat(media)).size > 15 * 1024 * 1024) {
+      const name = `edit-${output.id}-preview.mp4`;
+      preview = prefix + name;
+      const proxy = join(workspace, name);
+      try {
+        await makeRenderPreview(ctx, media, proxy);
+        await upload(preview, proxy, "video/mp4");
+      } finally {
+        await rm(proxy, { force: true });
       }
-    }
+    } else await upload(preview, media, "video/mp4");
     const interchange = subtitles ? prefix + basename(path) : null;
     if (subtitles && interchange) {
-      await ctx.storage.upload(interchange, path, "application/xml");
-      await ctx.storage.upload(prefix + "edit.srt", subtitles, "text/plain");
+      await upload(interchange, path, "application/xml");
+      await upload(prefix + "edit.srt", subtitles, "text/plain");
     }
     ctx.signal.throwIfAborted();
     const files = result(
@@ -116,6 +130,7 @@ export const videoEdit: StageHandler = async (ctx) => {
     return files;
   } catch (error) {
     await rm(workspace, { recursive: true, force: true });
+    await ctx.storage.remove?.(uploaded);
     throw error;
   }
 };

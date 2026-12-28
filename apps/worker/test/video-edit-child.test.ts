@@ -26,14 +26,17 @@ const apply = vi.hoisted(() =>
 );
 vi.mock("node:fs/promises", async (importOriginal) => ({
   ...(await importOriginal<typeof import("node:fs/promises")>()),
-  readFile: async () =>
-    JSON.stringify({
-      input: "fixture.mp4",
-      edit: fixture,
-      timelineCuts: cuts && { ...cuts, sourceDurationMs: 10000 },
-      range: { fromIndex: 0, toIndex: 0 },
-      lines: [],
-    }),
+  readFile: async (name: string) =>
+    name === "media-id.json"
+      ? JSON.stringify("asset")
+      : JSON.stringify({
+          input: "fixture.mp4",
+          edit: fixture,
+          timelineCuts: cuts && { ...cuts, sourceDurationMs: 10000 },
+          range: { fromIndex: 0, toIndex: 0 },
+          lines: [],
+        }),
+  copyFile: vi.fn(),
   stat: async () => ({ size: 1 }),
   writeFile: vi.fn(),
   unlink: vi.fn(),
@@ -53,6 +56,7 @@ vi.mock("@makemyclip/editor", async (importOriginal) => ({
     mediaId: "source",
     ref: { durationSec: 10, video: { width: 1280, height: 720, fps: 30 } },
   }),
+  checkCuts: vi.fn(async () => ({ flagged: 1 })),
   appendOp: vi.fn(),
   writeComposition: vi.fn(),
   applyVerbs: apply,
@@ -200,5 +204,35 @@ it("waits for both interchange writers and propagates an export failure", async 
   } finally {
     fixture.operation = "video_short";
     Reflect.deleteProperty(fixture, "format");
+  }
+});
+
+it("checks stored cuts with the private source and reports flagged audio", async () => {
+  const { checkCuts } = await import("@makemyclip/editor");
+  const original = process.send;
+  const send = vi.fn();
+  process.send = send;
+  fixture.operation = "video_check";
+  try {
+    await renderEdit();
+    expect(checkCuts).toHaveBeenCalledWith(
+      undefined,
+      new Map([
+        [
+          "asset",
+          {
+            path: "fixture.mp4",
+            hasAudio: false,
+            hasVideo: true,
+            durationSec: 10,
+          },
+        ],
+      ]),
+    );
+    expect(send).toHaveBeenCalledWith({ warning: "cutAudio" });
+  } finally {
+    fixture.operation = "video_short";
+    if (original) process.send = original;
+    else delete process.send;
   }
 });

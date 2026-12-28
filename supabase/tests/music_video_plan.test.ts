@@ -312,6 +312,31 @@ it("allocates separate video edits for the owner and replays the original reques
     expect(
       await tx`select render_attempt from public.renders where version_id=${version} and kind='edit' order by render_attempt`,
     ).toEqual([{ render_attempt: 1 }, { render_attempt: 2 }]);
+    for (const operation of [
+      "video_render",
+      "video_check",
+      "video_undo",
+      "video_redo",
+    ]) {
+      const follow = (ctx: Ctx) =>
+        call(tx, "mdf_web", operation, [
+          ctx,
+          version,
+          { source_render_id: renderId },
+        ]);
+      expect(await follow(other)).toMatchObject({
+        ok: false,
+        code: "not_found",
+      });
+      expect(await follow(keyed(reader))).toMatchObject({
+        ok: false,
+        code: "forbidden_scope",
+      });
+      expect(await follow(keyed(writer))).toMatchObject({
+        ok: true,
+        data: { jobs: [{ stage: "video_edit" }] },
+      });
+    }
     const runningId = chained.data.jobs[0].job_id;
     await tx`update public.jobs set status='running' where id=${runningId}`;
     expect(
@@ -323,6 +348,26 @@ it("allocates separate video edits for the owner and replays the original reques
     expect(
       await call(tx, "mdf_web", "job_cancel", [owner, jobId]),
     ).toMatchObject({ ok: false });
+  });
+});
+
+it("caps new edits at 32 while replaying the last allocation", async () => {
+  await fixture(async (tx) => {
+    const owner = await actor(tx);
+    const { version } = await song(tx, owner);
+    await tx`insert into public.renders(owner_id,version_id,kind,render_attempt,path) values(${owner.user_id},${version},'master',1,'video.mp4')`;
+    await tx`insert into public.renders(owner_id,version_id,kind,render_attempt) select ${owner.user_id},${version},'edit',n from generate_series(1,31) n`;
+    const writer = await token(tx, owner, ["read", "create"]);
+    const edit = (ctx: Ctx) =>
+      call(tx, "mdf_web", "video_loudness", [ctx, version, { lufs: -14 }]);
+    const request = keyed(writer);
+    const last = await edit(request);
+    expect(last.ok).toBe(true);
+    expect(await edit(keyed(writer))).toMatchObject({
+      ok: false,
+      message: "too many video edits (32 per version)",
+    });
+    expect(await edit(request)).toEqual(last);
   });
 });
 

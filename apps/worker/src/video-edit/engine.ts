@@ -2,18 +2,19 @@ import { spawn } from "node:child_process";
 import {
   access,
   copyFile,
-  link,
+  lstat,
   mkdtemp,
   readdir,
   realpath,
   rm,
   writeFile,
 } from "node:fs/promises";
-import { basename, isAbsolute, join, relative, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   type EditWarning,
   editWarning,
+  isHistoryOperation,
   lyricWordRange,
   timedWords,
   timelineState,
@@ -56,6 +57,8 @@ const publicEditorMessages = new Set([
   "The timeline has no picture track to apply a preset to.",
   "No clip under the range.",
   "Invalid source range",
+  "No edit to undo.",
+  "No edit to redo.",
 ]);
 
 export async function editVideo(
@@ -95,16 +98,27 @@ export async function editVideo(
   const workspace = await mkdtemp(join(base, "video-edit-"));
   let validation: string | undefined;
   try {
-    let editorInput = input;
-    if (edit.operation === "video_export_interchange") {
-      const companion = join(workspace, "source.mp4");
-      try {
-        await link(input, companion);
-      } catch {
-        await copyFile(input, companion);
+    const editorInput = join(workspace, "source.mp4");
+    if (isHistoryOperation(edit.operation)) {
+      const dir = dirname(input);
+      if (
+        dirname(dir) !== base ||
+        !/^video-edit-[a-zA-Z0-9]+$/u.test(basename(dir)) ||
+        !(await lstat(dirname(source))).isDirectory() ||
+        relative(base, source) !== relative(base, input)
+      )
+        throw Error("Invalid edit folder");
+      for (const name of [
+        "composition.json",
+        "composition-ops.json",
+        "source.mp4",
+        "media-id.json",
+      ]) {
+        const file = join(dir, name);
+        if (!(await lstat(file)).isFile()) throw Error("Invalid edit history");
+        await copyFile(file, join(workspace, name));
       }
-      editorInput = companion;
-    }
+    } else await copyFile(input, editorInput);
     const env = editorEnvironment(workspace);
     await writeFile(
       join(workspace, "edit.json"),
@@ -196,7 +210,13 @@ export async function editVideo(
     if (subtitles) {
       await access(subtitles);
     }
-    const outputs = new Set([basename(path)]);
+    const outputs = new Set([
+      basename(path),
+      "source.mp4",
+      "composition.json",
+      "composition-ops.json",
+      "media-id.json",
+    ]);
     if (subtitles) {
       outputs.add(basename(subtitles));
       outputs.add("source.mp4");

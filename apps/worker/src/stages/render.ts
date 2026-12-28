@@ -9,6 +9,14 @@ export async function uploadRenderPreview(
   name: string,
 ): Promise<string> {
   const output = join(context.ws.renderDir, name);
+  await makeRenderPreview(context, source, output);
+  return upload(context, output, "video/mp4");
+}
+export async function makeRenderPreview(
+  context: Parameters<StageHandler>[0],
+  source: string,
+  output: string,
+) {
   let crf = 30;
   let size = Number.POSITIVE_INFINITY;
   do {
@@ -63,7 +71,6 @@ export async function uploadRenderPreview(
     crf += 2;
   } while (size > 15 * 1024 * 1024 && crf <= 42);
   if (size > 15 * 1024 * 1024) throw new Error("preview exceeds 15 MB");
-  return upload(context, output, "video/mp4");
 }
 function handler(kind: "master" | "hook"): StageHandler {
   return async (context) => {

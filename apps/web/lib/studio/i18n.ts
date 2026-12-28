@@ -627,6 +627,7 @@ const it = {
   "vedit.targetCaptions":
     "Controlla la posizione dei sottotitoli dopo il cambio di formato.",
   "vedit.done": "Completato",
+  "vedit.cutAudio": "Controlla l’audio nei punti di taglio segnalati.",
   "vedit.targetWarning":
     "Controlla il video esportato per la piattaforma scelta.",
   "vedit.details": "Mostra dettagli",
@@ -1906,6 +1907,7 @@ const en: Record<StudioKey, string> = {
   "vedit.targetCaptions":
     "Check caption placement after resizing for the selected platform.",
   "vedit.done": "Completed",
+  "vedit.cutAudio": "Review the audio at the flagged cuts.",
   "vedit.targetWarning": "Review the exported video for the selected platform.",
   "vedit.details": "Show details",
   "vedit.next": "Older versions",

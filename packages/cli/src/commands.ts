@@ -4,6 +4,10 @@ import type { Credentials } from "./credentials.js";
 import { callTool, listTools } from "./mcp.js";
 
 const videoEditCommands = [
+  "video-render",
+  "video-check",
+  "video-undo",
+  "video-redo",
   "video-captions",
   "video-reframe",
   "video-loudness",
@@ -200,6 +204,10 @@ export async function run(args: string[], io: CommandIO): Promise<void> {
       path = `/songs/${first}/generate`;
       body = await io.input(values.input);
       break;
+    case "video-render":
+    case "video-check":
+    case "video-undo":
+    case "video-redo":
     case "video-captions":
     case "video-reframe":
     case "video-loudness":
