@@ -149,6 +149,44 @@ it("finishes the stop wait when the supervisor pid is reused", async () => {
     wait.mockRestore();
   }
 });
+it("keeps polling after an identity query fails and terminates on timeout", async () => {
+  vi.stubEnv("MELLODIFAI_ROOT", fixture());
+  const supervisor = { pid: process.pid, startedAt: "original" };
+  processes.writeState(join(nativeLayout("e2e").run, "state.json"), {
+    supervisor,
+    phase: "ready",
+    updatedAt: "now",
+    services: {},
+  });
+  const identity = vi
+    .mocked(host.sameProcess)
+    .mockResolvedValue(true)
+    .mockResolvedValueOnce(true)
+    .mockRejectedValueOnce(new Error("identity query failed"));
+  const waitFor = processes.waitFor;
+  const wait = vi
+    .spyOn(processes, "waitFor")
+    .mockImplementation(async (check, timeout, interval = 250) => {
+      vi.useFakeTimers();
+      try {
+        const result = waitFor(check, timeout, interval);
+        await vi.advanceTimersByTimeAsync(interval);
+        expect(identity).toHaveBeenNthCalledWith(3, supervisor);
+        expect(host.terminateTree).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(timeout - interval);
+        return await result;
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  try {
+    await runNativeCommand("stop", "e2e", {}, { writeEnvFile: vi.fn() });
+    expect(vi.mocked(host.terminateTree).mock.calls).toEqual([[supervisor]]);
+  } finally {
+    wait.mockRestore();
+    identity.mockResolvedValue(false);
+  }
+});
 it("finishes the stop wait without querying a dead supervisor's identity", async () => {
   vi.stubEnv("MELLODIFAI_ROOT", fixture());
   processes.writeState(join(nativeLayout("e2e").run, "state.json"), {

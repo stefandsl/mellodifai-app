@@ -6,6 +6,7 @@ import {
   publicationDefaults,
   songMood,
 } from "@mellodifai/shared";
+import { resolveWorkerId } from "../../../../ops/lib/worker-id.js";
 import type { Render } from "../db.js";
 import type { StageContext, StageHandler } from "../loop.js";
 import { nextPacificQuotaTime } from "./quota.js";
@@ -40,9 +41,7 @@ export async function assertPublishRender(
 }
 
 export const publish: StageHandler = async (context) => {
-  const workerId =
-    context.secrets.values.WORKER_ID ??
-    `worker-${process.env.COMPUTERNAME ?? "pc"}`;
+  const workerId = resolveWorkerId(context.secrets.values.WORKER_ID);
   const renderId = (context.job.payload as { render_id?: string } | null)
     ?.render_id;
   const selected = renderId

@@ -8,6 +8,7 @@
   },
   "include": ["src/**/*.ts", "scripts/**/*.ts", "test/**/*.ts"],
   "references": [
+    { "path": "../../ops" },
     { "path": "../../packages/shared" },
     { "path": "../../packages/remake" }
   ]

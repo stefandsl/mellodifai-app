@@ -2,6 +2,7 @@ import { mkdir } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { desktopMediaPreflight } from "@mellodifai/shared/media-tools";
 import { createClient } from "@supabase/supabase-js";
+import { resolveWorkerId } from "../../../ops/lib/worker-id.js";
 import {
   type EngineAvailability,
   publishEngines,
@@ -222,8 +223,7 @@ export async function main() {
   const key = secrets.values.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key)
     throw new Error("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required");
-  const workerId =
-    secrets.values.WORKER_ID ?? `worker-${process.env.COMPUTERNAME ?? "pc"}`;
+  const workerId = resolveWorkerId(secrets.values.WORKER_ID);
   const db = new SupabaseDb(url, key, secrets.values.WORKER_OWNER_ID);
   const client = createClient(url, key);
   const engine = new Engine({

@@ -16,6 +16,7 @@ import {
   readControls,
   withMusicTags,
 } from "@mellodifai/shared";
+import { resolveWorkerId } from "../../../../ops/lib/worker-id.js";
 import { EnginePreflightError } from "../engine.js";
 import { assertKieAllowed } from "../kie/guard.js";
 import type { StageContext, StageHandler } from "../loop.js";
@@ -130,9 +131,7 @@ export async function refreshBalance(
       .at(-1);
     if (value !== undefined)
       await context.db.upsertWorker({
-        id:
-          context.secrets.values.WORKER_ID ??
-          `worker-${process.env.COMPUTERNAME ?? "pc"}`,
+        id: resolveWorkerId(context.secrets.values.WORKER_ID),
         kie_balance: Number(value),
       });
   } catch (error) {

@@ -20,6 +20,7 @@ import {
   styleWithout,
   withMusicTags,
 } from "@mellodifai/shared";
+import { resolveWorkerId } from "../../../../ops/lib/worker-id.js";
 import {
   ComfyClient,
   GraphRejected,
@@ -157,9 +158,7 @@ export async function takeSeeds(
   const next = { ...payload, seeds: { "1": seeds[0], "2": seeds[1] } };
   await context.db.patchJobPayload(
     context.job.id,
-    context.job.worker_id ??
-      context.secrets.values.WORKER_ID ??
-      `worker-${process.env.COMPUTERNAME ?? "pc"}`,
+    context.job.worker_id ?? resolveWorkerId(context.secrets.values.WORKER_ID),
     next,
   );
   context.job.payload = next;
